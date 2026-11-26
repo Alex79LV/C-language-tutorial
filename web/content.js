@@ -444,7 +444,7 @@ window.COURSE_DATA = {
     "title": "Встраиваемые системы",
     "tab": "Embedded",
     "prefix": "E",
-    "description": "Отдельный трек о надёжном коде для микроконтроллеров: правила MISRA C, запуск и память, прерывания и общие данные, эффективный код, самоконтроль, периферия и многозадачность. По руководствам IAR (MISRA C:2004, C-STAT с правилами MISRA C:2012, C/C++ Compiler Guide), Barr Group и книге «Design Patterns for Embedded Systems in C». Нужны основной курс до части 6 и трек «Работа с битами».",
+    "description": "Отдельный трек о надёжном коде для микроконтроллеров: правила MISRA C, запуск и память, прерывания и общие данные, эффективный код, самоконтроль, периферия и многозадачность, устройство ОСРВ изнутри. По руководствам IAR (MISRA C:2004, C-STAT с правилами MISRA C:2012, C/C++ Compiler Guide), Barr Group и книге «Design Patterns for Embedded Systems in C». Нужны основной курс до части 6 и трек «Работа с битами».",
     "parts": [
      {
       "title": "Часть 1. MISRA C",
@@ -493,6 +493,20 @@ window.COURSE_DATA = {
        "emb-4-5",
        "emb-4-6",
        "emb-4-7"
+      ]
+     },
+     {
+      "title": "Часть 5. ОСРВ изнутри",
+      "description": "Протопотоки, контекст и переключение задач, ядро с тиками и задержками, семафоры и мьютексы, очереди, программные таймеры и группы событий, планирование по ближайшему сроку, память ОСРВ. Модели на Си, которые выполняются в браузере.",
+      "lessons": [
+       "emb-5-1",
+       "emb-5-2",
+       "emb-5-3",
+       "emb-5-4",
+       "emb-5-5",
+       "emb-5-6",
+       "emb-5-7",
+       "emb-5-8"
       ]
      }
     ]
@@ -53297,6 +53311,1746 @@ window.COURSE_DATA = {
      ],
      "hints": [
       "Достаточно пяти переменных: годность и версия слотов, основной слот, пробный слот (или «нет»), счётчик попыток и запущенный слот. Откат — это просто «пробного больше нет», дальше обычный выбор основного."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "emb-5-1": {
+   "id": "emb-5-1",
+   "title": "Протопотоки",
+   "summary": "Задачи без собственного стека: продолжение с места остановки через switch, макросы PT_BEGIN, PT_WAIT_UNTIL, PT_YIELD, PT_END, где хранить переменные, чем протопотоки удобнее автоматов и где их предел.",
+   "sources": "White E. «Making Embedded Systems», 2-е изд. (2024), гл. 6 «Managing the Flow of Activity» (State Machines, Main Loops); Valvano J. «Real-Time Operating Systems for ARM Cortex-M» (2017), 4.1 «Cooperation»; Мединцев В. «Операционные системы микроконтроллеров» (2023), гл. 1 «Суперцикл»",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nЭта часть разбирает ОСРВ изнутри: как задача ждёт, как ядро переключает задачи, как устроены семафоры, очереди, таймеры и куча. Нужен урок [Задачи и ОСРВ](#/l/emb-4-6): там описано, *что* даёт ОСРВ, здесь — *как* это сделано. Все программы — модели на Си: они выполняются и в браузере, и в gcc, но устроены так же, как ядра FreeRTOS и учебной ОСРВ из книги Valvano.\n\nНачнём с самого лёгкого способа писать задачи, которые «ждут», — без ОСРВ вообще.\n\n## Задача, которая ждёт\n\nВот что хочется написать для приёма пакета `$...;` по UART:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "for (;;) {\n    wait_until(byte_ready());          /* the CPU must do other work meanwhile! */\n    if (read_byte() == '$') {\n        length = 0;\n        do {\n            wait_until(byte_ready());\n            c = read_byte();\n            buffer[length++] = c;\n        } while (c != ';');\n        handle(buffer, length);\n    }\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nВ главном цикле так нельзя: `wait_until` остановит всё остальное. Обычный выход — автомат (урок [Конечные автоматы](#/l/state-machines)): переменная состояния, `switch`, и каждый вызов делает один шаг. Работает, но последовательный алгоритм размазывается по состояниям, и читать его труднее.\n\n**Протопоток** (*protothread*, идея Адама Данкелса) позволяет писать функцию как последовательный код с ожиданиями, а превращается она в тот же автомат. Каждый вызов функции продолжает работу **с места, где она остановилась в прошлый раз**, и возвращает управление, если ждать ещё нужно.\n\n## Как это устроено\n\nТрюк в том, что метки `case` в Си можно ставить внутри вложенных блоков `switch` — даже внутри цикла (так устроено и «устройство Даффа»). Запоминаем номер строки, на которой остановились, а при следующем вызове `switch` прыгает прямо туда:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\ntypedef struct {\n    uint16_t line;                      /* where to continue; 0 = from the start */\n} pt_t;\n\n#define PT_WAITING 0\n#define PT_ENDED   1\n\n#define PT_BEGIN(pt)  switch ((pt)->line) { case 0:\n#define PT_WAIT_UNTIL(pt, cond)                         \\\n    do {                                                \\\n        (pt)->line = __LINE__; case __LINE__:           \\\n        if (!(cond)) { return PT_WAITING; }             \\\n    } while (0)\n#define PT_END(pt)    } (pt)->line = 0u; return PT_ENDED\n\nstatic uint32_t now;                    /* system tick */\n\n/* Prints three messages, 2 ticks apart. */\nstatic int greeter(pt_t *pt)\n{\n    static uint32_t start;              /* static: locals are lost between calls */\n\n    PT_BEGIN(pt);\n    printf(\"%u: hello\\n\", (unsigned)now);\n    start = now;\n    PT_WAIT_UNTIL(pt, now - start >= 2u);\n    printf(\"%u: still here\\n\", (unsigned)now);\n    start = now;\n    PT_WAIT_UNTIL(pt, now - start >= 2u);\n    printf(\"%u: bye\\n\", (unsigned)now);\n    PT_END(pt);\n}\n\nint main(void)\n{\n    pt_t pt = { 0u };\n\n    for (now = 0u; now < 8u; now++) {\n        if (greeter(&pt) == PT_ENDED) {\n            printf(\"%u: ended\\n\", (unsigned)now);\n            break;\n        }\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nРазвернём макросы для первого ожидания:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "switch (pt->line) {\ncase 0:\n    printf(\"hello\");\n    start = now;\n    do {\n        pt->line = 31;                  /* __LINE__ of this wait */\n    case 31:                            /* the next call jumps straight here */\n        if (!(now - start >= 2u)) { return PT_WAITING; }\n    } while (0);\n    ...\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПротопоток — это автомат, у которого номера состояний — номера строк, а сами состояния компилятор расставил за нас. Цена — **два байта** на задачу (поле `line`) и ни байта стека между вызовами.\n\n## Правила протопотоков\n\n- **Локальные переменные не сохраняются** между вызовами: функция каждый раз начинается заново и прыгает в середину. Всё, что нужно после ожидания, храните в `static` переменных или, лучше, в структуре протопотока рядом с `line` — тогда одну функцию можно запустить в нескольких экземплярах.\n- **Внутри протопотока нельзя писать свой `switch`**: его метки перепутаются с метками макросов.\n- **Ждать можно только в самой функции протопотока**, не во вложенной. Вложенная функция — это отдельный протопоток со своим `pt_t`, и внешний ждёт её завершения: `PT_WAIT_UNTIL(pt, child(&child_pt) == PT_ENDED)`.\n- Протопотоки **кооперативные**: долгий цикл без ожидания задержит всех.\n\n> [!WARNING]\n> Макросы протопотоков нарушают правила MISRA о `switch` (метки внутри вложенных блоков, правило 16.2 MISRA C:2012) и о макросах. В проекте под MISRA их оформляют как документированное отклонение или выбирают явные автоматы.\n\n## Уступить очередь: PT_YIELD\n\nИногда ждать нечего, но работу хочется разбить на части, чтобы другие задачи не простаивали. `PT_YIELD` возвращает управление один раз и продолжает со следующего вызова. Флаг `yielded` объявлен внутри `PT_BEGIN`: при каждом новом вызове он снова равен 1, поэтому второй проход через ту же строку уже не уступает.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\ntypedef struct {\n    uint16_t line;\n    uint32_t i;                         /* the thread's own variable survives here */\n} pt_t;\n\n#define PT_WAITING 0\n#define PT_ENDED   1\n\n#define PT_BEGIN(pt)  { int yielded = 1; (void)yielded; switch ((pt)->line) { case 0:\n#define PT_YIELD(pt)                                    \\\n    do {                                                \\\n        yielded = 0;                                    \\\n        (pt)->line = __LINE__; case __LINE__:           \\\n        if (yielded == 0) { return PT_WAITING; }        \\\n    } while (0)\n#define PT_END(pt)    } } (pt)->line = 0u; return PT_ENDED\n\n/* Counts to 3 and gives the CPU away after every number. */\nstatic int counter(pt_t *pt, char name)\n{\n    PT_BEGIN(pt);\n    for (pt->i = 1u; pt->i <= 3u; pt->i++) {\n        printf(\"%c%u \", name, (unsigned)pt->i);\n        PT_YIELD(pt);\n    }\n    PT_END(pt);\n}\n\nint main(void)\n{\n    pt_t a = { 0u, 0u }, b = { 0u, 0u };\n    int a_done = 0, b_done = 0;\n\n    while (!a_done || !b_done) {        /* a round-robin \"scheduler\" */\n        if (!a_done) { a_done = (counter(&a, 'A') == PT_ENDED); }\n        if (!b_done) { b_done = (counter(&b, 'B') == PT_ENDED); }\n    }\n    printf(\"\\n\");\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nДве задачи чередуются, а счётчик каждой живёт в её `pt_t`. Это главный цикл, но задачи в нём написаны последовательно.\n\n## Протопотоки, автоматы и ОСРВ\n\n| | Автомат | Протопоток | Задача ОСРВ |\n|---|---|---|---|\n| Память на задачу | переменная состояния | 2 байта | свой стек: сотни байт |\n| Вид кода | `switch` по состояниям | последовательный | последовательный |\n| Вытеснение | нет | нет | есть |\n| Локальные переменные между ожиданиями | нет | нет | да |\n| Ждать во вложенной функции | нет | нет | да |\n| Нужна ОС | нет | нет | да |\n\nПротопотоки хороши для протоколов, разбора ввода и последовательностей с паузами на маленьких микроконтроллерах. Если нужны вытеснение и честные локальные переменные, нужна настоящая задача со своим стеком — как её переключить, разберём в следующем уроке.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Где хранится место, с которого протопоток продолжит работу?",
+       "code": "",
+       "options": [
+        {
+         "text": "в поле структуры протопотока (номер строки)",
+         "ok": true
+        },
+        {
+         "text": "в стеке задачи",
+         "ok": false
+        },
+        {
+         "text": "в регистре процессора",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему после PT_WAIT_UNTIL нельзя полагаться на обычную локальную переменную?",
+       "code": "",
+       "options": [
+        {
+         "text": "функция вызывается заново, и локальные переменные создаются заново",
+         "ok": true
+        },
+        {
+         "text": "компилятор удаляет её",
+         "ok": false
+        },
+        {
+         "text": "её затирает прерывание",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Сколько стека занимает протопоток между вызовами?",
+       "code": "",
+       "options": [
+        {
+         "text": "нисколько",
+         "ok": true
+        },
+        {
+         "text": "столько же, сколько задача ОСРВ",
+         "ok": false
+        },
+        {
+         "text": "2 байта стека",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что произойдёт, если внутри протопотока написать свой switch с case?",
+       "code": "",
+       "options": [
+        {
+         "text": "его метки перепутаются с метками макросов",
+         "ok": true
+        },
+        {
+         "text": "ничего, это разрешено",
+         "ok": false
+        },
+        {
+         "text": "компилятор сам переименует метки",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-5-1",
+     "title": "Упражнение E5-1. Приём пакета",
+     "text": "Байты приходят по одному за тик. Ввод — строка символов: каждый символ — байт этого тика, точка `.` — в этот тик байта нет (строка до 100 символов, точек в пакетах не бывает).\n\nНапишите протопоток `receiver`, который:\n\n1. ждёт байт `$` (остальные байты до `$` пропускает);\n2. собирает следующие байты до `;` (сами `$` и `;` в пакет не входят);\n3. печатает `T: packet \"текст\"`, где `T` — номер тика, на котором пришёл `;` (тики с нуля);\n4. если в пакете больше 8 байт, печатает `T: too long` на тике девятого байта, пропускает байты до `;` и снова ждёт `$`.\n\nИспользуйте `PT_WAIT_UNTIL`; `switch` по своим состояниям писать нельзя. Флаг `ready` и байт `rx` выставляет главный цикл; когда протопоток забрал байт, он сбрасывает `ready`.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\ntypedef struct {\n    uint16_t line;\n    char buf[9];\n    uint32_t len;\n} pt_t;\n\n#define PT_WAITING 0\n#define PT_ENDED   1\n#define PT_BEGIN(pt)  switch ((pt)->line) { case 0:\n#define PT_WAIT_UNTIL(pt, cond)                         \\\n    do {                                                \\\n        (pt)->line = __LINE__; case __LINE__:           \\\n        if (!(cond)) { return PT_WAITING; }             \\\n    } while (0)\n#define PT_END(pt)    } (pt)->line = 0u; return PT_ENDED\n\nstatic uint32_t now;\nstatic int ready;\nstatic char rx;\n\nstatic int receiver(pt_t *pt)\n{\n    PT_BEGIN(pt);\n    for (;;) {\n        PT_WAIT_UNTIL(pt, ready);\n        ready = 0;\n        /* your code: wait for '$', collect up to ';' */\n    }\n    PT_END(pt);\n}\n\nint main(void)\n{\n    char line[128];\n    pt_t pt = { 0u, \"\", 0u };\n\n    if (scanf(\"%127s\", line) != 1) {\n        return 1;\n    }\n    for (now = 0u; line[now] != '\\0'; now++) {\n        if (line[now] != '.') {\n            rx = line[now];\n            ready = 1;\n        }\n        (void)receiver(&pt);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\ntypedef struct {\n    uint16_t line;\n    char buf[9];\n    uint32_t len;\n} pt_t;\n\n#define PT_WAITING 0\n#define PT_ENDED   1\n#define PT_BEGIN(pt)  switch ((pt)->line) { case 0:\n#define PT_WAIT_UNTIL(pt, cond)                         \\\n    do {                                                \\\n        (pt)->line = __LINE__; case __LINE__:           \\\n        if (!(cond)) { return PT_WAITING; }             \\\n    } while (0)\n#define PT_END(pt)    } (pt)->line = 0u; return PT_ENDED\n\nstatic uint32_t now;\nstatic int ready;\nstatic char rx;\n\nstatic int receiver(pt_t *pt)\n{\n    PT_BEGIN(pt);\n    for (;;) {\n        PT_WAIT_UNTIL(pt, ready);\n        ready = 0;\n        if (rx != '$') {\n            continue;                           /* noise before the start */\n        }\n        pt->len = 0u;\n        for (;;) {\n            PT_WAIT_UNTIL(pt, ready);\n            ready = 0;\n            if (rx == ';') {\n                pt->buf[pt->len] = '\\0';\n                printf(\"%u: packet \\\"%s\\\"\\n\", (unsigned)now, pt->buf);\n                break;\n            }\n            if (pt->len == 8u) {\n                printf(\"%u: too long\\n\", (unsigned)now);\n                do {                            /* drop the rest of the packet */\n                    PT_WAIT_UNTIL(pt, ready);\n                    ready = 0;\n                } while (rx != ';');\n                break;\n            }\n            pt->buf[pt->len] = rx;\n            pt->len++;\n        }\n    }\n    PT_END(pt);\n}\n\nint main(void)\n{\n    char line[128];\n    pt_t pt = { 0u, \"\", 0u };\n\n    if (scanf(\"%127s\", line) != 1) {\n        return 1;\n    }\n    for (now = 0u; line[now] != '\\0'; now++) {\n        if (line[now] != '.') {\n            rx = line[now];\n            ready = 1;\n        }\n        (void)receiver(&pt);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "xx$ab;..$hello;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "5: packet \"ab\"\n14: packet \"hello\"\n"
+      },
+      {
+       "stdin": "$1234567890;$ok;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "9: too long\n15: packet \"ok\"\n"
+      },
+      {
+       "stdin": "..$..;$x.y.z;q\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "5: packet \"\"\n12: packet \"xyz\"\n"
+      }
+     ],
+     "hints": [
+      "Внутри бесконечного цикла: дождитесь байта, если это не `$` — `continue`. Потом второй цикл: ждите байт, на `;` печатайте пакет и выходите (`break`), иначе дописывайте в `pt->buf`. Длину храните в `pt->len`, а не в локальной переменной."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "case\\s+(?!__LINE__|0:)[\\w'(]",
+       "text": "Do not write your own switch states: use PT_WAIT_UNTIL"
+      }
+     ]
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-5-2",
+     "title": "Упражнение E5-2. Производитель и потребитель",
+     "text": "Два протопотока обмениваются через ящик на одно сообщение (`box_full`, `box`). Главный цикл на каждом тике `now = 0, 1, 2, …` вызывает сначала `producer`, потом `consumer`.\n\n- **producer** делает `N` изделий с номерами 1…N. Изделие `i` готово не раньше тика `(i - 1) · P`. Затем он ждёт, пока ящик опустеет, кладёт номер и печатает `T: put i`.\n- **consumer** ждёт полного ящика, забирает номер (ящик пустеет), печатает `T: take i` и обрабатывает изделие `C` тиков: следующий раз он может взять изделие не раньше тика `взял + C`.\n\nКогда потребитель обработал последнее изделие (на тике `взял + C`), он печатает `T: done` и завершается (`PT_END`), а главный цикл останавливается. Ввод: `N P C` (до 20, `P` и `C` от 1 до 10).",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\ntypedef struct {\n    uint16_t line;\n    uint32_t i;                         /* item number */\n    uint32_t t;                         /* a remembered tick */\n} pt_t;\n\n#define PT_WAITING 0\n#define PT_ENDED   1\n#define PT_BEGIN(pt)  switch ((pt)->line) { case 0:\n#define PT_WAIT_UNTIL(pt, cond)                         \\\n    do {                                                \\\n        (pt)->line = __LINE__; case __LINE__:           \\\n        if (!(cond)) { return PT_WAITING; }             \\\n    } while (0)\n#define PT_END(pt)    } (pt)->line = 0u; return PT_ENDED\n\nstatic uint32_t now, n_items, make_time, use_time;\nstatic int box_full;\nstatic uint32_t box;\n\nstatic int producer(pt_t *pt)\n{\n    PT_BEGIN(pt);\n    /* your code */\n    PT_END(pt);\n}\n\nstatic int consumer(pt_t *pt)\n{\n    PT_BEGIN(pt);\n    /* your code */\n    PT_END(pt);\n}\n\nint main(void)\n{\n    pt_t p = { 0u, 0u, 0u }, c = { 0u, 0u, 0u };\n    unsigned n, mk, us;\n    int p_done = 0;                     /* an ended protothread would start again: do not call it */\n\n    if (scanf(\"%u %u %u\", &n, &mk, &us) != 3) {\n        return 1;\n    }\n    n_items = n;\n    make_time = mk;\n    use_time = us;\n    for (now = 0u; now < 1000u; now++) {\n        if (!p_done) {\n            p_done = (producer(&p) == PT_ENDED);\n        }\n        if (consumer(&c) == PT_ENDED) {\n            break;\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\ntypedef struct {\n    uint16_t line;\n    uint32_t i;                         /* item number */\n    uint32_t t;                         /* a remembered tick */\n} pt_t;\n\n#define PT_WAITING 0\n#define PT_ENDED   1\n#define PT_BEGIN(pt)  switch ((pt)->line) { case 0:\n#define PT_WAIT_UNTIL(pt, cond)                         \\\n    do {                                                \\\n        (pt)->line = __LINE__; case __LINE__:           \\\n        if (!(cond)) { return PT_WAITING; }             \\\n    } while (0)\n#define PT_END(pt)    } (pt)->line = 0u; return PT_ENDED\n\nstatic uint32_t now, n_items, make_time, use_time;\nstatic int box_full;\nstatic uint32_t box;\n\nstatic int producer(pt_t *pt)\n{\n    PT_BEGIN(pt);\n    for (pt->i = 1u; pt->i <= n_items; pt->i++) {\n        PT_WAIT_UNTIL(pt, now >= (pt->i - 1u) * make_time);\n        PT_WAIT_UNTIL(pt, !box_full);\n        box = pt->i;\n        box_full = 1;\n        printf(\"%u: put %u\\n\", (unsigned)now, (unsigned)pt->i);\n    }\n    PT_END(pt);\n}\n\nstatic int consumer(pt_t *pt)\n{\n    PT_BEGIN(pt);\n    for (pt->i = 1u; pt->i <= n_items; pt->i++) {\n        PT_WAIT_UNTIL(pt, box_full);\n        box_full = 0;\n        printf(\"%u: take %u\\n\", (unsigned)now, (unsigned)box);\n        pt->t = now;\n        PT_WAIT_UNTIL(pt, now >= pt->t + use_time);\n    }\n    printf(\"%u: done\\n\", (unsigned)now);\n    PT_END(pt);\n}\n\nint main(void)\n{\n    pt_t p = { 0u, 0u, 0u }, c = { 0u, 0u, 0u };\n    unsigned n, mk, us;\n    int p_done = 0;                     /* an ended protothread would start again: do not call it */\n\n    if (scanf(\"%u %u %u\", &n, &mk, &us) != 3) {\n        return 1;\n    }\n    n_items = n;\n    make_time = mk;\n    use_time = us;\n    for (now = 0u; now < 1000u; now++) {\n        if (!p_done) {\n            p_done = (producer(&p) == PT_ENDED);\n        }\n        if (consumer(&c) == PT_ENDED) {\n            break;\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "3 2 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0: put 1\n0: take 1\n2: put 2\n2: take 2\n4: put 3\n4: take 3\n5: done\n"
+      },
+      {
+       "stdin": "4 1 3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0: put 1\n0: take 1\n1: put 2\n3: take 2\n4: put 3\n6: take 3\n7: put 4\n9: take 4\n12: done\n"
+      },
+      {
+       "stdin": "2 5 5\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0: put 1\n0: take 1\n5: put 2\n5: take 2\n10: done\n"
+      }
+     ],
+     "hints": [
+      "Производитель: цикл по `pt->i`, в нём два ожидания — времени и пустого ящика. Потребитель: цикл по `pt->i`, ожидание полного ящика, запомнить `pt->t = now`, ожидание `now >= pt->t + use_time`. Счётчики держите в `pt_t`, а не в локальных переменных."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "case\\s+(?!__LINE__|0:)[\\w'(]",
+       "text": "Do not write your own switch states: use PT_WAIT_UNTIL"
+      }
+     ]
+    }
+   ],
+   "files": {}
+  },
+  "emb-5-2": {
+   "id": "emb-5-2",
+   "title": "Контекст и переключение задач",
+   "summary": "Что такое контекст задачи, как ядро прерывает задачу между любыми двумя командами и продолжает её позже, модель процессора с переключателем, кадр исключения Cortex-M, PendSV и свой стек у каждой задачи, начальный стек новой задачи.",
+   "sources": "Valvano J. «Real-Time Operating Systems for ARM Cortex-M» (2017), 3.3 «Thread Management» (Thread Control Block, Creating threads, Launching the OS, Switching threads); Лакамера Д. «Архитектура встраиваемых систем» (2023), гл. 10 «Параллельные задачи и планирование» (10.2, 10.3); White E. «Making Embedded Systems», 2-е изд. (2024), гл. 5 «Interrupts» (Save the Context, Restore the Context); «Embedded and Real-Time Operating Systems», 2-е изд. (2023), гл. 5",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Контекст\n\nПротопоток из прошлого урока может остановиться только там, где написано ожидание. Задача ОСРВ останавливается **где угодно** — между любыми двумя командами процессора: пришло прерывание таймера, и ядро решило отдать процессор другой задаче. Чтобы потом продолжить, нужно запомнить всё, от чего зависит дальнейшая работа задачи. Это и есть **контекст**:\n\n- счётчик команд `PC` — где продолжить;\n- все регистры общего назначения — в них лежат промежуточные значения;\n- регистр состояния (флаги сравнения, режим);\n- указатель стека `SP` — а через него и весь стек задачи с её локальными переменными и адресами возврата.\n\nЯдро хранит для каждой задачи **блок управления задачей** (TCB, *task control block*): состояние, приоритет и место, где лежит сохранённый контекст. Переключение — это «сохранить регистры текущей задачи в её TCB, выбрать следующую, загрузить её регистры».\n\n## Модель: процессор и переключатель\n\nСделаем процессор из двух регистров и пяти команд, напишем для него две программы и будем переключать их по «таймеру» после каждых двух команд. Контекст — структура `context_t`; глобальная переменная `cpu` — это «настоящие» регистры.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\ntypedef enum { SET, ADD, OUT, DJNZ, HALT } op_t;   /* DJNZ: decrement, jump if not zero */\n\ntypedef struct {\n    op_t op;\n    uint32_t r;                         /* register number */\n    int32_t v;                          /* value or jump target */\n} instr_t;\n\ntypedef struct {\n    uint32_t pc;\n    int32_t r[2];\n} context_t;                            /* everything the task needs to continue */\n\ntypedef struct {\n    char name;\n    const instr_t *code;\n    context_t saved;\n    int halted;\n} tcb_t;\n\nstatic const instr_t prog_a[] = {       /* prints 3 2 1 */\n    { SET, 0u, 3 }, { OUT, 0u, 0 }, { DJNZ, 0u, 1 }, { HALT, 0u, 0 }\n};\nstatic const instr_t prog_b[] = {       /* prints 10 20 30 */\n    { SET, 0u, 0 }, { SET, 1u, 3 }, { ADD, 0u, 10 }, { OUT, 0u, 0 }, { DJNZ, 1u, 2 }, { HALT, 0u, 0 }\n};\n\nstatic context_t cpu;                   /* the processor registers */\nstatic tcb_t task[2];\nstatic uint32_t current;\n\n/* Executes one instruction of the current task on the cpu registers. */\nstatic void step(void)\n{\n    const instr_t *in;\n\n    if (task[current].halted) {\n        return;\n    }\n    in = &task[current].code[cpu.pc];\n    cpu.pc++;\n    switch (in->op) {\n    case SET:  cpu.r[in->r] = in->v; break;\n    case ADD:  cpu.r[in->r] += in->v; break;\n    case OUT:  printf(\"%c%d \", task[current].name, (int)cpu.r[in->r]); break;\n    case DJNZ: cpu.r[in->r]--; if (cpu.r[in->r] != 0) { cpu.pc = (uint32_t)in->v; } break;\n    default:   task[current].halted = 1; break;\n    }\n}\n\n/* The timer interrupt: save the context, pick the other task, restore its context. */\nstatic void switch_task(int save_registers)\n{\n    if (save_registers) {\n        task[current].saved = cpu;              /* the whole context */\n    } else {\n        task[current].saved.pc = cpu.pc;        /* a broken switcher: only the PC */\n    }\n    if (!task[1u - current].halted) {\n        current = 1u - current;\n    }\n    cpu = task[current].saved;\n}\n\nstatic void run(int save_registers)\n{\n    const context_t fresh = { 0u, { 0, 0 } };\n    uint32_t ticks = 0u;\n\n    task[0] = (tcb_t){ 'A', prog_a, fresh, 0 };\n    task[1] = (tcb_t){ 'B', prog_b, fresh, 0 };\n    current = 0u;\n    cpu = fresh;\n    while (!(task[0].halted && task[1].halted)) {\n        if (ticks == 40u) {\n            printf(\"... runaway, stopped after 40 instructions\");\n            break;\n        }\n        step();\n        ticks++;\n        if (task[current].halted || (ticks % 2u) == 0u) {\n            switch_task(save_registers);\n        }\n    }\n    printf(\"\\n\");\n}\n\nint main(void)\n{\n    run(1);\n    run(0);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nС полным сохранением каждая задача печатает свои числа, будто работает одна. Если сохранять только `PC`, задачи продолжают с правильного места, но со **чужими регистрами**: B портит счётчик A, A — сумму B, счётчик A уходит в минус, и цикл `DJNZ` больше никогда не кончается — пример останавливает его сам. Именно такие ошибки дают неаккуратные переключатели и обработчики прерываний, которые забыли сохранить регистр.\n\n## Своя стопка у каждой задачи\n\nВ модели контекст хранится прямо в TCB. Настоящий процессор поступает иначе: у каждой задачи **свой стек**, регистры складываются на него, а в TCB хранится только указатель стека. Переключение тогда сводится к смене `SP`: сохранили регистры на стек задачи A, запомнили её `SP`, взяли `SP` задачи B, достали регистры с её стека.\n\nСвой стек нужен не только для регистров. Задача может остановиться в глубине вызовов: в стеке лежат локальные переменные и адреса возврата всех вызванных функций. Поэтому задача ОСРВ, в отличие от протопотока, может ждать во вложенной функции, а её локальные переменные переживают ожидание. Расплата — память: стек на каждую задачу, с запасом на самую глубокую цепочку вызовов и на прерывания.\n\n## Как это делает Cortex-M\n\nПри входе в любое исключение Cortex-M **сам**, аппаратно, кладёт на текущий стек восемь слов — **кадр исключения**:\n\n| Адрес | Регистр |\n|---|---|\n| `SP + 28` | `xPSR` (флаги и режим) |\n| `SP + 24` | `PC` — куда вернуться |\n| `SP + 20` | `LR` |\n| `SP + 16` | `R12` |\n| `SP + 12` | `R3` |\n| `SP + 8` | `R2` |\n| `SP + 4` | `R1` |\n| `SP + 0` | `R0` |\n\nЭто ровно те регистры, которые функция на Си может портить по соглашению о вызовах, поэтому обработчик прерывания пишется как обычная функция на Си. Остальные, `R4`–`R11`, сохраняет сама функция, если они ей нужны.\n\nУ ядра два указателя стека: `MSP` для обработчиков и ядра и `PSP` для задач. Задачи работают на `PSP`, и кадр исключения ложится на стек прерванной задачи. Переключатель — обработчик исключения **PendSV** с самым низким приоритетом: таймер ОС или вызов API лишь «заказывают» его, и он выполняется после всех остальных обработчиков, когда никакое прерывание не прервано посередине. Он дописывает на стек задачи `R4`–`R11`, сохраняет `PSP` в TCB, вызывает планировщик на Си и делает всё в обратном порядке для новой задачи:\n\n"
+    },
+    {
+     "type": "code",
+     "lang": "asm",
+     "cpu": "486",
+     "code": "PendSV_Handler:                 ; R0-R3, R12, LR, PC, xPSR are already on the task stack\n    mrs     r0, psp\n    stmdb   r0!, {r4-r11}       ; the rest of the context\n    ldr     r1, =current_tcb\n    ldr     r2, [r1]\n    str     r0, [r2]            ; current_tcb->sp = r0 (sp is the first field)\n    push    {r1, lr}\n    bl      schedule            ; C code: current_tcb = the next task\n    pop     {r1, lr}\n    ldr     r2, [r1]\n    ldr     r0, [r2]            ; r0 = new current_tcb->sp\n    ldmia   r0!, {r4-r11}\n    msr     psp, r0\n    bx      lr                  ; the hardware pops R0-R3, R12, LR, PC, xPSR of the new task\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nУ Cortex-M4F с блоком плавающей точки кадр бывает длиннее на 18 слов (`S0`–`S15` и `FPSCR`), а `S16`–`S31` переключатель сохраняет сам; чтобы не тратить на это время у задач без плавающей точки, процессор умеет откладывать сохранение (*lazy stacking*).\n\n> [!NOTE]\n> Valvano в своей учебной ОСРВ переключает задачи прямо в обработчике SysTick, а планировщик сначала пишет на ассемблере (`RunPt = RunPt->next`), потом выносит в функцию на Си. Коммерческие ядра (FreeRTOS, Zephyr) переключают в PendSV — так переключение не задерживает другие прерывания.\n\n## Первый запуск задачи\n\nЗадачу, которая ещё ни разу не работала, переключатель «восстанавливает» так же, как прерванную. Значит, при создании задачи на её стек нужно заранее положить **поддельный** контекст: будто задача была прервана ровно перед первой командой своей функции. `PC` — адрес функции задачи, `xPSR` — со взведённым битом Thumb (`0x01000000`), `R0` — аргумент функции, `LR` — адрес функции, которая сработает, если задача по ошибке вернётся. Остальные регистры можно заполнить чем угодно; удобно — их номерами (`R5 = 0x05050505`): в отладчике сразу видно, что регистр ещё не трогали. Так делали uC/OS-II и учебная ОСРВ Valvano. Это и есть задача E5-4.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Что входит в контекст задачи?",
+       "code": "",
+       "options": [
+        {
+         "text": "счётчик команд, регистры, регистр состояния и указатель стека",
+         "ok": true
+        },
+        {
+         "text": "только счётчик команд",
+         "ok": false
+        },
+        {
+         "text": "только глобальные переменные задачи",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что хранит TCB у ядра со своим стеком на каждую задачу?",
+       "code": "",
+       "options": [
+        {
+         "text": "указатель стека задачи (регистры лежат на её стеке), состояние, приоритет",
+         "ok": true
+        },
+        {
+         "text": "копию всего стека задачи",
+         "ok": false
+        },
+        {
+         "text": "код задачи",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Какие регистры Cortex-M сохраняет сам при входе в прерывание?",
+       "code": "",
+       "options": [
+        {
+         "text": "R0–R3, R12, LR, PC, xPSR",
+         "ok": true
+        },
+        {
+         "text": "R4–R11",
+         "ok": false
+        },
+        {
+         "text": "все регистры",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему переключатель делают в PendSV с самым низким приоритетом?",
+       "code": "",
+       "options": [
+        {
+         "text": "он выполнится после всех остальных обработчиков и не задержит их",
+         "ok": true
+        },
+        {
+         "text": "у PendSV больше стек",
+         "ok": false
+        },
+        {
+         "text": "только PendSV может менять PSP",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-5-3",
+     "title": "Упражнение E5-3. Переключатель по кругу",
+     "text": "Процессор из примера урока выполняет три задачи A, B, C. Таймер срабатывает после каждых `Q` выполненных команд (счёт команд общий, с начала работы): тогда вызывается `switch_task`. Кроме того, `switch_task` вызывается сразу, когда текущая задача выполнила `HALT`.\n\nДопишите `switch_task`:\n\n1. сохраните регистры процессора `cpu` в TCB текущей задачи;\n2. выберите следующую по кругу задачу (после C идёт A), пропуская завершённые; если незавершённых, кроме текущей, нет, оставьте текущую;\n3. если выбранная задача отличается от текущей, увеличьте `switches`;\n4. загрузите её регистры в `cpu`.\n\nВвод: `Q` (от 1 до 9). Вывод печатают готовые `step` и `main`.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\ntypedef enum { SET, ADD, OUT, DJNZ, HALT } op_t;\ntypedef struct { op_t op; uint32_t r; int32_t v; } instr_t;\ntypedef struct { uint32_t pc; int32_t r[2]; } context_t;\ntypedef struct { char name; const instr_t *code; context_t saved; int halted; } tcb_t;\n\nstatic const instr_t prog_a[] = { { SET, 0u, 3 }, { OUT, 0u, 0 }, { DJNZ, 0u, 1 }, { HALT, 0u, 0 } };\nstatic const instr_t prog_b[] = { { SET, 0u, 0 }, { SET, 1u, 3 }, { ADD, 0u, 10 }, { OUT, 0u, 0 },\n                                  { DJNZ, 1u, 2 }, { HALT, 0u, 0 } };\nstatic const instr_t prog_c[] = { { SET, 1u, 5 }, { OUT, 1u, 0 }, { ADD, 1u, -2 }, { OUT, 1u, 0 }, { HALT, 0u, 0 } };\n\n#define TASKS 3u\n\nstatic context_t cpu;\nstatic tcb_t task[TASKS];\nstatic uint32_t current, switches;\n\nstatic void step(void)\n{\n    const instr_t *in;\n\n    if (task[current].halted) {\n        return;                         /* a halted task executes nothing */\n    }\n    in = &task[current].code[cpu.pc];\n    cpu.pc++;\n    switch (in->op) {\n    case SET:  cpu.r[in->r] = in->v; break;\n    case ADD:  cpu.r[in->r] += in->v; break;\n    case OUT:  printf(\"%c%d \", task[current].name, (int)cpu.r[in->r]); break;\n    case DJNZ: cpu.r[in->r]--; if (cpu.r[in->r] != 0) { cpu.pc = (uint32_t)in->v; } break;\n    default:   task[current].halted = 1; break;\n    }\n}\n\nstatic void switch_task(void)\n{\n    /* your code */\n}\n\nint main(void)\n{\n    const context_t fresh = { 0u, { 0, 0 } };\n    unsigned q;\n    uint32_t count = 0u;\n\n    if (scanf(\"%u\", &q) != 1 || q == 0u) {\n        return 1;\n    }\n    task[0] = (tcb_t){ 'A', prog_a, fresh, 0 };\n    task[1] = (tcb_t){ 'B', prog_b, fresh, 0 };\n    task[2] = (tcb_t){ 'C', prog_c, fresh, 0 };\n    cpu = fresh;\n    while (!(task[0].halted && task[1].halted && task[2].halted) && count < 1000u) {\n        step();\n        count++;\n        if (task[current].halted || (count % q) == 0u) {\n            switch_task();\n        }\n    }\n    printf(\"\\nswitches: %u\\n\", (unsigned)switches);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\ntypedef enum { SET, ADD, OUT, DJNZ, HALT } op_t;\ntypedef struct { op_t op; uint32_t r; int32_t v; } instr_t;\ntypedef struct { uint32_t pc; int32_t r[2]; } context_t;\ntypedef struct { char name; const instr_t *code; context_t saved; int halted; } tcb_t;\n\nstatic const instr_t prog_a[] = { { SET, 0u, 3 }, { OUT, 0u, 0 }, { DJNZ, 0u, 1 }, { HALT, 0u, 0 } };\nstatic const instr_t prog_b[] = { { SET, 0u, 0 }, { SET, 1u, 3 }, { ADD, 0u, 10 }, { OUT, 0u, 0 },\n                                  { DJNZ, 1u, 2 }, { HALT, 0u, 0 } };\nstatic const instr_t prog_c[] = { { SET, 1u, 5 }, { OUT, 1u, 0 }, { ADD, 1u, -2 }, { OUT, 1u, 0 }, { HALT, 0u, 0 } };\n\n#define TASKS 3u\n\nstatic context_t cpu;\nstatic tcb_t task[TASKS];\nstatic uint32_t current, switches;\n\nstatic void step(void)\n{\n    const instr_t *in;\n\n    if (task[current].halted) {\n        return;                         /* a halted task executes nothing */\n    }\n    in = &task[current].code[cpu.pc];\n    cpu.pc++;\n    switch (in->op) {\n    case SET:  cpu.r[in->r] = in->v; break;\n    case ADD:  cpu.r[in->r] += in->v; break;\n    case OUT:  printf(\"%c%d \", task[current].name, (int)cpu.r[in->r]); break;\n    case DJNZ: cpu.r[in->r]--; if (cpu.r[in->r] != 0) { cpu.pc = (uint32_t)in->v; } break;\n    default:   task[current].halted = 1; break;\n    }\n}\n\nstatic void switch_task(void)\n{\n    uint32_t next = current;\n\n    task[current].saved = cpu;\n    for (uint32_t k = 1u; k < TASKS; k++) {\n        uint32_t i = (current + k) % TASKS;\n\n        if (!task[i].halted) {\n            next = i;\n            break;\n        }\n    }\n    if (next != current) {\n        switches++;\n        current = next;\n    }\n    cpu = task[current].saved;\n}\n\nint main(void)\n{\n    const context_t fresh = { 0u, { 0, 0 } };\n    unsigned q;\n    uint32_t count = 0u;\n\n    if (scanf(\"%u\", &q) != 1 || q == 0u) {\n        return 1;\n    }\n    task[0] = (tcb_t){ 'A', prog_a, fresh, 0 };\n    task[1] = (tcb_t){ 'B', prog_b, fresh, 0 };\n    task[2] = (tcb_t){ 'C', prog_c, fresh, 0 };\n    cpu = fresh;\n    while (!(task[0].halted && task[1].halted && task[2].halted) && count < 1000u) {\n        step();\n        count++;\n        if (task[current].halted || (count % q) == 0u) {\n            switch_task();\n        }\n    }\n    printf(\"\\nswitches: %u\\n\", (unsigned)switches);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "2\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "A3 C5 A2 B10 C3 A1 B20 B30\nswitches: 12\n"
+      },
+      {
+       "stdin": "1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "A3 C5 A2 B10 C3 A1 B20 B30\nswitches: 20\n"
+      },
+      {
+       "stdin": "5\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "A3 A2 B10 C5 C3 A1 B20 B30\nswitches: 4\n"
+      }
+     ],
+     "hints": [
+      "Сохранение и загрузка — это одно присваивание структуры: `task[current].saved = cpu;` и `cpu = task[current].saved;`. Следующую задачу ищите циклом `k = 1 … TASKS - 1` по индексу `(current + k) % TASKS`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-5-4",
+     "title": "Упражнение E5-4. Начальный стек задачи",
+     "text": "Постройте начальный стек новой задачи Cortex-M — поддельный контекст, который переключатель «восстановит» при первом запуске.\n\nВвод: шестнадцатеричные `top entry param exit` — адрес за концом стека задачи, адрес функции задачи, её аргумент и адрес функции на случай возврата из задачи.\n\n1. Выровняйте `top` вниз до кратного 8 (стек Cortex-M при входе в исключение выровнен на 8 байт).\n2. Положите 16 слов, начиная от `top` вниз: `xPSR = 0x01000000`, `PC = entry` с обнулённым младшим битом (бит Thumb в адресе функции у `PC` не хранится), `LR = exit`, `R12 = 0x12121212`, `R3 = 0x03030303`, `R2 = 0x02020202`, `R1 = 0x01010101`, `R0 = param`, затем `R11 = 0x11111111`, `R10 = 0x10101010`, `R9 = 0x09090909` и так далее до `R4 = 0x04040404`.\n3. Выведите слова от **младшего** адреса к старшему строками `0xАДРЕС: 0xЗНАЧЕНИЕ ИМЯ` (восемь шестнадцатеричных цифр, заглавные буквы), затем `sp = 0xАДРЕС` — значение, которое запишется в TCB (адрес слова `R4`).",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\nint main(void)\n{\n    unsigned long top, entry, param, ret;\n\n    if (scanf(\"%lx %lx %lx %lx\", &top, &entry, &param, &ret) != 4) {\n        return 1;\n    }\n\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\nint main(void)\n{\n    static const char *const names[16] = {\n        \"R4\", \"R5\", \"R6\", \"R7\", \"R8\", \"R9\", \"R10\", \"R11\",\n        \"R0\", \"R1\", \"R2\", \"R3\", \"R12\", \"LR\", \"PC\", \"xPSR\"\n    };\n    unsigned long top, entry, param, ret;\n    uint32_t value[16];\n    uint32_t sp;\n\n    if (scanf(\"%lx %lx %lx %lx\", &top, &entry, &param, &ret) != 4) {\n        return 1;\n    }\n    sp = (uint32_t)top & ~7u;                   /* 8-byte alignment */\n    sp -= 16u * 4u;\n    for (uint32_t i = 0u; i < 8u; i++) {        /* R4..R11: 0x04040404 .. 0x11111111 */\n        uint32_t n = i + 4u;\n        uint32_t b = ((n / 10u) << 4) | (n % 10u);   /* the register number as decimal digits */\n\n        value[i] = b * 0x01010101u;\n    }\n    value[8] = (uint32_t)param;\n    value[9] = 0x01010101u;\n    value[10] = 0x02020202u;\n    value[11] = 0x03030303u;\n    value[12] = 0x12121212u;\n    value[13] = (uint32_t)ret;\n    value[14] = (uint32_t)entry & ~1u;\n    value[15] = 0x01000000u;\n    for (uint32_t i = 0u; i < 16u; i++) {\n        printf(\"0x%08lX: 0x%08lX %s\\n\", (unsigned long)(sp + i * 4u), (unsigned long)value[i], names[i]);\n    }\n    printf(\"sp = 0x%08lX\\n\", (unsigned long)sp);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "20001000 8000141 20000500 8000201\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0x20000FC0: 0x04040404 R4\n0x20000FC4: 0x05050505 R5\n0x20000FC8: 0x06060606 R6\n0x20000FCC: 0x07070707 R7\n0x20000FD0: 0x08080808 R8\n0x20000FD4: 0x09090909 R9\n0x20000FD8: 0x10101010 R10\n0x20000FDC: 0x11111111 R11\n0x20000FE0: 0x20000500 R0\n0x20000FE4: 0x01010101 R1\n0x20000FE8: 0x02020202 R2\n0x20000FEC: 0x03030303 R3\n0x20000FF0: 0x12121212 R12\n0x20000FF4: 0x08000201 LR\n0x20000FF8: 0x08000140 PC\n0x20000FFC: 0x01000000 xPSR\nsp = 0x20000FC0\n"
+      },
+      {
+       "stdin": "2000080C 8000A01 0 8000300\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0x200007C8: 0x04040404 R4\n0x200007CC: 0x05050505 R5\n0x200007D0: 0x06060606 R6\n0x200007D4: 0x07070707 R7\n0x200007D8: 0x08080808 R8\n0x200007DC: 0x09090909 R9\n0x200007E0: 0x10101010 R10\n0x200007E4: 0x11111111 R11\n0x200007E8: 0x00000000 R0\n0x200007EC: 0x01010101 R1\n0x200007F0: 0x02020202 R2\n0x200007F4: 0x03030303 R3\n0x200007F8: 0x12121212 R12\n0x200007FC: 0x08000300 LR\n0x20000800: 0x08000A00 PC\n0x20000804: 0x01000000 xPSR\nsp = 0x200007C8\n"
+      }
+     ],
+     "hints": [
+      "Удобно сначала заполнить массив из 16 значений в порядке от `R4` к `xPSR`, а потом напечатать его вместе с адресами `sp + 4·i`. Выравнивание вниз до 8: `top & ~7u`. Значения `R4`–`R11` — это номер регистра, записанный десятичными цифрами в каждом байте: `R10 = 0x10101010`."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "emb-5-3": {
+   "id": "emb-5-3",
+   "title": "Ядро: тики, задержки, планировщик",
+   "summary": "Состояния задачи в ядре, прерывание тика, список отложенных задач, задача простоя, выбор самой приоритетной готовой задачи по битовой маске, квантование времени между равными приоритетами, задержка от конца работы и до момента времени.",
+   "sources": "Мединцев В. «Операционные системы микроконтроллеров» (2023), гл. 4 «Управление задачами» (Приоритеты задач, Квантование времени, Блокировка задачи, Задача простоя, Планировщик), гл. 9 (TickLess Idle); Valvano J. «Real-Time Operating Systems for ARM Cortex-M» (2017), 4.4 «Thread sleeping», 5.2 «Priority scheduler»; Лакамера Д. «Архитектура встраиваемых систем» (2023), 10.3 «Реализация планировщика»",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Что делает ядро\n\nПереключатель из прошлого урока умеет «сменить задачу». Решать, **какую** задачу запускать, — дело планировщика. Ядро ОСРВ — это несколько структур данных и три места, где оно получает управление:\n\n1. **Прерывание тика** (обычно раз в 1 мс, таймер SysTick): увеличивает счётчик времени и будит задачи, у которых истекла задержка.\n2. **Вызовы API** из задач: `vTaskDelay`, ожидание очереди или семафора переводят задачу в ожидание; отправка в очередь может разбудить другую.\n3. **Вызовы `…FromISR`** из обработчиков прерываний — тоже могут разбудить задачу.\n\nКаждый раз в конце ядро спрашивает: не стала ли готовой задача важнее текущей? Если да — заказывает переключение (PendSV).\n\n## Состояния и списки\n\n| Состояние | Где лежит задача | Когда выходит |\n|---|---|---|\n| Выполняется | на неё указывает `current` | вытеснили или сама заблокировалась |\n| Готова | список готовых своего приоритета | планировщик выбрал её |\n| Заблокирована | список отложенных (по времени пробуждения) и/или список ожидания объекта | истекло время или пришло событие |\n| Приостановлена | отдельный список | только `vTaskResume` |\n\nВ FreeRTOS у каждого приоритета свой список готовых задач (`pxReadyTasksLists[configMAX_PRIORITIES]`), а отложенные задачи лежат в списке, **упорядоченном по времени пробуждения**: прерывание тика смотрит только на начало списка и сразу останавливается, если первой задаче рано. Поэтому тик занимает постоянное время, сколько бы задач ни спало.\n\n## Самая приоритетная готовая — за одну команду\n\nКак быстро найти самый высокий приоритет, у которого есть готовые задачи? Храним битовую маску: бит `p` взведён, если в списке приоритета `p` есть задача. Ответ — номер старшего взведённого бита. На Cortex-M3/M4 его даёт одна команда `CLZ` (число нулей слева), и FreeRTOS этим пользуется (`configUSE_PORT_OPTIMISED_TASK_SELECTION`). Без такой команды помогает таблица на 16 значений (урок [Классические битовые приёмы](#/l/bits-2-1)):\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n/* The number of the highest set bit; mask != 0. A 4-bit table, then shifts. */\nstatic uint32_t top_priority(uint32_t mask)\n{\n    static const uint8_t top4[16] = { 0, 0, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3 };\n    uint32_t base = 0u;\n\n    if ((mask & 0xFFFF0000u) != 0u) { mask >>= 16; base += 16u; }\n    if ((mask & 0x0000FF00u) != 0u) { mask >>= 8;  base += 8u; }\n    if ((mask & 0x000000F0u) != 0u) { mask >>= 4;  base += 4u; }\n    return base + top4[mask];\n}\n\nint main(void)\n{\n    uint32_t ready = 0u;\n\n    ready |= 1u << 0;                   /* the idle task, priority 0, is always ready */\n    ready |= 1u << 3;\n    ready |= 1u << 5;\n    printf(\"run priority %u\\n\", (unsigned)top_priority(ready));\n    ready &= ~(1u << 5);                /* the priority 5 task blocked */\n    printf(\"run priority %u\\n\", (unsigned)top_priority(ready));\n    ready &= ~(1u << 3);\n    printf(\"run priority %u\\n\", (unsigned)top_priority(ready));\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Задача простоя\n\nЕсли готовых задач нет, процессору всё равно нужно что-то выполнять. Ядро при запуске создаёт **задачу простоя** (*idle task*) с самым низким приоритетом; она всегда готова, поэтому маска никогда не пустая. В ней:\n\n- освобождается память удалённых задач;\n- вызывается функция-крючок пользователя (`vApplicationIdleHook`) — например, проверка стеков;\n- процессор усыпляется до следующего прерывания (урок [Сон](#/l/emb-4-4)). В режиме *tickless idle* FreeRTOS даже останавливает тик на время сна и потом поправляет счётчик времени.\n\nЗадача простоя никогда не должна блокироваться — иначе планировщику некого будет выбрать.\n\n## Модель ядра\n\nСоберём ядро целиком. Задачи периодические: работа длиной `cost` тиков, потом задержка. У A и B равный приоритет — между ними ядро делит время **по кругу**, по тику каждой (*time slicing*, в FreeRTOS `configUSE_TIME_SLICING`). C важнее и вытесняет их обеих. Точка в строке — работает задача простоя.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n#define TASKS 3u\n\ntypedef enum { READY, BLOCKED } state_t;\n\ntypedef struct {\n    char name;\n    uint32_t prio;                      /* bigger is more important */\n    uint32_t cost;                      /* ticks of work per job */\n    uint32_t pause;                     /* delay after the job */\n    state_t state;\n    uint32_t wake;                      /* when a blocked task becomes ready */\n    uint32_t left;                      /* work left in the current job */\n} tcb_t;\n\nstatic tcb_t task[TASKS] = {\n    { 'A', 1u, 3u, 4u, READY, 0u, 3u },\n    { 'B', 1u, 2u, 6u, READY, 0u, 2u },\n    { 'C', 2u, 1u, 5u, READY, 0u, 1u },\n};\nstatic uint32_t now, last = TASKS - 1u;    /* last: the task that ran last, for round robin */\n\n/* The tick interrupt: wake the tasks whose delay is over. */\nstatic void tick(void)\n{\n    for (uint32_t i = 0u; i < TASKS; i++) {\n        if ((task[i].state == BLOCKED) && (task[i].wake == now)) {\n            task[i].state = READY;\n            task[i].left = task[i].cost;\n        }\n    }\n}\n\n/* The scheduler: the highest priority ready task; equal priorities take turns,\n   so the search starts right after the task that ran last. TASKS means idle. */\nstatic uint32_t schedule(void)\n{\n    uint32_t best = TASKS;\n\n    for (uint32_t k = 1u; k <= TASKS; k++) {\n        uint32_t i = (last + k) % TASKS;\n\n        if ((task[i].state == READY) && ((best == TASKS) || (task[i].prio > task[best].prio))) {\n            best = i;\n        }\n    }\n    return best;\n}\n\nint main(void)\n{\n    for (now = 0u; now < 30u; now++) {\n        uint32_t run;\n\n        tick();\n        run = schedule();\n        if (run == TASKS) {\n            putchar('.');\n            continue;\n        }\n        putchar(task[run].name);\n        last = run;\n        task[run].left--;\n        if (task[run].left == 0u) {                 /* the job is done: vTaskDelay(pause) */\n            task[run].state = BLOCKED;\n            task[run].wake = now + 1u + task[run].pause;\n        }\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nОбратите внимание: поиск начинается со следующей после `last` задачи, и из равных по приоритету побеждает **первая найденная** — так A и B чередуются. C, когда готова, побеждает всегда.\n\n## Задержка «на» и задержка «до»\n\nЗадача в примере после работы ждёт `pause` тиков **от момента, когда закончила**. Это `vTaskDelay(n)`. Если работа задачи иногда длится дольше (её вытеснили, данные пришли позже), то и следующий запуск сдвигается: период «плывёт», и ошибка копится.\n\nДля периодических задач нужна задержка **до момента времени**: `vTaskDelayUntil(&last_wake, period)` — проснуться в `last_wake + period` и прибавить период к `last_wake`. Сколько бы ни длилась работа, запуски идут ровно через `period`:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "TickType_t last_wake = xTaskGetTickCount();\n\nfor (;;) {\n    sample_and_filter();\n    vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(10));   /* releases at 0, 10, 20, 30 ... */\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nЕсли работа заняла больше периода, момент пробуждения уже в прошлом — `vTaskDelayUntil` вернётся сразу, и задача попытается догнать расписание. Это признак перегрузки, его стоит проверять.\n\n> [!NOTE]\n> Счётчик тиков когда-нибудь переполнится. FreeRTOS держит два списка отложенных задач — для пробуждения до переполнения и после — и меняет их местами, когда счётчик проходит через ноль. В своих программах время сравнивают разностью без знака (`now - start >= delay`), как в уроке [Время и главный цикл](#/l/emb-2-6).\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Что делает прерывание тика в ОСРВ?",
+       "code": "",
+       "options": [
+        {
+         "text": "увеличивает счётчик времени и будит задачи, у которых истекла задержка",
+         "ok": true
+        },
+        {
+         "text": "выполняет все задачи по очереди",
+         "ok": false
+        },
+        {
+         "text": "только сбрасывает сторожевой таймер",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Зачем список отложенных задач упорядочен по времени пробуждения?",
+       "code": "",
+       "options": [
+        {
+         "text": "тик проверяет только начало списка, и время тика не зависит от числа задач",
+         "ok": true
+        },
+        {
+         "text": "так меньше памяти",
+         "ok": false
+        },
+        {
+         "text": "иначе задачи не проснутся",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Когда работает задача простоя?",
+       "code": "",
+       "options": [
+        {
+         "text": "когда нет ни одной другой готовой задачи",
+         "ok": true
+        },
+        {
+         "text": "каждый тик",
+         "ok": false
+        },
+        {
+         "text": "после каждой задачи",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Задача работает 3 мс, потом вызывает vTaskDelay(10). Каков её период?",
+       "code": "",
+       "options": [
+        {
+         "text": "не меньше 13 мс и плавает, если работу вытесняют",
+         "ok": true
+        },
+        {
+         "text": "ровно 10 мс",
+         "ok": false
+        },
+        {
+         "text": "ровно 13 мс",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Чем vTaskDelayUntil лучше для периодической задачи?",
+       "code": "",
+       "options": [
+        {
+         "text": "моменты запуска не сдвигаются от длительности работы",
+         "ok": true
+        },
+        {
+         "text": "она экономит память",
+         "ok": false
+        },
+        {
+         "text": "она не требует тика",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-5-5",
+     "title": "Упражнение E5-5. Плывущий период",
+     "text": "Задача A (приоритет 1) каждый раз работает `C` тиков, а потом ждёт. Ей мешает более важная задача B (приоритет 2): она становится готовой в моменты `0, BP, 2·BP, …` и работает `BC` тиков (`BC < BP`). Каждый тик выполняется одна единица работы самой важной готовой задачи.\n\nСмоделируйте `H` тиков (до 200) два раза:\n\n- `delay`: закончив работу на тике `t`, A вызывает `vTaskDelay(P)` и снова готова на тике `t + 1 + P`;\n- `until`: A готова на тиках `0, P, 2·P, …`; если к очередному такому тику прошлая работа не закончена, этот запуск пропускается (новая работа не начинается).\n\nПервая работа A в обоих случаях готова на тике 0. Выведите для каждого варианта строку: имя варианта и тики, в которые работы A **начались** (первый тик, когда A получила процессор), через пробел.\n\nВвод: `P C BP BC H`.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\nint main(void)\n{\n    unsigned p, c, bp, bc, h;\n\n    if (scanf(\"%u %u %u %u %u\", &p, &c, &bp, &bc, &h) != 5 || h > 200u) {\n        return 1;\n    }\n\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\n/* Runs the model; until != 0 selects vTaskDelayUntil. Prints the start ticks of A's jobs. */\nstatic void simulate(int until, uint32_t p, uint32_t c, uint32_t bp, uint32_t bc, uint32_t h)\n{\n    uint32_t a_left = c, b_left = 0u, a_wake = 0u;\n    int a_ready = 1, a_started = 0;\n\n    printf(\"%s:\", until ? \"until\" : \"delay\");\n    for (uint32_t now = 0u; now < h; now++) {\n        if ((now % bp) == 0u) {\n            b_left = bc;                        /* a new job of B */\n        }\n        if (until && (now > 0u) && ((now % p) == 0u) && !a_ready) {\n            a_ready = 1;                        /* release on the grid */\n            a_left = c;\n            a_started = 0;\n        }\n        if (!until && !a_ready && (now == a_wake)) {\n            a_ready = 1;\n            a_left = c;\n            a_started = 0;\n        }\n        if (b_left > 0u) {\n            b_left--;\n        } else if (a_ready) {\n            if (!a_started) {\n                printf(\" %u\", (unsigned)now);\n                a_started = 1;\n            }\n            a_left--;\n            if (a_left == 0u) {\n                a_ready = 0;\n                a_wake = now + 1u + p;\n            }\n        } else {\n            /* idle */\n        }\n    }\n    printf(\"\\n\");\n}\n\nint main(void)\n{\n    unsigned p, c, bp, bc, h;\n\n    if (scanf(\"%u %u %u %u %u\", &p, &c, &bp, &bc, &h) != 5 || h > 200u) {\n        return 1;\n    }\n    simulate(0, p, c, bp, bc, h);\n    simulate(1, p, c, bp, bc, h);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "10 2 7 3 60\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "delay: 3 17 31 45 59\nuntil: 3 10 20 31 40 52\n"
+      },
+      {
+       "stdin": "5 1 4 1 30\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "delay: 1 7 13 19 25\nuntil: 1 5 10 15 21 25\n"
+      },
+      {
+       "stdin": "8 3 6 4 60\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "delay: 4 22 40 58\nuntil: 4 16 28 40 52\n"
+      }
+     ],
+     "hints": [
+      "Удобно написать одну функцию моделирования с флагом варианта и вызвать её дважды. На каждом тике: выдать новую работу B, если пора; сделать A готовой (по `a_wake` или по сетке `k·P`); выполнить один тик работы B, иначе A. Начало работы — первый тик, когда A получила процессор после того, как стала готовой."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-5-6",
+     "title": "Упражнение E5-6. Планировщик с квантованием",
+     "text": "Задачи (до 8) заданы строками `имя приход приоритет работа`: в тик `приход` задача становится готовой и ей нужно `работа` тиков процессора; потом она завершается. Больший приоритет важнее.\n\nДопишите `schedule`: каждый тик выполняется самая приоритетная готовая задача; среди равных по приоритету — по кругу: поиск начинается с задачи, следующей **по номеру строки** за той, что выполнялась последней, и побеждает первая найденная из лучших. Если готовых нет — простой.\n\nПрограмма печатает строку по тику на символ (имя задачи или `.`) до завершения всех задач и затем для каждой задачи `имя: done at T`, где `T` — тик, на котором она получила последнюю единицу работы.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\n#define MAX 8\n\nstatic char name[MAX];\nstatic unsigned arrive[MAX], prio[MAX], work[MAX];\nstatic uint32_t left[MAX], done_at[MAX];\nstatic int n;\nstatic uint32_t last = MAX - 1u;\n\n/* Returns the task to run at tick now, or -1 for idle. */\nstatic int schedule(uint32_t now)\n{\n    (void)now;\n    return -1;\n}\n\nint main(void)\n{\n    uint32_t finished = 0u;\n\n    while (n < MAX && scanf(\" %c %u %u %u\", &name[n], &arrive[n], &prio[n], &work[n]) == 4) {\n        left[n] = work[n];\n        n++;\n    }\n    for (uint32_t now = 0u; (finished < (uint32_t)n) && (now < 200u); now++) {\n        int run = schedule(now);\n\n        if (run < 0) {\n            putchar('.');\n            continue;\n        }\n        putchar(name[run]);\n        last = (uint32_t)run;\n        left[run]--;\n        if (left[run] == 0u) {\n            done_at[run] = now;\n            finished++;\n        }\n    }\n    putchar('\\n');\n    for (int i = 0; i < n; i++) {\n        printf(\"%c: done at %u\\n\", name[i], (unsigned)done_at[i]);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\n#define MAX 8\n\nstatic char name[MAX];\nstatic unsigned arrive[MAX], prio[MAX], work[MAX];\nstatic uint32_t left[MAX], done_at[MAX];\nstatic int n;\nstatic uint32_t last = MAX - 1u;\n\n/* Returns the task to run at tick now, or -1 for idle. */\nstatic int schedule(uint32_t now)\n{\n    int best = -1;\n\n    for (uint32_t k = 1u; k <= (uint32_t)n; k++) {\n        int i = (int)((last + k) % (uint32_t)n);\n        int ready = (now >= arrive[i]) && (left[i] > 0u);\n\n        if (ready && ((best < 0) || (prio[i] > prio[best]))) {\n            best = i;\n        }\n    }\n    return best;\n}\n\nint main(void)\n{\n    uint32_t finished = 0u;\n\n    while (n < MAX && scanf(\" %c %u %u %u\", &name[n], &arrive[n], &prio[n], &work[n]) == 4) {\n        left[n] = work[n];\n        n++;\n    }\n    for (uint32_t now = 0u; (finished < (uint32_t)n) && (now < 200u); now++) {\n        int run = schedule(now);\n\n        if (run < 0) {\n            putchar('.');\n            continue;\n        }\n        putchar(name[run]);\n        last = (uint32_t)run;\n        left[run]--;\n        if (left[run] == 0u) {\n            done_at[run] = now;\n            finished++;\n        }\n    }\n    putchar('\\n');\n    for (int i = 0; i < n; i++) {\n        printf(\"%c: done at %u\\n\", name[i], (unsigned)done_at[i]);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "A 0 1 4 B 0 1 3 C 2 2 2\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "ABCCABABA\nA: done at 8\nB: done at 7\nC: done at 3\n"
+      },
+      {
+       "stdin": "A 1 1 2 B 5 3 1 C 0 1 3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "CACACB\nA: done at 3\nB: done at 5\nC: done at 4\n"
+      },
+      {
+       "stdin": "X 0 2 2 Y 0 2 2 Z 0 2 2 W 0 1 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "XYZXYZW\nX: done at 3\nY: done at 4\nZ: done at 5\nW: done at 6\n"
+      }
+     ],
+     "hints": [
+      "Перебирайте `k = 1 … n` и индекс `(last + k) % n`: так первой проверяется задача после последней выполненной. Готова задача, если `now >= arrive[i]` и работа осталась. Заменяйте лучшую, только если приоритет **строго** больше — тогда из равных останется первая найденная."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "emb-5-4": {
+   "id": "emb-5-4",
+   "title": "Семафоры и мьютексы своими руками",
+   "summary": "Ожидание без траты процессора, список ожидающих по приоритету, двоичный и счётный семафор, отложенная обработка прерывания, мьютекс с владельцем, наследование приоритета и чем мьютекс отличается от семафора.",
+   "sources": "Valvano J. «Real-Time Operating Systems for ARM Cortex-M» (2017), 3.4 «Semaphores», 3.5 «Thread Synchronization», 4.2 «Blocking semaphores»; Мединцев В. «Операционные системы микроконтроллеров» (2023), гл. 6 (Отложенная обработка прерываний, Бинарный семафор, Счетный семафор), гл. 10 «Мьютексы» (Задача привратник); Siewert S., Pratt J. «Real-Time Embedded Components and Systems» (2016), гл. 6 «Multiresource Services»",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Ждать, не тратя процессор\n\nСамый простой семафор — переменная-счётчик и цикл ожидания:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "void sem_wait_spin(volatile int32_t *s)\n{\n    disable_interrupts();\n    while (*s <= 0) {               /* busy wait: the CPU spins */\n        enable_interrupts();        /* let others give the semaphore */\n        disable_interrupts();\n    }\n    (*s)--;\n    enable_interrupts();\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nТак начинает Valvano. Работает, но ждущая задача сжигает весь свой квант времени. Настоящее ядро делает иначе: если ждать нужно, задача **уходит из списка готовых** в список ожидания семафора, и планировщик о ней забывает. Отдача семафора смотрит в этот список и будит одну задачу.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "void sem_take(sem_t *s)                     /* in the kernel, interrupts disabled */\n{\n    if (s->count > 0) {\n        s->count--;                         /* free: take it and go on */\n    } else {\n        block(current, &s->waiting);        /* leave the ready list */\n        schedule();                         /* someone else runs; we come back with the token */\n    }\n}\n\nvoid sem_give(sem_t *s)\n{\n    if (list_empty(&s->waiting)) {\n        s->count++;                         /* nobody waits: keep the token */\n    } else {\n        make_ready(list_take_first(&s->waiting));   /* hand the token directly */\n        if (it is more important than current) { schedule(); }\n    }\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nВажная деталь: когда кто-то ждёт, `give` **не увеличивает** счётчик, а передаёт «жетон» прямо разбуженной задаче. Иначе между пробуждением и запуском третья задача успела бы перехватить семафор.\n\n## Кого будить первым\n\nСписок ожидания в FreeRTOS упорядочен **по приоритету**, а среди равных — по порядку прихода. Так более важная задача не застрянет за менее важной. Valvano для простоты будит по кругу; это честно, но не годится, когда задачи разной важности.\n\n## Двоичный и счётный\n\n- **Двоичный** семафор (0 или 1) — сигнал «событие произошло». Классика — **отложенная обработка прерывания**: обработчик только отдаёт семафор (`xSemaphoreGiveFromISR`) и выходит, а долгую работу делает задача, которая его ждёт. Обработчик короткий, а работа идёт с приоритетом задачи, который выбирает разработчик.\n- **Счётный** семафор считает события или свободные ресурсы. Если прерывания приходят быстрее, чем задача их обрабатывает, двоичный семафор «склеит» несколько событий в одно, а счётный запомнит каждое. Пул из N буферов — счётный семафор со значением N: взять буфер — `take`, вернуть — `give`.\n\nМодель: прерывание приходит в моменты из таблицы, задача на каждое событие тратит 2 тика. Сравним двоичный и счётный семафор:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\nstatic const uint32_t irq_at[] = { 1u, 2u, 3u, 9u, 15u, 16u };\n#define IRQS (sizeof irq_at / sizeof irq_at[0])\n\nstatic void simulate(uint32_t max_count)\n{\n    uint32_t count = 0u, busy = 0u, handled = 0u, next = 0u;\n\n    for (uint32_t now = 0u; now < 24u; now++) {\n        if ((next < IRQS) && (irq_at[next] == now)) {       /* the ISR: xSemaphoreGiveFromISR */\n            next++;\n            if (count < max_count) {\n                count++;\n            }\n        }\n        if (busy > 0u) {\n            busy--;                                         /* the task is still working */\n        } else if (count > 0u) {                            /* the task: xSemaphoreTake */\n            count--;\n            handled++;\n            busy = 1u;                                      /* this tick plus one more */\n        } else {\n            /* the task is blocked: no CPU used */\n        }\n    }\n    printf(\"%s semaphore: %u of %u events handled\\n\", max_count == 1u ? \"binary  \" : \"counting\",\n           (unsigned)handled, (unsigned)IRQS);\n}\n\nint main(void)\n{\n    simulate(1u);\n    simulate(10u);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Мьютекс — не просто двоичный семафор\n\nМьютекс защищает **ресурс**: шину, дисплей, общую структуру. Внешне это двоичный семафор, но с тремя отличиями:\n\n1. У мьютекса есть **владелец**. Отпустить его может только тот, кто захватил. Семафор может отдать кто угодно, в том числе обработчик прерывания, — поэтому мьютекс из прерывания не берут и не отдают.\n2. **Наследование приоритета**: пока владельца ждёт более важная задача, владелец работает с её приоритетом и не даёт средним задачам вклиниться (урок [Задачи и ОСРВ](#/l/emb-4-6), инверсия приоритетов). Когда отпускает — возвращает свой.\n3. **Рекурсивный** мьютекс владелец может захватить повторно (счётчик вложенности), например из функции, которую вызывает сам под тем же мьютексом.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "void mutex_lock(mutex_t *m)\n{\n    if (m->owner == NULL) {\n        m->owner = current;\n    } else {\n        if (current->prio > m->owner->prio) {\n            set_priority(m->owner, current->prio);     /* inheritance */\n        }\n        block(current, &m->waiting);\n        schedule();                                    /* back here as the new owner */\n    }\n}\n\nvoid mutex_unlock(mutex_t *m)\n{\n    set_priority(current, current->base_prio);         /* give the borrowed priority back */\n    m->owner = list_take_first(&m->waiting);           /* the most important waiter, or NULL */\n    if (m->owner != NULL) {\n        make_ready(m->owner);\n        schedule();\n    }\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nНаследование лечит инверсию, но не всё:\n\n- если задача держит **несколько** мьютексов, вернуть «свой» приоритет нужно с учётом тех, что ещё не отпущены (FreeRTOS упрощает: снижает приоритет, только когда отпущены все);\n- от **взаимной блокировки** наследование не спасает — помогает только единый порядок захвата.\n\n## Задача-привратник\n\nЧасто лучше вообще обойтись без мьютекса. Ресурсом (например, выводом в UART) владеет одна задача — **привратник** (*gatekeeper*), а остальные присылают ей сообщения через очередь. Ни инверсии, ни блокировок: ресурс трогает только одна задача. Очереди — тема следующего урока.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Чем блокирующий семафор лучше цикла ожидания?",
+       "code": "",
+       "options": [
+        {
+         "text": "ждущая задача не занимает процессор: она убрана из списка готовых",
+         "ok": true
+        },
+        {
+         "text": "он быстрее отдаётся",
+         "ok": false
+        },
+        {
+         "text": "ему не нужен счётчик",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Кто-то ждёт семафор, и его отдают. Что происходит со счётчиком?",
+       "code": "",
+       "options": [
+        {
+         "text": "не меняется: жетон сразу передаётся разбуженной задаче",
+         "ok": true
+        },
+        {
+         "text": "увеличивается на 1",
+         "ok": false
+        },
+        {
+         "text": "обнуляется",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Прерывания пришли трижды, пока задача была занята. Что запомнит двоичный семафор?",
+       "code": "",
+       "options": [
+        {
+         "text": "одно событие",
+         "ok": true
+        },
+        {
+         "text": "три события",
+         "ok": false
+        },
+        {
+         "text": "ни одного",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Чем мьютекс отличается от двоичного семафора?",
+       "code": "",
+       "options": [
+        {
+         "text": "у него есть владелец и наследование приоритета",
+         "ok": true
+        },
+        {
+         "text": "он может считать до 10",
+         "ok": false
+        },
+        {
+         "text": "его можно отдавать из прерывания",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что не лечит наследование приоритета?",
+       "code": "",
+       "options": [
+        {
+         "text": "взаимную блокировку",
+         "ok": true
+        },
+        {
+         "text": "инверсию приоритетов",
+         "ok": false
+        },
+        {
+         "text": "ожидание высокоприоритетной задачи за средней",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-5-7",
+     "title": "Упражнение E5-7. Счётный семафор",
+     "text": "Реализуйте счётный семафор со списком ожидания. Ввод: начальное значение `K`, число задач `N` (до 8), затем `N` пар `имя приоритет`, затем команды до конца ввода:\n\n- `take X` — задача X берёт семафор. Если счётчик больше 0, он уменьшается: вывод `X takes, count C`. Иначе X встаёт в список ожидания: `X waits`.\n- `give X` — задача X отдаёт семафор. Если кто-то ждёт, будится самый приоритетный (из равных — пришедший раньше), счётчик не меняется: `X gives to Y`. Иначе счётчик растёт: `X gives, count C`.\n- `timeout X` — X перестаёт ждать: `X timed out`. Если X не ждала: `X is not waiting`.\n\nЗаблокированная задача не может выполнять команды: на `take` или `give` от неё выведите `X is blocked`.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n#define MAX 8\n\nstatic char name[MAX];\nstatic unsigned prio[MAX];\nstatic int waiting[MAX];                /* 0: not waiting; otherwise the arrival order */\nstatic int n, count, arrivals;\n\nstatic int find(char c)\n{\n    for (int i = 0; i < n; i++) {\n        if (name[i] == c) {\n            return i;\n        }\n    }\n    return -1;\n}\n\nint main(void)\n{\n    char cmd[16], who;\n\n    if (scanf(\"%d %d\", &count, &n) != 2 || n > MAX) {\n        return 1;\n    }\n    for (int i = 0; i < n; i++) {\n        if (scanf(\" %c %u\", &name[i], &prio[i]) != 2) {\n            return 1;\n        }\n    }\n    while (scanf(\"%15s %c\", cmd, &who) == 2) {\n        int t = find(who);\n\n        if (t < 0) {\n            continue;\n        }\n        /* your code */\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n#define MAX 8\n\nstatic char name[MAX];\nstatic unsigned prio[MAX];\nstatic int waiting[MAX];                /* 0: not waiting; otherwise the arrival order */\nstatic int n, count, arrivals;\n\nstatic int find(char c)\n{\n    for (int i = 0; i < n; i++) {\n        if (name[i] == c) {\n            return i;\n        }\n    }\n    return -1;\n}\n\n/* The waiter to wake: the highest priority, among equal ones the earliest; -1 if none. */\nstatic int first_waiter(void)\n{\n    int best = -1;\n\n    for (int i = 0; i < n; i++) {\n        if (waiting[i] == 0) {\n            continue;\n        }\n        if ((best < 0) || (prio[i] > prio[best]) || ((prio[i] == prio[best]) && (waiting[i] < waiting[best]))) {\n            best = i;\n        }\n    }\n    return best;\n}\n\nint main(void)\n{\n    char cmd[16], who;\n\n    if (scanf(\"%d %d\", &count, &n) != 2 || n > MAX) {\n        return 1;\n    }\n    for (int i = 0; i < n; i++) {\n        if (scanf(\" %c %u\", &name[i], &prio[i]) != 2) {\n            return 1;\n        }\n    }\n    while (scanf(\"%15s %c\", cmd, &who) == 2) {\n        int t = find(who);\n\n        if (t < 0) {\n            continue;\n        }\n        if (strcmp(cmd, \"timeout\") == 0) {\n            if (waiting[t] != 0) {\n                waiting[t] = 0;\n                printf(\"%c timed out\\n\", who);\n            } else {\n                printf(\"%c is not waiting\\n\", who);\n            }\n        } else if (waiting[t] != 0) {\n            printf(\"%c is blocked\\n\", who);\n        } else if (strcmp(cmd, \"take\") == 0) {\n            if (count > 0) {\n                count--;\n                printf(\"%c takes, count %d\\n\", who, count);\n            } else {\n                waiting[t] = ++arrivals;\n                printf(\"%c waits\\n\", who);\n            }\n        } else if (strcmp(cmd, \"give\") == 0) {\n            int w = first_waiter();\n\n            if (w >= 0) {\n                waiting[w] = 0;\n                printf(\"%c gives to %c\\n\", who, name[w]);\n            } else {\n                count++;\n                printf(\"%c gives, count %d\\n\", who, count);\n            }\n        } else {\n            /* unknown command: ignore */\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "1 3 A 1 B 2 C 3 take A take B take C give A give C give B\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "A takes, count 0\nB waits\nC waits\nA gives to C\nC gives to B\nB gives, count 1\n"
+      },
+      {
+       "stdin": "2 4 P 1 Q 1 R 1 S 2 take P take Q take R take S take R timeout R give P give Q timeout Q\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "P takes, count 1\nQ takes, count 0\nR waits\nS waits\nR is blocked\nR timed out\nP gives to S\nQ gives, count 1\nQ is not waiting\n"
+      },
+      {
+       "stdin": "0 2 T 5 I 9 take T give I give I take T take T\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "T waits\nI gives to T\nI gives, count 1\nT takes, count 0\nT waits\n"
+      }
+     ],
+     "hints": [
+      "Номер прихода в `waiting[i]` заодно говорит, ждёт ли задача. Выбор разбуженной — отдельная функция: наибольший приоритет, при равенстве — меньший номер прихода."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-5-8",
+     "title": "Упражнение E5-8. Мьютекс с наследованием",
+     "text": "Один мьютекс и задачи (до 8) со своими базовыми приоритетами. Ввод: `N`, затем `N` пар `имя приоритет`, затем команды до конца ввода:\n\n- `lock X` — если мьютекс свободен, X становится владельцем. Иначе X ждёт (заблокированная задача команд не выполняет: тогда выведите только `X is blocked`).\n- `unlock X` — если X не владелец, выведите `X is not the owner`. Иначе владельцем становится самый приоритетный ожидающий по **базовому** приоритету (из равных — пришедший раньше) и перестаёт ждать, либо мьютекс освобождается.\n\nТекущий приоритет владельца — наибольший из его базового и базовых приоритетов всех ожидающих; у остальных задач он равен базовому.\n\nПосле каждой выполненной команды выведите `команда X: owner=O prio=P waiting=список`, где `O` — владелец (или `-`, тогда без `prio=`), `P` — его текущий приоритет, список — имена ожидающих в порядке очереди через запятую или `-`.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n#define MAX 8\n\nstatic char name[MAX];\nstatic unsigned base[MAX];\nstatic int queue[MAX], queued;          /* waiting tasks in arrival order */\nstatic int n, owner = -1;\n\nstatic int find(char c)\n{\n    for (int i = 0; i < n; i++) {\n        if (name[i] == c) {\n            return i;\n        }\n    }\n    return -1;\n}\n\nint main(void)\n{\n    char cmd[16], who;\n\n    if (scanf(\"%d\", &n) != 1 || n > MAX) {\n        return 1;\n    }\n    for (int i = 0; i < n; i++) {\n        if (scanf(\" %c %u\", &name[i], &base[i]) != 2) {\n            return 1;\n        }\n    }\n    while (scanf(\"%15s %c\", cmd, &who) == 2) {\n        int t = find(who);\n\n        if (t < 0) {\n            continue;\n        }\n        /* your code */\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n#define MAX 8\n\nstatic char name[MAX];\nstatic unsigned base[MAX];\nstatic int queue[MAX], queued;          /* waiting tasks in arrival order */\nstatic int n, owner = -1;\n\nstatic int find(char c)\n{\n    for (int i = 0; i < n; i++) {\n        if (name[i] == c) {\n            return i;\n        }\n    }\n    return -1;\n}\n\nstatic int is_waiting(int t)\n{\n    for (int k = 0; k < queued; k++) {\n        if (queue[k] == t) {\n            return 1;\n        }\n    }\n    return 0;\n}\n\n/* The owner's current priority: its own or inherited from the waiters. */\nstatic unsigned owner_priority(void)\n{\n    unsigned p = base[owner];\n\n    for (int k = 0; k < queued; k++) {\n        if (base[queue[k]] > p) {\n            p = base[queue[k]];\n        }\n    }\n    return p;\n}\n\nstatic void print_state(const char *cmd, char who)\n{\n    printf(\"%s %c: owner=\", cmd, who);\n    if (owner < 0) {\n        printf(\"-\");\n    } else {\n        printf(\"%c prio=%u\", name[owner], owner_priority());\n    }\n    printf(\" waiting=\");\n    if (queued == 0) {\n        printf(\"-\");\n    }\n    for (int k = 0; k < queued; k++) {\n        printf(\"%s%c\", k > 0 ? \",\" : \"\", name[queue[k]]);\n    }\n    printf(\"\\n\");\n}\n\nint main(void)\n{\n    char cmd[16], who;\n\n    if (scanf(\"%d\", &n) != 1 || n > MAX) {\n        return 1;\n    }\n    for (int i = 0; i < n; i++) {\n        if (scanf(\" %c %u\", &name[i], &base[i]) != 2) {\n            return 1;\n        }\n    }\n    while (scanf(\"%15s %c\", cmd, &who) == 2) {\n        int t = find(who);\n\n        if (t < 0) {\n            continue;\n        }\n        if (is_waiting(t)) {\n            printf(\"%c is blocked\\n\", who);\n            continue;\n        }\n        if (strcmp(cmd, \"lock\") == 0) {\n            if (owner < 0) {\n                owner = t;\n            } else if (owner != t) {\n                queue[queued++] = t;\n            } else {\n                /* already the owner: nothing to do */\n            }\n        } else if (strcmp(cmd, \"unlock\") == 0) {\n            if (owner != t) {\n                printf(\"%c is not the owner\\n\", who);\n                continue;\n            }\n            owner = -1;\n            if (queued > 0) {\n                int best = 0;\n\n                for (int k = 1; k < queued; k++) {\n                    if (base[queue[k]] > base[queue[best]]) {\n                        best = k;\n                    }\n                }\n                owner = queue[best];\n                for (int k = best; k < queued - 1; k++) {\n                    queue[k] = queue[k + 1];\n                }\n                queued--;\n            }\n        } else {\n            continue;\n        }\n        print_state(cmd, who);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "3 L 1 M 2 H 3 lock L lock H lock M unlock L unlock H unlock M\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "lock L: owner=L prio=1 waiting=-\nlock H: owner=L prio=3 waiting=H\nlock M: owner=L prio=3 waiting=H,M\nunlock L: owner=H prio=3 waiting=M\nunlock H: owner=M prio=2 waiting=-\nunlock M: owner=- waiting=-\n"
+      },
+      {
+       "stdin": "2 A 1 B 1 lock A unlock B lock B lock A unlock A unlock B\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "lock A: owner=A prio=1 waiting=-\nB is not the owner\nlock B: owner=A prio=1 waiting=B\nlock A: owner=A prio=1 waiting=B\nunlock A: owner=B prio=1 waiting=-\nunlock B: owner=- waiting=-\n"
+      },
+      {
+       "stdin": "4 W 1 X 4 Y 2 Z 4 lock W lock Y lock X lock Z unlock W unlock X unlock Z unlock Y\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "lock W: owner=W prio=1 waiting=-\nlock Y: owner=W prio=2 waiting=Y\nlock X: owner=W prio=4 waiting=Y,X\nlock Z: owner=W prio=4 waiting=Y,X,Z\nunlock W: owner=X prio=4 waiting=Y,Z\nunlock X: owner=Z prio=4 waiting=Y\nunlock Z: owner=Y prio=2 waiting=-\nunlock Y: owner=- waiting=-\n"
+      }
+     ],
+     "hints": [
+      "Очередь ожидающих — массив номеров в порядке прихода. Текущий приоритет владельца не нужно хранить: его можно вычислить каждый раз как максимум базовых приоритетов владельца и ожидающих. При `unlock` найдите в очереди первый максимум по базовому приоритету и удалите его сдвигом."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "emb-5-5": {
+   "id": "emb-5-5",
+   "title": "Очереди сообщений",
+   "summary": "Очередь ОСРВ изнутри — кольцевой буфер с копированием элементов и двумя списками ожидания, тайм-ауты, отправка из прерывания, данные по значению и по указателю, ящик на одно сообщение, сообщения из нескольких источников, расчёт длины очереди.",
+   "sources": "Мединцев В. «Операционные системы микроконтроллеров» (2023), гл. 5 «Управление очередями» (Блокировка задач, Получение из нескольких источников, Данные переменной длины, Проблема использования очередей); Valvano J. «Real-Time Operating Systems for ARM Cortex-M» (2017), 4.3 «First In First Out Queue»; Eliasz A. «Zephyr RTOS Embedded C Programming» (2024), гл. «Message Queues, Pipes, Mailboxes, and Workqueues»; White E. «Making Embedded Systems», 2-е изд. (2024), гл. 7 «Circular Buffers»",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Из чего сделана очередь\n\nОчередь ОСРВ — это знакомый кольцевой буфер (урок [Последовательный порт](#/l/uart-protocol)) плюс две вещи:\n\n1. элементы **копируются** внутрь очереди и обратно, поэтому размер элемента задаётся при создании (`xQueueCreate(length, item_size)`), а сам элемент может быть структурой;\n2. у очереди **два списка ожидания**: задачи, которые ждут места (очередь полна), и задачи, которые ждут данных (очередь пуста).\n\n"
+    },
+    {
+     "type": "code",
+     "code": "typedef struct {\n    uint8_t *storage;              /* length * item_size bytes */\n    uint32_t item_size, length;\n    uint32_t head, count;          /* read position and the number of items */\n    list_t wait_send, wait_receive;\n} queue_t;\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n`send` копирует элемент в хвост; если в списке ждущих данных кто-то есть, будит самого важного. `receive` копирует элемент из головы; если кто-то ждал места — будит его. Если операция невозможна, задача блокируется не дольше заданного **тайм-аута**: `0` — не ждать вовсе, `portMAX_DELAY` — ждать сколько угодно. По истечении тайм-аута функция возвращает ошибку, и задача сама решает, что делать.\n\n## Очередь в памяти\n\nВот очередь без списков ожидания — только хранение. Элементом служит структура: так сообщение несёт и данные, и источник.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\ntypedef struct {\n    uint8_t source;                     /* who sent it */\n    int16_t value;\n} msg_t;\n\n#define QLEN 3u\n\ntypedef struct {\n    uint8_t storage[QLEN * sizeof(msg_t)];\n    uint32_t head, count;\n} queue_t;\n\n/* Copies *item to the tail. Returns 0 if the queue is full (the caller would block or give up). */\nstatic int q_send(queue_t *q, const msg_t *item)\n{\n    if (q->count == QLEN) {\n        return 0;\n    }\n    memcpy(&q->storage[((q->head + q->count) % QLEN) * sizeof(msg_t)], item, sizeof(msg_t));\n    q->count++;\n    return 1;\n}\n\n/* Copies the head item to *item. Returns 0 if the queue is empty. */\nstatic int q_receive(queue_t *q, msg_t *item)\n{\n    if (q->count == 0u) {\n        return 0;\n    }\n    memcpy(item, &q->storage[q->head * sizeof(msg_t)], sizeof(msg_t));\n    q->head = (q->head + 1u) % QLEN;\n    q->count--;\n    return 1;\n}\n\nint main(void)\n{\n    queue_t q = { { 0u }, 0u, 0u };\n    msg_t m;\n\n    for (int16_t v = 10; v <= 40; v += 10) {\n        msg_t out = { (uint8_t)(v / 10), v };\n\n        printf(\"send %d: %s\\n\", v, q_send(&q, &out) ? \"ok\" : \"full\");\n        out.value = -1;                 /* the queue holds a copy: changing out does not matter */\n    }\n    while (q_receive(&q, &m)) {\n        printf(\"got %d from source %u\\n\", m.value, (unsigned)m.source);\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n## По значению или по указателю\n\nКопирование — главное достоинство очереди: после `send` отправитель может сразу менять свою переменную, у получателя своя копия, общих данных нет. Но большой элемент копировать дорого. Тогда в очередь кладут **указатель** на буфер, и нужно чётко решить, кто буфером владеет:\n\n- буферы берут из пула (последний урок этой части), отправитель после `send` буфер больше не трогает, получатель после обработки возвращает его в пул;\n- нельзя отправлять адрес локальной переменной: функция отправителя вернётся раньше, чем получатель прочтёт.\n\n## Отправка из прерывания\n\nОбработчик прерывания ждать не может. Поэтому `xQueueSendFromISR` никогда не блокируется: если места нет, она сразу возвращает ошибку (обработчик обычно считает потерянные данные). Если отправка разбудила задачу важнее прерванной, функция взводит флаг `higher_priority_task_woken`, и в конце обработчика вызывают `portYIELD_FROM_ISR(flag)`: переключение произойдёт сразу после выхода из прерывания, а не на следующем тике.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "void UART_IRQHandler(void)\n{\n    BaseType_t woken = pdFALSE;\n    uint8_t byte = UART->DR;\n\n    if (xQueueSendFromISR(rx_queue, &byte, &woken) != pdPASS) {\n        rx_dropped++;\n    }\n    portYIELD_FROM_ISR(woken);\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Ящик на одно сообщение\n\nИногда важно только **последнее** значение: текущая температура, последняя команда. Тогда очередь длиной 1 используют как ящик: писатель **перезаписывает** значение (`xQueueOverwrite`), читатель **подсматривает** без извлечения (`xQueuePeek`). Писатель никогда не ждёт, читатель всегда видит свежие данные, а читателей может быть несколько.\n\n## Несколько источников\n\nЗадача может ждать только одну очередь. Если данные приходят из разных мест, их направляют в **одну** очередь, а в сообщение добавляют поле источника — как `source` в примере выше. В FreeRTOS есть и наборы очередей (*queue sets*), но Мединцев, как и документация FreeRTOS, советует сначала попробовать общую очередь со структурой.\n\n## Какой длины очередь\n\nОчередь сглаживает всплески: прерывание присылает пачку байтов быстрее, чем задача успевает их разобрать. Если в среднем данные приходят быстрее, чем обрабатываются, никакой длины не хватит. Если медленнее — нужна длина, достаточная для самого большого всплеска. Её проверяют моделированием или измерением: многие ОСРВ умеют запоминать наибольшее заполнение очереди.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Что происходит с элементом при xQueueSend?",
+       "code": "",
+       "options": [
+        {
+         "text": "он копируется внутрь очереди",
+         "ok": true
+        },
+        {
+         "text": "в очередь кладётся его адрес",
+         "ok": false
+        },
+        {
+         "text": "он перемещается, и исходная переменная обнуляется",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Задача вызвала receive с тайм-аутом 0, а очередь пуста. Что будет?",
+       "code": "",
+       "options": [
+        {
+         "text": "функция сразу вернёт ошибку",
+         "ok": true
+        },
+        {
+         "text": "задача будет ждать вечно",
+         "ok": false
+        },
+        {
+         "text": "задача будет ждать один тик",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему обработчик прерывания пользуется xQueueSendFromISR?",
+       "code": "",
+       "options": [
+        {
+         "text": "она никогда не блокируется и сообщает, разбужена ли более важная задача",
+         "ok": true
+        },
+        {
+         "text": "она быстрее копирует",
+         "ok": false
+        },
+        {
+         "text": "обычная send не видна из прерывания",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Отправитель положил в очередь указатель на свой локальный массив и вернулся из функции. Что не так?",
+       "code": "",
+       "options": [
+        {
+         "text": "получатель прочитает память, которой уже нет",
+         "ok": true
+        },
+        {
+         "text": "ничего, очередь скопирует массив",
+         "ok": false
+        },
+        {
+         "text": "очередь переполнится",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Когда очередь любой длины не спасёт от потерь?",
+       "code": "",
+       "options": [
+        {
+         "text": "когда данные в среднем приходят быстрее, чем обрабатываются",
+         "ok": true
+        },
+        {
+         "text": "когда приходят пачками",
+         "ok": false
+        },
+        {
+         "text": "когда элементы — структуры",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-5-9",
+     "title": "Упражнение E5-9. Очередь с перезаписью",
+     "text": "Допишите функции очереди элементов `int16_t` длиной `L` (от 1 до 8) с хранением в массиве `storage`:\n\n- `q_send(v)` — в хвост; если полна, вернуть 0;\n- `q_receive(&v)` — из головы; если пуста, вернуть 0;\n- `q_peek(&v)` — прочитать голову без извлечения; если пуста, вернуть 0;\n- `q_overwrite(v)` — для ящика: если очередь пуста, положить; если **не** пуста, заменить **последний** (самый новый) элемент. Всегда успешна.\n\nВвод: `L`, затем команды `send v`, `recv`, `peek`, `over v`. Печать уже написана в `main`.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n#define MAXLEN 8u\n\nstatic int16_t storage[MAXLEN];\nstatic uint32_t len, head, count;\n\nstatic int q_send(int16_t v)\n{\n    (void)v;\n    return 0;\n}\n\nstatic int q_receive(int16_t *v)\n{\n    (void)v;\n    return 0;\n}\n\nstatic int q_peek(int16_t *v)\n{\n    (void)v;\n    return 0;\n}\n\nstatic void q_overwrite(int16_t v)\n{\n    (void)v;\n}\n\nint main(void)\n{\n    char cmd[8];\n    unsigned l;\n    int x;\n    int16_t v;\n\n    if (scanf(\"%u\", &l) != 1 || l == 0u || l > MAXLEN) {\n        return 1;\n    }\n    len = l;\n    while (scanf(\"%7s\", cmd) == 1) {\n        if (strcmp(cmd, \"send\") == 0 && scanf(\"%d\", &x) == 1) {\n            printf(\"send %d: %s\\n\", x, q_send((int16_t)x) ? \"ok\" : \"full\");\n        } else if (strcmp(cmd, \"over\") == 0 && scanf(\"%d\", &x) == 1) {\n            q_overwrite((int16_t)x);\n            printf(\"over %d\\n\", x);\n        } else if (strcmp(cmd, \"recv\") == 0) {\n            if (q_receive(&v)) printf(\"recv %d\\n\", v); else printf(\"recv: empty\\n\");\n        } else if (strcmp(cmd, \"peek\") == 0) {\n            if (q_peek(&v)) printf(\"peek %d\\n\", v); else printf(\"peek: empty\\n\");\n        } else {\n            break;\n        }\n    }\n    printf(\"count %u\\n\", (unsigned)count);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n#define MAXLEN 8u\n\nstatic int16_t storage[MAXLEN];\nstatic uint32_t len, head, count;\n\nstatic int q_send(int16_t v)\n{\n    if (count == len) {\n        return 0;\n    }\n    storage[(head + count) % len] = v;\n    count++;\n    return 1;\n}\n\nstatic int q_receive(int16_t *v)\n{\n    if (count == 0u) {\n        return 0;\n    }\n    *v = storage[head];\n    head = (head + 1u) % len;\n    count--;\n    return 1;\n}\n\nstatic int q_peek(int16_t *v)\n{\n    if (count == 0u) {\n        return 0;\n    }\n    *v = storage[head];\n    return 1;\n}\n\nstatic void q_overwrite(int16_t v)\n{\n    if (count == 0u) {\n        (void)q_send(v);\n    } else {\n        storage[(head + count - 1u) % len] = v;     /* replace the newest item */\n    }\n}\n\nint main(void)\n{\n    char cmd[8];\n    unsigned l;\n    int x;\n    int16_t v;\n\n    if (scanf(\"%u\", &l) != 1 || l == 0u || l > MAXLEN) {\n        return 1;\n    }\n    len = l;\n    while (scanf(\"%7s\", cmd) == 1) {\n        if (strcmp(cmd, \"send\") == 0 && scanf(\"%d\", &x) == 1) {\n            printf(\"send %d: %s\\n\", x, q_send((int16_t)x) ? \"ok\" : \"full\");\n        } else if (strcmp(cmd, \"over\") == 0 && scanf(\"%d\", &x) == 1) {\n            q_overwrite((int16_t)x);\n            printf(\"over %d\\n\", x);\n        } else if (strcmp(cmd, \"recv\") == 0) {\n            if (q_receive(&v)) printf(\"recv %d\\n\", v); else printf(\"recv: empty\\n\");\n        } else if (strcmp(cmd, \"peek\") == 0) {\n            if (q_peek(&v)) printf(\"peek %d\\n\", v); else printf(\"peek: empty\\n\");\n        } else {\n            break;\n        }\n    }\n    printf(\"count %u\\n\", (unsigned)count);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "3 send 1 send 2 send 3 send 4 recv send 5 recv recv recv recv\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "send 1: ok\nsend 2: ok\nsend 3: ok\nsend 4: full\nrecv 1\nsend 5: ok\nrecv 2\nrecv 3\nrecv 5\nrecv: empty\ncount 0\n"
+      },
+      {
+       "stdin": "1 over 7 peek over 8 peek recv peek send 9 send 10 over -3 recv\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "over 7\npeek 7\nover 8\npeek 8\nrecv 8\npeek: empty\nsend 9: ok\nsend 10: full\nover -3\nrecv -3\ncount 0\n"
+      },
+      {
+       "stdin": "4 send 1 recv send 2 recv send 3 send 4 send 5 over 50 recv recv recv peek\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "send 1: ok\nrecv 1\nsend 2: ok\nrecv 2\nsend 3: ok\nsend 4: ok\nsend 5: ok\nover 50\nrecv 3\nrecv 4\nrecv 50\npeek: empty\ncount 0\n"
+      }
+     ],
+     "hints": [
+      "Хвост — `(head + count) % len`, самый новый элемент — `(head + count - 1) % len`. Чтение двигает только `head` и `count`; не забудьте брать остаток от `len`, а не от `MAXLEN`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-5-10",
+     "title": "Упражнение E5-10. Длина очереди для всплесков",
+     "text": "Обработчик прерывания UART кладёт байты в очередь длиной `L`, задача их забирает. Ввод: `L K` и строка цифр — по цифре на тик: сколько байтов (0–9) пришло в этот тик.\n\nКаждый тик сначала работает прерывание: кладёт пришедшие байты по одному; байт, которому нет места, теряется. Потом задача: если она свободна и очередь не пуста, она забирает **один** байт и обрабатывает его `K` тиков (этот тик и ещё `K - 1`); пока обрабатывает, байты не берёт. После последнего тика строки задача продолжает работать, пока очередь не опустеет.\n\nВыведите `handled H dropped D max M` — обработано, потеряно, наибольшее заполнение очереди (после работы прерывания), затем `no drops with L >= N` — наименьшая длина очереди, при которой при тех же данных потерь нет (переберите длины от 1 до 100).",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\nint main(void)\n{\n    unsigned qlen, k;\n    char line[128];\n\n    if (scanf(\"%u %u %127s\", &qlen, &k, line) != 3 || k == 0u) {\n        return 1;\n    }\n\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\ntypedef struct {\n    uint32_t handled, dropped, max_fill;\n} result_t;\n\n/* Simulates the ISR and the task with a queue of qlen items. */\nstatic result_t simulate(const char *line, uint32_t qlen, uint32_t k)\n{\n    result_t r = { 0u, 0u, 0u };\n    uint32_t fill = 0u, busy = 0u, n = (uint32_t)strlen(line);\n\n    for (uint32_t t = 0u; (t < n) || (fill > 0u) || (busy > 0u); t++) {\n        if (t < n) {\n            for (int b = line[t] - '0'; b > 0; b--) {       /* the ISR, xQueueSendFromISR */\n                if (fill < qlen) {\n                    fill++;\n                } else {\n                    r.dropped++;\n                }\n            }\n        }\n        if (fill > r.max_fill) {\n            r.max_fill = fill;\n        }\n        if (busy > 0u) {\n            busy--;\n        } else if (fill > 0u) {\n            fill--;\n            r.handled++;\n            busy = k - 1u;\n        } else {\n            /* blocked on the empty queue */\n        }\n    }\n    return r;\n}\n\nint main(void)\n{\n    unsigned qlen, k;\n    char line[128];\n    result_t r;\n    uint32_t need = 0u;\n\n    if (scanf(\"%u %u %127s\", &qlen, &k, line) != 3 || k == 0u) {\n        return 1;\n    }\n    r = simulate(line, qlen, k);\n    printf(\"handled %u dropped %u max %u\\n\", (unsigned)r.handled, (unsigned)r.dropped, (unsigned)r.max_fill);\n    for (uint32_t l = 1u; (l <= 100u) && (need == 0u); l++) {\n        if (simulate(line, l, k).dropped == 0u) {\n            need = l;\n        }\n    }\n    printf(\"no drops with L >= %u\\n\", (unsigned)need);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "2 2 30000300003000\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "handled 6 dropped 3 max 2\nno drops with L >= 4\n"
+      },
+      {
+       "stdin": "2 2 2222000\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "handled 4 dropped 4 max 2\nno drops with L >= 6\n"
+      },
+      {
+       "stdin": "3 3 50001000020000000\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "handled 6 dropped 2 max 3\nno drops with L >= 5\n"
+      }
+     ],
+     "hints": [
+      "Вынесите моделирование в функцию с длиной очереди в параметре и возвращайте структуру с тремя счётчиками — тогда для поиска наименьшей длины её можно вызывать в цикле. Задача «занята» ещё `K - 1` тиков после того, как взяла байт."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "emb-5-6": {
+   "id": "emb-5-6",
+   "title": "Таймеры, группы событий, уведомления",
+   "summary": "Программные таймеры и задача-демон, список таймеров по времени срабатывания, однократные и периодические таймеры без дрейфа, группы событий с ожиданием «все» и «любой», точка синхронизации, уведомления задач как лёгкая замена семафору.",
+   "sources": "Мединцев В. «Операционные системы микроконтроллеров» (2023), гл. 7 «Программные таймеры» (Контекст программного таймера, Очередь команд таймера), гл. 11 «Группы событий» (Ожидание событий, Создание точки синхронизации), гл. 12 «Уведомления»; Eliasz A. «Zephyr RTOS Embedded C Programming» (2024), гл. «Zephyr RTOS Multithreading»; Valvano J. «Real-Time Operating Systems for ARM Cortex-M» (2017), 3.3.8 «Periodic tasks»",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Программные таймеры\n\nАппаратных таймеров у микроконтроллера несколько, а «сделай это через 500 мс» нужно в десятке мест. Программный таймер — это запись «вызвать функцию `callback` в момент `expiry`», а ядро проверяет такие записи каждый тик.\n\nВ FreeRTOS функции таймеров выполняет специальная **задача-демон** (*timer service task*), а не прерывание тика. Отсюда правила:\n\n- функция таймера **не должна блокироваться** и должна быть короткой: пока она работает, другие таймеры ждут;\n- точность — тик плюс задержка, пока демон получит процессор (его приоритет задают в `configTIMER_TASK_PRIORITY`);\n- `xTimerStart`, `xTimerStop`, `xTimerChangePeriod` из задач лишь кладут **команду** в очередь демона; если она полна, команда не пройдёт.\n\nТаймер бывает **однократный** (сработал и остановился) и **периодический** (*auto-reload*). У периодического следующее срабатывание отсчитывают от **прошлого времени срабатывания**, а не от момента, когда отработала функция, — иначе период поплывёт, как у `vTaskDelay`.\n\n## Список таймеров\n\nТаймеры хранят в списке, **упорядоченном по времени срабатывания**. Тику нужно смотреть только в голову: если первый таймер ещё не созрел, остальные тем более. Вставка нового таймера — проход по списку до нужного места.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n#define MAXT 4u\n\ntypedef struct {\n    const char *name;\n    uint32_t expiry;\n    uint32_t period;\n    int periodic;\n} soft_timer_t;\n\nstatic soft_timer_t list[MAXT];            /* sorted by expiry */\nstatic uint32_t used;\n\n/* Inserts after all timers with the same or earlier expiry: equal ones fire in start order. */\nstatic void insert(soft_timer_t t)\n{\n    uint32_t i = used;\n\n    while ((i > 0u) && (list[i - 1u].expiry > t.expiry)) {\n        list[i] = list[i - 1u];\n        i--;\n    }\n    list[i] = t;\n    used++;\n}\n\n/* The tick: fire all timers that are due now, they are at the head of the list. */\nstatic void tick(uint32_t now)\n{\n    while ((used > 0u) && (list[0].expiry == now)) {\n        soft_timer_t t = list[0];\n\n        for (uint32_t i = 1u; i < used; i++) {\n            list[i - 1u] = list[i];\n        }\n        used--;\n        printf(\"%2u: %s\\n\", (unsigned)now, t.name);\n        if (t.periodic) {\n            t.expiry += t.period;               /* from the planned time: no drift */\n            insert(t);\n        }\n    }\n}\n\nint main(void)\n{\n    insert((soft_timer_t){ \"blink\", 4u, 4u, 1 });\n    insert((soft_timer_t){ \"timeout\", 10u, 0u, 0 });\n    insert((soft_timer_t){ \"poll\", 6u, 6u, 1 });\n    for (uint32_t now = 1u; now <= 16u; now++) {\n        tick(now);\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nСдвиг массива при удалении головы стоит O(n). Ядра используют связные списки, а в некоторых (так делали в uC/OS и в ядре Linux старых версий) хранят в узле не абсолютное время, а **разницу** с предыдущим таймером — *дельта-список*: тик уменьшает только число в голове.\n\n## Группы событий\n\nСемафор говорит «одно событие произошло». Иногда задаче нужно дождаться **комбинации**: «данные датчика готовы **и** связь установлена» или «нажата **любая** из трёх кнопок». Группа событий — это слово битов (в FreeRTOS 24 бита) и ожидание по маске:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#define EV_SENSOR (1u << 0)\n#define EV_LINK   (1u << 1)\n\n/* Wait until both bits are set, clear them on exit, no timeout. */\nEventBits_t bits = xEventGroupWaitBits(events, EV_SENSOR | EV_LINK,\n                                       pdTRUE,          /* clear on exit */\n                                       pdTRUE,          /* wait for all */\n                                       portMAX_DELAY);\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `wait for all = pdFALSE` — достаточно любого бита из маски;\n- `clear on exit = pdTRUE` — дождавшись, задача сбросит биты маски (атомарно, внутри ядра);\n- `xEventGroupSetBits` проверяет **всех** ожидающих: одни и те же биты могут разбудить несколько задач, а сброс по `clear on exit` делается после проверки всех.\n\nОсобый случай — **точка синхронизации** (`xEventGroupSync`, барьер): каждая из N задач ставит свой бит и ждёт, пока будут поставлены все. Так задачи начинают следующий этап одновременно.\n\n> [!WARNING]\n> `xEventGroupSetBitsFromISR` не меняет биты сразу: из прерывания нельзя за неизвестное время перебрать всех ожидающих, поэтому команда уходит в очередь задачи-демона. Значит, нужны включённые программные таймеры, и биты поставятся чуть позже.\n\n## Уведомления задач\n\nУ каждой задачи FreeRTOS есть 32-битное **значение уведомления** и признак «есть уведомление». Отправить его можно прямо задаче, без отдельного объекта:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "/* ISR: like giving a counting semaphore, but without a semaphore */\nvTaskNotifyGiveFromISR(uart_task, &woken);\nportYIELD_FROM_ISR(woken);\n\n/* The task: like taking it; pdTRUE clears the count, pdFALSE decrements it */\nuint32_t events = ulTaskNotifyTake(pdTRUE, portMAX_DELAY);\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nУведомление может работать как двоичный или счётный семафор, как группа событий (`eSetBits`) или как ящик на одно 32-битное значение (`eSetValueWithOverwrite`). Оно быстрее и не тратит память на объект. Ограничения (Мединцев, гл. 12):\n\n- получатель — ровно **одна** задача;\n- уведомить можно только задачу — из прерывания или из другой задачи; обработчику прерывания уведомление не отправишь;\n- отправитель не может ждать, пока получатель освободится, как ждут места в очереди.\n\n| Что нужно | Средство |\n|---|---|\n| передать данные | очередь |\n| одно событие, один получатель | уведомление |\n| счёт событий, несколько получателей | счётный семафор |\n| комбинация условий | группа событий |\n| защитить ресурс | мьютекс или задача-привратник |\n| сделать что-то позже или периодически | программный таймер |\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Где выполняются функции программных таймеров FreeRTOS?",
+       "code": "",
+       "options": [
+        {
+         "text": "в задаче-демоне таймеров",
+         "ok": true
+        },
+        {
+         "text": "в прерывании тика",
+         "ok": false
+        },
+        {
+         "text": "в задаче, которая запустила таймер",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему функция таймера не должна блокироваться?",
+       "code": "",
+       "options": [
+        {
+         "text": "пока она ждёт, не срабатывают другие таймеры",
+         "ok": true
+        },
+        {
+         "text": "таймер удалится",
+         "ok": false
+        },
+        {
+         "text": "она выполняется в прерывании",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Периодический таймер с периодом 10 сработал в 20, а функция отработала к 23. Когда следующее срабатывание?",
+       "code": "",
+       "options": [
+        {
+         "text": "в 30",
+         "ok": true
+        },
+        {
+         "text": "в 33",
+         "ok": false
+        },
+        {
+         "text": "в 31",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Две задачи ждут один и тот же бит с clear on exit. Бит поставили. Сколько задач проснётся?",
+       "code": "",
+       "options": [
+        {
+         "text": "обе: сброс делается после проверки всех ожидающих",
+         "ok": true
+        },
+        {
+         "text": "одна, самая приоритетная",
+         "ok": false
+        },
+        {
+         "text": "ни одной",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Когда уведомление задачи не годится вместо семафора?",
+       "code": "",
+       "options": [
+        {
+         "text": "когда событие должны получать несколько задач",
+         "ok": true
+        },
+        {
+         "text": "когда событие приходит из прерывания",
+         "ok": false
+        },
+        {
+         "text": "когда нужен счёт событий",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-5-11",
+     "title": "Упражнение E5-11. Служба таймеров",
+     "text": "Реализуйте службу программных таймеров со списком, упорядоченным по времени срабатывания. Ввод — команды по возрастанию времени `T` (не больше 100):\n\n- `T start имя период режим` — запустить таймер (`режим`: `1` периодический, `0` однократный): он сработает в `T + период`. Если таймер с таким именем уже запущен, он перезапускается: старая запись удаляется.\n- `T stop имя` — остановить, если запущен.\n\nМоделируйте тики от 0 до `H` включительно (`H` — первое число ввода). На каждом тике **сначала** выполните команды этого тика, **потом** вызовите все таймеры, у которых время срабатывания равно текущему: в порядке списка, а среди равных по времени — в порядке, в котором они попали в список. Срабатывание печатает `T: имя`; периодический таймер снова встаёт в список на `срабатывание + период`.\n\nИмена — до 7 латинских букв, таймеров не больше 8.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n#define MAXT 8u\n\ntypedef struct {\n    char name[8];\n    uint32_t expiry, period;\n    int periodic;\n} soft_timer_t;\n\nstatic soft_timer_t list[MAXT];         /* sorted by expiry */\nstatic uint32_t used;\n\nint main(void)\n{\n    unsigned horizon, t, period;\n    int mode, have = 0;\n    char cmd[8], name[8];\n\n    if (scanf(\"%u\", &horizon) != 1 || horizon > 100u) {\n        return 1;\n    }\n    have = (scanf(\"%u %7s %7s\", &t, cmd, name) == 3);\n    for (uint32_t now = 0u; now <= horizon; now++) {\n        while (have && t == now) {\n            if (strcmp(cmd, \"start\") == 0 && scanf(\"%u %d\", &period, &mode) == 2) {\n                /* your code: (re)start the timer */\n            } else {\n                /* your code: stop the timer */\n            }\n            have = (scanf(\"%u %7s %7s\", &t, cmd, name) == 3);\n        }\n        /* your code: fire the due timers */\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n#define MAXT 8u\n\ntypedef struct {\n    char name[8];\n    uint32_t expiry, period;\n    int periodic;\n} soft_timer_t;\n\nstatic soft_timer_t list[MAXT];         /* sorted by expiry */\nstatic uint32_t used;\n\nstatic void remove_at(uint32_t i)\n{\n    for (; i + 1u < used; i++) {\n        list[i] = list[i + 1u];\n    }\n    used--;\n}\n\nstatic void remove_name(const char *name)\n{\n    for (uint32_t i = 0u; i < used; i++) {\n        if (strcmp(list[i].name, name) == 0) {\n            remove_at(i);\n            return;\n        }\n    }\n}\n\n/* Inserts after all timers with the same or earlier expiry. */\nstatic void insert(const soft_timer_t *t)\n{\n    uint32_t i = used;\n\n    if (used == MAXT) {\n        return;\n    }\n    while ((i > 0u) && (list[i - 1u].expiry > t->expiry)) {\n        list[i] = list[i - 1u];\n        i--;\n    }\n    list[i] = *t;\n    used++;\n}\n\nint main(void)\n{\n    unsigned horizon, t, period;\n    int mode, have = 0;\n    char cmd[8], name[8];\n\n    if (scanf(\"%u\", &horizon) != 1 || horizon > 100u) {\n        return 1;\n    }\n    have = (scanf(\"%u %7s %7s\", &t, cmd, name) == 3);\n    for (uint32_t now = 0u; now <= horizon; now++) {\n        while (have && t == now) {\n            if (strcmp(cmd, \"start\") == 0 && scanf(\"%u %d\", &period, &mode) == 2) {\n                soft_timer_t nt;\n\n                remove_name(name);\n                strcpy(nt.name, name);\n                nt.period = period;\n                nt.periodic = mode;\n                nt.expiry = now + period;\n                insert(&nt);\n            } else {\n                remove_name(name);\n            }\n            have = (scanf(\"%u %7s %7s\", &t, cmd, name) == 3);\n        }\n        while ((used > 0u) && (list[0].expiry == now)) {\n            soft_timer_t due = list[0];\n\n            remove_at(0u);\n            printf(\"%u: %s\\n\", (unsigned)now, due.name);\n            if (due.periodic) {\n                due.expiry += due.period;\n                insert(&due);\n            }\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "12 0 start led 3 1 0 start once 5 0 7 stop led\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "3: led\n5: once\n6: led\n"
+      },
+      {
+       "stdin": "20 0 start a 4 1 0 start b 2 1 6 start a 5 1 15 stop b\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "2: b\n4: a\n4: b\n6: b\n8: b\n10: b\n11: a\n12: b\n14: b\n16: a\n"
+      },
+      {
+       "stdin": "10 1 start x 3 0 2 start y 2 0 4 start x 4 0 5 start z 3 1 9 stop z\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "4: y\n8: x\n8: z\n"
+      }
+     ],
+     "hints": [
+      "Нужны три вспомогательные функции: удалить элемент по номеру (сдвиг), удалить по имени, вставить с сохранением порядка (сдвигать вправо, пока впереди время **больше**). Срабатывание: пока голова списка созрела — снять её, напечатать, а периодический таймер вставить снова."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-5-12",
+     "title": "Упражнение E5-12. Группа событий",
+     "text": "Смоделируйте группу событий (8 бит, сначала все 0) и ожидающие задачи. Команды идут по порядку:\n\n- `set X маска` — источник X ставит биты (маска шестнадцатеричная). Затем проверяются **все** ожидающие задачи в порядке начала ожидания: задача просыпается, если её условие выполнено, — вывод `name wakes, bits=BB` (значение группы **до** сброса). Биты задач с `clear` копятся и сбрасываются **после** проверки всех. Если никто не проснулся, вывод `X sets, bits=BB`.\n- `wait имя маска all|any clear|keep` — задача начинает ждать. Если условие уже выполнено, она не ждёт: `name passes, bits=BB`, и при `clear` биты маски сразу сбрасываются. Иначе `name waits`.\n- `clear X маска` — сбросить биты: `X clears, bits=BB`.\n\n`all` — нужны все биты маски, `any` — хотя бы один. `BB` — две шестнадцатеричные цифры, заглавные. В конце выведите `bits=BB` и имена всё ещё ждущих задач через пробел (или `none`).",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n#define MAXW 8\n\ntypedef struct {\n    char name[8];\n    uint32_t mask;\n    int all, clear;\n} waiter_t;\n\nstatic waiter_t w[MAXW];\nstatic int nw;\nstatic uint32_t bits;\n\nint main(void)\n{\n    char cmd[8], who[8], how[8], clr[8];\n    unsigned mask;\n\n    while (scanf(\"%7s %7s %x\", cmd, who, &mask) == 3) {\n        if (strcmp(cmd, \"wait\") == 0 && scanf(\"%7s %7s\", how, clr) == 2) {\n            /* your code */\n        } else if (strcmp(cmd, \"set\") == 0) {\n            /* your code */\n        } else {\n            /* your code */\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n#define MAXW 8\n\ntypedef struct {\n    char name[8];\n    uint32_t mask;\n    int all, clear;\n} waiter_t;\n\nstatic waiter_t w[MAXW];\nstatic int nw;\nstatic uint32_t bits;\n\nstatic int satisfied(const waiter_t *x)\n{\n    return x->all ? ((bits & x->mask) == x->mask) : ((bits & x->mask) != 0u);\n}\n\nint main(void)\n{\n    char cmd[8], who[8], how[8], clr[8];\n    unsigned mask;\n\n    while (scanf(\"%7s %7s %x\", cmd, who, &mask) == 3) {\n        if (strcmp(cmd, \"wait\") == 0 && scanf(\"%7s %7s\", how, clr) == 2) {\n            waiter_t x;\n\n            strcpy(x.name, who);\n            x.mask = mask & 0xFFu;\n            x.all = (strcmp(how, \"all\") == 0);\n            x.clear = (strcmp(clr, \"clear\") == 0);\n            if (satisfied(&x)) {\n                printf(\"%s passes, bits=%02X\\n\", who, (unsigned)bits);\n                if (x.clear) {\n                    bits &= ~x.mask;\n                }\n            } else if (nw < MAXW) {\n                w[nw++] = x;\n                printf(\"%s waits\\n\", who);\n            } else {\n                /* no room: ignore */\n            }\n        } else if (strcmp(cmd, \"set\") == 0) {\n            uint32_t to_clear = 0u;\n            int woke = 0, k = 0;\n\n            bits |= mask & 0xFFu;\n            for (int i = 0; i < nw; i++) {\n                if (satisfied(&w[i])) {\n                    printf(\"%s wakes, bits=%02X\\n\", w[i].name, (unsigned)bits);\n                    if (w[i].clear) {\n                        to_clear |= w[i].mask;\n                    }\n                    woke = 1;\n                } else {\n                    w[k++] = w[i];              /* still waiting: keep the order */\n                }\n            }\n            nw = k;\n            if (!woke) {\n                printf(\"%s sets, bits=%02X\\n\", who, (unsigned)bits);\n            }\n            bits &= ~to_clear;\n        } else {\n            bits &= ~(mask & 0xFFu);\n            printf(\"%s clears, bits=%02X\\n\", who, (unsigned)bits);\n        }\n    }\n    printf(\"bits=%02X\\n\", (unsigned)bits);\n    if (nw == 0) {\n        printf(\"none\\n\");\n    } else {\n        for (int i = 0; i < nw; i++) {\n            printf(\"%s%s\", i > 0 ? \" \" : \"\", w[i].name);\n        }\n        printf(\"\\n\");\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "wait ctrl 3 all clear set adc 1 set link 2 wait log 1 any keep\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "ctrl waits\nadc sets, bits=01\nctrl wakes, bits=03\nlog waits\nbits=00\nlog\n"
+      },
+      {
+       "stdin": "wait a 4 any clear wait b 4 any clear wait c 6 all keep set isr 4 set isr 2 set isr 4\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "a waits\nb waits\nc waits\na wakes, bits=04\nb wakes, bits=04\nisr sets, bits=02\nc wakes, bits=06\nbits=06\nnone\n"
+      },
+      {
+       "stdin": "set x F clear y 3 wait t1 C all clear wait t2 1 any keep set z 1 wait t3 30 any keep\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "x sets, bits=0F\ny clears, bits=0C\nt1 passes, bits=0C\nt2 waits\nt2 wakes, bits=01\nt3 waits\nbits=01\nt3\n"
+      }
+     ],
+     "hints": [
+      "Удобна функция `satisfied`: для `all` — `(bits & mask) == mask`, для `any` — `(bits & mask) != 0`. При `set` пройдите по ожидающим, разбуженных уберите, оставшихся сдвиньте к началу массива, а маски для сброса копите в отдельной переменной и примените после цикла."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "emb-5-7": {
+   "id": "emb-5-7",
+   "title": "Ближайший срок: EDF",
+   "summary": "Динамические приоритеты — выполняется работа с ближайшим крайним сроком, граница загрузки 100 % для EDF против 69–83 % для монотонных частот, сроки короче периода, поведение при перегрузке («эффект домино»), где EDF есть в реальных системах.",
+   "sources": "Siewert S., Pratt J. «Real-Time Embedded Components and Systems With Linux and RTOS», 2-е изд. (2016), гл. 2 «System Resources», гл. 3 «Processing» (Rate Monotonic, Deadline Monotonic, Dynamic Priority Policies), гл. 7 «Soft Real-Time Services»; Valvano J. «Real-Time Operating Systems for ARM Cortex-M» (2017), 4.7 «Fixed Scheduling», 5.2 «Priority scheduler»; Eliasz A. «Zephyr RTOS Embedded C Programming» (2024)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Приоритет по сроку\n\nВ уроке [Задачи и ОСРВ](#/l/emb-4-6) приоритеты были **фиксированными**: назначили по периоду (монотонные частоты) — и так навсегда. Граница загрузки для такого способа — от 100 % для одной задачи до 69 % для многих: выше неё задачи могут не успевать, даже если процессор свободен часть времени.\n\nМожно иначе: в каждый момент выполнять ту работу, у которой **ближайший крайний срок** (*earliest deadline first*, EDF). Приоритеты меняются на ходу: задача с длинным периодом, у которой срок вот-вот наступит, обгоняет «быструю» задачу, которой спешить некуда.\n\nЛю и Лейланд в 1973 году доказали: если срок каждой работы — начало следующего периода, то EDF успевает **всегда, когда загрузка не больше 100 %**. Лучше на одном процессоре с вытеснением не может ни один способ: если какое-то расписание успевает, успевает и EDF.\n\n## Сравним на одном наборе\n\nДве задачи: период 5, работа 2; период 7, работа 4. Загрузка `2/5 + 4/7 = 97 %` — выше границы монотонных частот для двух задач (82,8 %):\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n#define TASKS 2u\n\nstatic const uint32_t period[TASKS] = { 5u, 7u };\nstatic const uint32_t cost[TASKS]   = { 2u, 4u };\n\n/* edf = 0: fixed priorities, task 0 first (rate monotonic); edf = 1: the earliest deadline first. */\nstatic void simulate(int edf)\n{\n    uint32_t left[TASKS] = { 0u, 0u }, deadline[TASKS] = { 0u, 0u };\n\n    printf(\"%s \", edf ? \"EDF\" : \"RM \");\n    for (uint32_t t = 0u; t < 35u; t++) {\n        uint32_t run = TASKS;\n\n        for (uint32_t i = 0u; i < TASKS; i++) {\n            if ((t % period[i]) == 0u) {\n                if (left[i] > 0u) {\n                    printf(\"[%c missed at %u]\", (int)('A' + i), (unsigned)t);\n                }\n                left[i] = cost[i];\n                deadline[i] = t + period[i];\n            }\n        }\n        for (uint32_t i = 0u; i < TASKS; i++) {\n            if ((left[i] > 0u) && ((run == TASKS) || (edf && (deadline[i] < deadline[run])))) {\n                run = i;\n            }\n        }\n        if (run < TASKS) {\n            left[run]--;\n            putchar((int)('A' + run));\n        } else {\n            putchar('.');\n        }\n    }\n    putchar('\\n');\n}\n\nint main(void)\n{\n    simulate(0);\n    simulate(1);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПри монотонных частотах задача B не успевает уже в первом периоде: A вытесняет её, и к моменту 7 у B остаётся работа. EDF в тот момент, когда сроку B осталось меньше, чем сроку A, даёт процессор B — и обе успевают.\n\n## Сроки короче периода\n\nЧасто ответ нужен раньше конца периода: датчик опрашивают раз в 10 мс, а результат нужен через 4 мс после опроса. Тогда у задачи три числа: период `T`, работа `C` и относительный срок `D ≤ T`.\n\n- Для фиксированных приоритетов правило меняется на **монотонные сроки** (*deadline monotonic*): чем короче `D`, тем выше приоритет. Проверка — то же время отклика, сравниваемое с `D`.\n- Для EDF достаточная проверка — **плотность** `Σ Cᵢ / Dᵢ ≤ 1`. Она строже загрузки: набор с плотностью больше 1 может и успевать, точный ответ даёт моделирование до наименьшего общего кратного периодов.\n\n## Перегрузка\n\nУ EDF есть слабое место. При перегрузке (загрузка больше 100 % — датчик зашумел, пришло больше прерываний) фиксированные приоритеты ведут себя **предсказуемо**: не успевают самые низкоприоритетные задачи, а важные работают как прежде. EDF же отдаёт процессор работе, у которой срок ближе, даже если она уже безнадёжно опаздывает, — и начинают опаздывать **все** задачи по очереди. Это называют **эффектом домино**. В задаче E5-14 это видно на наборе с загрузкой 128 %: монотонные частоты теряют все работы только самой длинной задачи, а EDF вдобавок теряет половину работ соседней. Поэтому в системах, где перегрузка возможна, EDF дополняют контролем: работа, которая уже не успевает, снимается (как в моделях этого урока), а задачам выделяют бюджеты времени.\n\n## Где EDF есть\n\n- FreeRTOS и большинство ОСРВ для микроконтроллеров — только фиксированные приоритеты. EDF там можно построить сверху: задача-диспетчер меняет приоритеты вызовом `vTaskPrioritySet`.\n- Zephyr — включается настройкой `CONFIG_SCHED_DEADLINE`: среди задач **равного** приоритета раньше выполняется та, у которой ближе срок (`k_thread_deadline_set`).\n- Linux — политика `SCHED_DEADLINE` (EDF с бюджетами), об этом пишет Siewert в главах о Linux в системах реального времени.\n\nЦена EDF — каждое событие требует пересортировки готовых работ по сроку, а приоритеты задач больше не видны в коде. Поэтому монотонные частоты и сейчас выбор по умолчанию, а EDF берут, когда процессор нужно загрузить почти полностью.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Какую работу выполняет планировщик EDF?",
+       "code": "",
+       "options": [
+        {
+         "text": "ту, у которой ближайший крайний срок",
+         "ok": true
+        },
+        {
+         "text": "ту, у которой самый короткий период",
+         "ok": false
+        },
+        {
+         "text": "ту, что ждёт дольше всех",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "При какой загрузке EDF гарантированно успевает (срок равен периоду)?",
+       "code": "",
+       "options": [
+        {
+         "text": "не больше 100 %",
+         "ok": true
+        },
+        {
+         "text": "не больше 69 %",
+         "ok": false
+        },
+        {
+         "text": "не больше 82,8 %",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что такое эффект домино?",
+       "code": "",
+       "options": [
+        {
+         "text": "при перегрузке EDF начинают опаздывать все задачи по очереди",
+         "ok": true
+        },
+        {
+         "text": "задачи с равным сроком вытесняют друг друга",
+         "ok": false
+        },
+        {
+         "text": "одна ошибка роняет все задачи",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Как назначают фиксированные приоритеты, если срок короче периода?",
+       "code": "",
+       "options": [
+        {
+         "text": "по монотонным срокам: чем короче срок, тем выше приоритет",
+         "ok": true
+        },
+        {
+         "text": "по монотонным частотам",
+         "ok": false
+        },
+        {
+         "text": "по длине работы",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-5-13",
+     "title": "Упражнение E5-13. Планировщик EDF",
+     "text": "Задачи A, B, C… (до 6) заданы тройками `период работа срок` (`срок ≤ период`). Работы выдаются в моменты `0, T, 2T, …`; абсолютный срок работы — момент выдачи плюс `срок`.\n\nКаждый тик выполняется единица работы с **наименьшим абсолютным сроком**; при равенстве — задачи, которая раньше в списке. Если в начале тика абсолютный срок незаконченной работы равен этому тику, работа не успела: остаток снимается и печатается пропуск. Проверку сроков делайте **до** выдачи новых работ в этом тике.\n\nВвод: `H` (до 100), затем тройки. Выведите строку из `H` символов (буква задачи или `.`), затем пропуски по времени строками `X missed at T` (в одно время — по порядку задач) или `no misses`, затем плотность `density P%` — сумму `работа · 100 / срок` по задачам, где каждое деление целочисленное.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\n#define MAXT 6\n\nint main(void)\n{\n    unsigned horizon, period[MAXT], cost[MAXT], dl[MAXT];\n    int n = 0;\n\n    if (scanf(\"%u\", &horizon) != 1 || horizon > 100u) {\n        return 1;\n    }\n    while (n < MAXT && scanf(\"%u %u %u\", &period[n], &cost[n], &dl[n]) == 3 && period[n] > 0u) {\n        n++;\n    }\n\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\n#define MAXT 6\n\nint main(void)\n{\n    unsigned horizon, period[MAXT], cost[MAXT], dl[MAXT];\n    uint32_t left[MAXT] = { 0u }, due[MAXT] = { 0u };\n    char line[101], miss_name[600];\n    uint32_t miss_time[600], misses = 0u, density = 0u;\n    int n = 0;\n\n    if (scanf(\"%u\", &horizon) != 1 || horizon > 100u) {\n        return 1;\n    }\n    while (n < MAXT && scanf(\"%u %u %u\", &period[n], &cost[n], &dl[n]) == 3 && period[n] > 0u) {\n        n++;\n    }\n    for (uint32_t t = 0u; t < horizon; t++) {\n        int run = -1;\n\n        for (int i = 0; i < n; i++) {\n            if ((left[i] > 0u) && (due[i] == t)) {          /* the deadline has come */\n                miss_name[misses] = (char)('A' + i);\n                miss_time[misses] = t;\n                misses++;\n                left[i] = 0u;\n            }\n        }\n        for (int i = 0; i < n; i++) {\n            if ((t % period[i]) == 0u) {\n                left[i] = cost[i];\n                due[i] = t + dl[i];\n            }\n        }\n        for (int i = 0; i < n; i++) {\n            if ((left[i] > 0u) && ((run < 0) || (due[i] < due[run]))) {\n                run = i;\n            }\n        }\n        if (run >= 0) {\n            left[run]--;\n            line[t] = (char)('A' + run);\n        } else {\n            line[t] = '.';\n        }\n    }\n    line[horizon] = '\\0';\n    printf(\"%s\\n\", line);\n    if (misses == 0u) {\n        printf(\"no misses\\n\");\n    }\n    for (uint32_t k = 0u; k < misses; k++) {\n        printf(\"%c missed at %u\\n\", miss_name[k], (unsigned)miss_time[k]);\n    }\n    for (int i = 0; i < n; i++) {\n        density += (cost[i] * 100u) / dl[i];\n    }\n    printf(\"density %u%%\\n\", (unsigned)density);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "35 5 2 5 7 4 7\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "AABBBBAABBBBAABAABBBAABBBBAABBAABB.\nno misses\ndensity 97%\n"
+      },
+      {
+       "stdin": "24 6 2 3 8 3 8 12 3 12\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "AABBBCAACCBBAABCBBAABCC.\nno misses\ndensity 128%\n"
+      },
+      {
+       "stdin": "20 4 2 4 5 3 5\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "AABBBAABBBAABBBAAABB\nA missed at 16\ndensity 110%\n"
+      }
+     ],
+     "hints": [
+      "Порядок внутри тика: проверить сроки (и снять опоздавшие работы), выдать новые работы, выбрать работу с наименьшим `due`, выполнить единицу. Строгое сравнение `<` при выборе оставляет из равных более раннюю в списке задачу."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-5-14",
+     "title": "Упражнение E5-14. Перегрузка",
+     "text": "Сравните поведение монотонных частот и EDF при перегрузке. Задачи (до 6) — пары `период работа`, срок равен периоду, задачи перечислены по возрастанию периода (так что при монотонных частотах приоритет — порядок в списке).\n\nДля каждого способа смоделируйте `H` тиков (до 200): работы выдаются в `0, T, 2T, …`; если к моменту выдачи новой работы прошлая не закончена, это пропуск, остаток снимается. Выполняется: для `RM` — первая в списке задача с работой, для `EDF` — работа с наименьшим абсолютным сроком (при равенстве — раньше в списке).\n\nВыведите загрузку `load P%` (сумма `работа · 100 / период` с целочисленным делением), затем для каждого способа строку: `RM:` или `EDF:` и через пробел для каждой задачи `X=выполнено/выдано` — сколько работ задачи закончено и сколько выдано за `H` тиков.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\n#define MAXT 6\n\nint main(void)\n{\n    unsigned horizon, period[MAXT], cost[MAXT];\n    int n = 0;\n\n    if (scanf(\"%u\", &horizon) != 1 || horizon > 200u) {\n        return 1;\n    }\n    while (n < MAXT && scanf(\"%u %u\", &period[n], &cost[n]) == 2 && period[n] > 0u) {\n        n++;\n    }\n\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\n#define MAXT 6\n\nstatic unsigned horizon, period[MAXT], cost[MAXT];\nstatic int n;\n\n/* Simulates one policy and prints done/released for every task. */\nstatic void simulate(int edf)\n{\n    uint32_t left[MAXT] = { 0u }, due[MAXT] = { 0u }, done[MAXT] = { 0u }, released[MAXT] = { 0u };\n\n    for (uint32_t t = 0u; t < horizon; t++) {\n        int run = -1;\n\n        for (int i = 0; i < n; i++) {\n            if ((t % period[i]) == 0u) {\n                left[i] = cost[i];                  /* an unfinished job is dropped */\n                due[i] = t + period[i];\n                released[i]++;\n            }\n        }\n        for (int i = 0; i < n; i++) {\n            if (left[i] == 0u) {\n                continue;\n            }\n            if ((run < 0) || (edf && (due[i] < due[run]))) {\n                run = i;\n            }\n        }\n        if (run >= 0) {\n            left[run]--;\n            if (left[run] == 0u) {\n                done[run]++;\n            }\n        }\n    }\n    printf(\"%s:\", edf ? \"EDF\" : \"RM\");\n    for (int i = 0; i < n; i++) {\n        printf(\" %c=%u/%u\", 'A' + i, (unsigned)done[i], (unsigned)released[i]);\n    }\n    printf(\"\\n\");\n}\n\nint main(void)\n{\n    uint32_t load = 0u;\n\n    if (scanf(\"%u\", &horizon) != 1 || horizon > 200u) {\n        return 1;\n    }\n    while (n < MAXT && scanf(\"%u %u\", &period[n], &cost[n]) == 2 && period[n] > 0u) {\n        n++;\n    }\n    for (int i = 0; i < n; i++) {\n        load += (cost[i] * 100u) / period[i];\n    }\n    printf(\"load %u%%\\n\", (unsigned)load);\n    simulate(0);\n    simulate(1);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "60 4 2 6 3 12 4\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "load 133%\nRM: A=15/15 B=5/10 C=0/5\nEDF: A=15/15 B=10/10 C=0/5\n"
+      },
+      {
+       "stdin": "70 5 2 7 4\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "load 97%\nRM: A=14/14 B=8/10\nEDF: A=14/14 B=10/10\n"
+      },
+      {
+       "stdin": "120 3 1 4 1 6 2 8 3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "load 128%\nRM: A=40/40 B=30/30 C=20/20 D=0/15\nEDF: A=40/40 B=30/30 C=10/20 D=0/15\n"
+      }
+     ],
+     "hints": [
+      "Одна функция моделирования с флагом способа. Для `RM` выбирается первая задача с работой, для `EDF` — с меньшим `due`. Выполненной работа считается, когда её остаток дошёл до нуля; пропуски отдельно считать не нужно — это разница «выдано минус выполнено» (последняя выданная работа может быть ещё не закончена к концу моделирования)."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "emb-5-8": {
+   "id": "emb-5-8",
+   "title": "Память ОСРВ",
+   "summary": "Откуда ядро берёт память для задач и очередей — статическое создание и схемы кучи FreeRTOS heap_1…heap_5, выделение без освобождения, первый подходящий блок с объединением соседей, пул блоков одного размера, фрагментация, контроль переполнения стека задачи. Итоговые задачи части.",
+   "sources": "Мединцев В. «Операционные системы микроконтроллеров» (2023), гл. 3 «Управление памятью» (Схемы Heap_1 … Heap_5), гл. 13 «Отладка и трассировка»; Лакамера Д. «Архитектура встраиваемых систем» (2023), гл. 5 «Управление памятью» (5.3 Стек выполнения, 5.4 Управление динамическим выделением памяти, 5.5 Блок защиты памяти); White E. «Making Embedded Systems», 2-е изд. (2024), гл. 11 «Need More RAM»",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Что ядру нужно в памяти\n\nКаждая задача — это TCB и стек; каждая очередь — структура и место под элементы; таймеры, семафоры, группы событий — свои структуры. Взять эту память можно двумя путями:\n\n- **Статически**: память объявляет приложение, а ядро её только размечает (`xTaskCreateStatic`, `xQueueCreateStatic`, в FreeRTOS при `configSUPPORT_STATIC_ALLOCATION`). Всё известно на этапе сборки, компоновщик сам скажет, если не хватает. Это путь для систем под MISRA и стандарты безопасности: правило 21.3 MISRA C:2012 запрещает `malloc` и `free`.\n- **Динамически** из кучи ядра (`xTaskCreate`). Удобнее, но нужно выбрать, как куча устроена.\n\n## Схемы кучи FreeRTOS\n\n| Схема | Как выделяет | Освобождает | Когда брать |\n|---|---|---|---|\n| heap_1 | отрезает кусок от начала свободного места | нет | объекты создаются один раз при запуске и не удаляются — самый частый случай |\n| heap_2 | наилучший подходящий блок | да, без объединения соседей | устарела, только для старых проектов |\n| heap_3 | обёртка над `malloc` и `free` библиотеки, на время вызова останавливает планировщик | да | когда куча общая с библиотекой; самая непредсказуемая по времени |\n| heap_4 | первый подходящий блок, остаток отделяется | да, соседние свободные блоки объединяются | выбор по умолчанию |\n| heap_5 | как heap_4, но из нескольких несмежных областей ОЗУ | да | у микроконтроллера несколько банков памяти |\n\nРазмер кучи heap_1, heap_2 и heap_4 задаёт `configTOTAL_HEAP_SIZE` — это обычный статический массив. Ни одна схема не детерминирована по времени так, как пул блоков одного размера.\n\n## heap_1: выделение без освобождения\n\nПроще не бывает: указатель на начало свободного места сдвигается на размер запроса, округлённый до выравнивания. Освобождения нет — а значит, нет и фрагментации, и время выделения постоянное.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n#include <stddef.h>\n\n#define HEAP_SIZE 64u\n#define ALIGN 8u\n\nstatic uint8_t heap[HEAP_SIZE];\nstatic uint32_t next_free;              /* offset of the first free byte */\n\n/* Returns a block of at least size bytes aligned to 8, or NULL when the heap is used up. */\nstatic void *heap1_alloc(uint32_t size)\n{\n    uint32_t start = (next_free + ALIGN - 1u) & ~(ALIGN - 1u);\n\n    if ((size == 0u) || (start + size > HEAP_SIZE)) {\n        return NULL;\n    }\n    next_free = start + size;\n    return &heap[start];\n}\n\nint main(void)\n{\n    const uint32_t sizes[] = { 20u, 3u, 16u, 24u };\n\n    for (uint32_t i = 0u; i < 4u; i++) {\n        uint8_t *p = heap1_alloc(sizes[i]);\n\n        if (p == NULL) {\n            printf(\"alloc %2u: no memory (%u bytes left)\\n\", (unsigned)sizes[i], (unsigned)(HEAP_SIZE - next_free));\n        } else {\n            printf(\"alloc %2u: offset %2u\\n\", (unsigned)sizes[i], (unsigned)(p - heap));\n        }\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nОтступы между блоками — плата за выравнивание: блок на 3 байта занял 8. Счётчик `next_free` — заодно готовая статистика: FreeRTOS отдаёт её функцией `xPortGetFreeHeapSize`.\n\n## heap_4: первый подходящий блок\n\nКуча — цепочка блоков, у каждого в начале заголовок с размером и признаком «занят». Выделение ищет **первый** свободный блок нужного размера; если он заметно больше, остаток становится новым свободным блоком. Освобождение помечает блок свободным и **сливает** его с соседними свободными — иначе куча быстро распадётся на мелкие куски.\n\nДаже с объединением остаётся **фрагментация**: свободных байтов в сумме много, а одного достаточно большого блока нет. Задача E5-15 — модель heap_4, и в её тестах это видно.\n\n## Пул блоков одного размера\n\nЕсли объекты одного размера (сообщения, буферы пакетов), лучше пул: массив блоков, а свободные связаны в список через первые байты самих блоков. Выделение и освобождение — O(1), фрагментации нет вовсе. Так устроены `k_mem_slab` в Zephyr и пулы в большинстве ОСРВ.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n#include <stddef.h>\n\n#define BLOCK_SIZE 16u\n#define BLOCKS 4u\n\ntypedef union block {\n    union block *next;                  /* while free: the link to the next free block */\n    uint8_t data[BLOCK_SIZE];           /* while used: the user's bytes */\n} block_t;\n\nstatic block_t pool[BLOCKS];\nstatic block_t *free_list;\n\nstatic void pool_init(void)\n{\n    for (uint32_t i = 0u; i + 1u < BLOCKS; i++) {\n        pool[i].next = &pool[i + 1u];\n    }\n    pool[BLOCKS - 1u].next = NULL;\n    free_list = &pool[0];\n}\n\nstatic void *pool_alloc(void)\n{\n    block_t *b = free_list;\n\n    if (b != NULL) {\n        free_list = b->next;            /* O(1): take the head */\n    }\n    return b;\n}\n\nstatic void pool_free(void *p)\n{\n    block_t *b = p;\n\n    b->next = free_list;                /* O(1): push to the head */\n    free_list = b;\n}\n\nint main(void)\n{\n    void *a, *b, *c, *d, *e;\n\n    pool_init();\n    a = pool_alloc();\n    b = pool_alloc();\n    c = pool_alloc();\n    printf(\"a=#%d b=#%d c=#%d\\n\", (int)((block_t *)a - pool), (int)((block_t *)b - pool), (int)((block_t *)c - pool));\n    pool_free(b);\n    b = pool_alloc();                   /* the block just freed comes back first */\n    printf(\"again b=#%d\\n\", (int)((block_t *)b - pool));\n    d = pool_alloc();                   /* one call per statement: argument order is unspecified */\n    e = pool_alloc();\n    printf(\"d=%s, e=%s\\n\", d ? \"ok\" : \"NULL\", e ? \"ok\" : \"NULL\");\n    pool_free(a);\n    pool_free(c);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Стек задачи и его переполнение\n\nСтек задачи выделяется один раз и не растёт. Переполнится — задача испортит соседнюю память (часто TCB или стек другой задачи), и ошибка проявится совсем в другом месте. Как ловят:\n\n1. **Заполнение образцом**. При создании задачи стек заливают байтом `0xA5`. Сколько слов на дальнем конце стека сохранили образец, столько ни разу не понадобилось — это **запас** (*high water mark*, `uxTaskGetStackHighWaterMark`). Тот же приём для общего стека был в уроке [Стек и куча](#/l/emb-2-2).\n2. **Проверка при переключении** (`configCHECK_FOR_STACK_OVERFLOW`): способ 1 — указатель стека вышел за границу; способ 2 — последние 16 байт стека уже не образец. При нарушении ядро вызывает `vApplicationStackOverflowHook`. Ловит не всё: переполнение могло случиться и пропасть между проверками.\n3. **Блок защиты памяти** (MPU) Cortex-M: за концом стека ставят запрещённую область, и выход за неё сразу вызывает исключение. Самый надёжный способ, его описывает Лакамера в гл. 5.\n\nРазмер стека подбирают так: запускают все режимы работы, смотрят запас, добавляют 20–50 % на непроверенные пути и на кадры прерываний.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Чем хороша heap_1, хотя не умеет освобождать память?",
+       "code": "",
+       "options": [
+        {
+         "text": "нет фрагментации и время выделения постоянное",
+         "ok": true
+        },
+        {
+         "text": "она самая быстрая при удалении задач",
+         "ok": false
+        },
+        {
+         "text": "она работает с несколькими областями памяти",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что делает heap_4 при освобождении блока?",
+       "code": "",
+       "options": [
+        {
+         "text": "сливает его с соседними свободными блоками",
+         "ok": true
+        },
+        {
+         "text": "возвращает память в malloc",
+         "ok": false
+        },
+        {
+         "text": "ничего, освобождение не поддерживается",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему пул блоков одного размера не фрагментируется?",
+       "code": "",
+       "options": [
+        {
+         "text": "любой свободный блок подходит для любого запроса",
+         "ok": true
+        },
+        {
+         "text": "он сам сдвигает блоки",
+         "ok": false
+        },
+        {
+         "text": "он выделяет только при запуске",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Как ядро узнаёт запас стека задачи?",
+       "code": "",
+       "options": [
+        {
+         "text": "считает слова на дальнем конце стека, сохранившие образец заливки",
+         "ok": true
+        },
+        {
+         "text": "спрашивает компилятор",
+         "ok": false
+        },
+        {
+         "text": "по размеру TCB",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-5-15",
+     "title": "Упражнение E5-15. Куча первого подходящего блока",
+     "text": "Смоделируйте heap_4 на куче из `S` байтов (`S` кратно 8, до 256). У каждого блока заголовок 8 байт. Сначала вся куча — один свободный блок размера `S`.\n\n- `alloc X n` — нужно `ceil(n / 8) · 8 + 8` байт (`n ≥ 1`). Найдите **первый** по адресу свободный блок не меньше этого. Если после отрезания нужного остаётся не меньше 16 байт, остаток становится новым свободным блоком сразу за выделенным; иначе блок отдаётся целиком. Вывод `alloc X n: ok` или `alloc X n: no memory`.\n- `free X` — блок X становится свободным и сливается с соседними свободными блоками. Вывод `free X` или `free X: unknown`.\n\nПосле каждой команды выведите карту: блоки по адресу через пробел, `X:размер` для занятых и `.:размер` для свободных. В конце — `free F largest L`: сумма размеров свободных блоков и наибольший из них. Имена — одна буква, блоков не больше 32.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n#define MAXB 32\n\ntypedef struct {\n    char id;                            /* '.' for a free block */\n    uint32_t size;                      /* with the 8-byte header */\n} block_t;\n\nstatic block_t b[MAXB];                 /* in address order */\nstatic int nb;\n\nstatic void print_map(void)\n{\n    for (int i = 0; i < nb; i++) {\n        printf(\"%s%c:%u\", i > 0 ? \" \" : \"\", b[i].id, (unsigned)b[i].size);\n    }\n    printf(\"\\n\");\n}\n\nint main(void)\n{\n    unsigned size;\n    char cmd[8], id;\n\n    if (scanf(\"%u\", &size) != 1 || size == 0u || size > 256u || (size % 8u) != 0u) {\n        return 1;\n    }\n    b[0].id = '.';\n    b[0].size = size;\n    nb = 1;\n    while (scanf(\"%7s %c\", cmd, &id) == 2) {\n        unsigned n;\n\n        if (strcmp(cmd, \"alloc\") == 0 && scanf(\"%u\", &n) == 1) {\n            /* your code */\n        } else {\n            /* your code */\n        }\n        print_map();\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n#define MAXB 32\n\ntypedef struct {\n    char id;                            /* '.' for a free block */\n    uint32_t size;                      /* with the 8-byte header */\n} block_t;\n\nstatic block_t b[MAXB];                 /* in address order */\nstatic int nb;\n\nstatic void print_map(void)\n{\n    for (int i = 0; i < nb; i++) {\n        printf(\"%s%c:%u\", i > 0 ? \" \" : \"\", b[i].id, (unsigned)b[i].size);\n    }\n    printf(\"\\n\");\n}\n\n/* Removes block i, moving the following ones down. */\nstatic void remove_block(int i)\n{\n    for (; i + 1 < nb; i++) {\n        b[i] = b[i + 1];\n    }\n    nb--;\n}\n\nstatic int heap_alloc(char id, uint32_t n)\n{\n    uint32_t need = ((n + 7u) / 8u) * 8u + 8u;\n\n    for (int i = 0; i < nb; i++) {\n        if ((b[i].id != '.') || (b[i].size < need)) {\n            continue;\n        }\n        if ((b[i].size - need >= 16u) && (nb < MAXB)) {\n            for (int k = nb; k > i + 1; k--) {      /* make room for the remainder */\n                b[k] = b[k - 1];\n            }\n            nb++;\n            b[i + 1].id = '.';\n            b[i + 1].size = b[i].size - need;\n            b[i].size = need;\n        }\n        b[i].id = id;\n        return 1;\n    }\n    return 0;\n}\n\nstatic int heap_free(char id)\n{\n    for (int i = 0; i < nb; i++) {\n        if (b[i].id != id) {\n            continue;\n        }\n        b[i].id = '.';\n        if ((i + 1 < nb) && (b[i + 1].id == '.')) {     /* merge with the next */\n            b[i].size += b[i + 1].size;\n            remove_block(i + 1);\n        }\n        if ((i > 0) && (b[i - 1].id == '.')) {          /* merge with the previous */\n            b[i - 1].size += b[i].size;\n            remove_block(i);\n        }\n        return 1;\n    }\n    return 0;\n}\n\nint main(void)\n{\n    unsigned size;\n    char cmd[8], id;\n    uint32_t total = 0u, largest = 0u;\n\n    if (scanf(\"%u\", &size) != 1 || size == 0u || size > 256u || (size % 8u) != 0u) {\n        return 1;\n    }\n    b[0].id = '.';\n    b[0].size = size;\n    nb = 1;\n    while (scanf(\"%7s %c\", cmd, &id) == 2) {\n        unsigned n;\n\n        if (strcmp(cmd, \"alloc\") == 0 && scanf(\"%u\", &n) == 1) {\n            printf(\"alloc %c %u: %s\\n\", id, n, heap_alloc(id, n) ? \"ok\" : \"no memory\");\n        } else if (heap_free(id)) {\n            printf(\"free %c\\n\", id);\n        } else {\n            printf(\"free %c: unknown\\n\", id);\n        }\n        print_map();\n    }\n    for (int i = 0; i < nb; i++) {\n        if (b[i].id == '.') {\n            total += b[i].size;\n            largest = (b[i].size > largest) ? b[i].size : largest;\n        }\n    }\n    printf(\"free %u largest %u\\n\", (unsigned)total, (unsigned)largest);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "96 alloc A 10 alloc B 20 alloc C 8 free B alloc D 4 free A free D\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "alloc A 10: ok\nA:24 .:72\nalloc B 20: ok\nA:24 B:32 .:40\nalloc C 8: ok\nA:24 B:32 C:16 .:24\nfree B\nA:24 .:32 C:16 .:24\nalloc D 4: ok\nA:24 D:16 .:16 C:16 .:24\nfree A\n.:24 D:16 .:16 C:16 .:24\nfree D\n.:56 C:16 .:24\nfree 80 largest 56\n"
+      },
+      {
+       "stdin": "64 alloc A 8 alloc B 8 alloc C 8 alloc D 1 free A free C alloc E 16 free Q free B\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "alloc A 8: ok\nA:16 .:48\nalloc B 8: ok\nA:16 B:16 .:32\nalloc C 8: ok\nA:16 B:16 C:16 .:16\nalloc D 1: ok\nA:16 B:16 C:16 D:16\nfree A\n.:16 B:16 C:16 D:16\nfree C\n.:16 B:16 .:16 D:16\nalloc E 16: no memory\n.:16 B:16 .:16 D:16\nfree Q: unknown\n.:16 B:16 .:16 D:16\nfree B\n.:48 D:16\nfree 48 largest 48\n"
+      },
+      {
+       "stdin": "48 alloc A 30 alloc B 1 free A alloc C 20\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "alloc A 30: ok\nA:48\nalloc B 1: no memory\nA:48\nfree A\n.:48\nalloc C 20: ok\nC:32 .:16\nfree 16 largest 16\n"
+      }
+     ],
+     "hints": [
+      "Храните блоки массивом по адресу: адрес не нужен, достаточно порядка и размера. Разделение блока — вставка нового элемента после текущего (сдвиг вправо), слияние — сложение размеров и удаление соседа (сдвиг влево). При освобождении сначала слейте со следующим, потом с предыдущим."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-5-16",
+     "title": "Упражнение E5-16. Запас стека задачи",
+     "text": "При создании стек задачи залили словом `0xA5A5A5A5`. Стек растёт вниз: задача начинает с верхнего адреса, а нетронутые слова остаются внизу. Ввод: размер стека `S` в словах (до 64) и `S` шестнадцатеричных слов дампа **от младшего адреса к старшему**.\n\nЗапас — число слов подряд от младшего адреса, которые всё ещё равны образцу. Выведите:\n\n- `used U of S words (P%)` — использовано `U = S - запас`, процент `U · 100 / S` с целочисленным делением;\n- `free F words` — запас;\n- если самое младшее слово испорчено — `OVERFLOW: the guard word is overwritten`;\n- иначе, если запас меньше 4 слов (16 байт — так проверяет FreeRTOS способом 2), — `WARNING: less than 16 bytes left`;\n- иначе — `ok`.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\nint main(void)\n{\n    unsigned size;\n    unsigned long word[64];\n\n    if (scanf(\"%u\", &size) != 1 || size == 0u || size > 64u) {\n        return 1;\n    }\n    for (unsigned i = 0u; i < size; i++) {\n        if (scanf(\"%lx\", &word[i]) != 1) {\n            return 1;\n        }\n    }\n\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\n#define PATTERN 0xA5A5A5A5ul\n\nint main(void)\n{\n    unsigned size, spare = 0u, used;\n    unsigned long word[64];\n\n    if (scanf(\"%u\", &size) != 1 || size == 0u || size > 64u) {\n        return 1;\n    }\n    for (unsigned i = 0u; i < size; i++) {\n        if (scanf(\"%lx\", &word[i]) != 1) {\n            return 1;\n        }\n    }\n    while ((spare < size) && (word[spare] == PATTERN)) {\n        spare++;\n    }\n    used = size - spare;\n    printf(\"used %u of %u words (%u%%)\\n\", used, size, used * 100u / size);\n    printf(\"free %u words\\n\", spare);\n    if (word[0] != PATTERN) {\n        printf(\"OVERFLOW: the guard word is overwritten\\n\");\n    } else if (spare < 4u) {\n        printf(\"WARNING: less than 16 bytes left\\n\");\n    } else {\n        printf(\"ok\\n\");\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "12 A5A5A5A5 A5A5A5A5 A5A5A5A5 A5A5A5A5 A5A5A5A5 A5A5A5A5 0 20000F10 800123D 1 0 0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "used 6 of 12 words (50%)\nfree 6 words\nok\n"
+      },
+      {
+       "stdin": "8 A5A5A5A5 A5A5A5A5 A5A5A5A5 7 0 0 0 0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "used 5 of 8 words (62%)\nfree 3 words\nWARNING: less than 16 bytes left\n"
+      },
+      {
+       "stdin": "6 0 A5A5A5A5 A5A5A5A5 11 22 33\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "used 6 of 6 words (100%)\nfree 0 words\nOVERFLOW: the guard word is overwritten\n"
+      }
+     ],
+     "hints": [
+      "Считайте слова подряд от `word[0]`, пока они равны `0xA5A5A5A5`. Порядок проверок важен: испорченное нижнее слово — переполнение, даже если выше остались нетронутые слова, поэтому оно проверяется первым."
      ],
      "files": {},
      "rules": []

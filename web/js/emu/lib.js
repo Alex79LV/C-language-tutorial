@@ -245,8 +245,10 @@
     writeStr(m, d, s);
     return d;
   };
-  LIB.fprintf = (m, a) => { a.uint(); const s = formatC(m, cstr(m, a.uint()), a); m.write(s); return s.length; };
-  LIB.fputs = (m, a) => { m.write(cstr(m, a.uint())); return 0; };
+  /* fprintf и fputs: первый (у fputs — второй) аргумент — поток. stderr — 2 у встроенного компилятора
+     или &_iob[2] у кода gcc; его вывод идёт в консоль, но не в stdout (m.write с err = true). */
+  LIB.fprintf = (m, a) => { const f = a.uint(); const s = formatC(m, cstr(m, a.uint()), a); m.write(s, m.isStderr(f)); return s.length; };
+  LIB.fputs = (m, a) => { const s = cstr(m, a.uint()); m.write(s, m.isStderr(a.uint())); return 0; };
   LIB.atoi = (m, a) => parseInt(String.fromCharCode(...cstr(m, a.uint())), 10) | 0;
   LIB.abs = (m, a) => Math.abs(a.int());
   LIB.rand = (m) => { m.host.seed = (Math.imul(m.host.seed, 214013) + 2531011) >>> 0; return (m.host.seed >>> 16) & 0x7FFF; };
@@ -437,7 +439,9 @@ typedef signed char int_fast8_t; typedef unsigned char uint_fast8_t;
     reset(stdin) {
       const c = this.cpu = new E.Cpu(this.model), prog = this.prog;
       this.host = { pos: 0, input: Array.from(new TextEncoder().encode(stdin)), eof: false, seed: 1, tok: 0, heap: 0, blocks: new Map() };
-      this.output = [];
+      this.output = [];                           // консоль: stdout и stderr вперемешку, как на экране
+      this.stdout = [];                           // только stdout — его сравнивают тесты
+      this.iob = prog.symbols && prog.symbols.has('__iob') ? prog.symbols.get('__iob') : null;   // только у кода gcc
       this.history = [];
       this.state = 'ready';                       // ready | waiting | done | fault | halted
       this.exitCode = null; this.fault = null;
@@ -481,12 +485,23 @@ typedef signed char int_fast8_t; typedef unsigned char uint_fast8_t;
       if (!INTS[n]) throw new CpuFault(`interrupt ${E.hex(n, 2)}h has no handler`, n === 0 ? 'Деление на ноль' : 'У этого прерывания нет обработчика');
       INTS[n](this, cpu);
     }
-    write(bytes) { for (const b of bytes) this.output.push(b); if (this.output.length > 200000) throw new CpuFault('too much output', 'Слишком много вывода: похоже на бесконечный цикл'); }
+    /** Пишет байты в консоль; если err не задан — ещё и в stdout. Слишком много вывода — CpuFault. */
+    write(bytes, err) {
+      for (const b of bytes) this.output.push(b);
+      if (!err) for (const b of bytes) this.stdout.push(b);
+      if (this.output.length > 200000) throw new CpuFault('too much output', 'Слишком много вывода: похоже на бесконечный цикл');
+    }
+    /** true, если f — поток stderr: 2 у встроенного компилятора, &_iob[2] (FILE msvcrt — 32 байта) у кода gcc. */
+    isStderr(f) { return f === 2 || (this.iob !== null && f === this.iob + 64); }
     /** Следующий байт ввода; -1 — конец ввода. Без данных шаг откладывается. */
     getc() {
       const h = this.host;
       if (h.pos < h.input.length) return h.input[h.pos++];
-      if (h.eof) return -1;
+      if (h.eof) {
+        // _flag — поле со смещением 12 в FILE msvcrt, _IOEOF = 0x10. Запись через wr8 попадает в журнал шага.
+        if (this.iob !== null) this.cpu.wr8(this.iob + 12, this.cpu.mem[this.iob + 12] | 0x10);
+        return -1;
+      }
       throw new WaitInput();
     }
     /** Клавиша для DOS и BIOS: конец строки превращается в код клавиши Enter (13). */
@@ -498,7 +513,9 @@ typedef signed char int_fast8_t; typedef unsigned char uint_fast8_t;
       h.heap += size; h.blocks.set(p, n);
       return p;
     }
-    /** Вывод программы текстом. */
+    /** Только stdout текстом — для сравнения с машиной и gcc. */
+    stdoutText() { return new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(this.stdout)).replace(/\r\n?/g, '\n'); }
+    /** Вывод программы в консоль текстом (stdout и stderr). */
     text() { return new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(this.output)).replace(/\r\n?/g, '\n'); }
     /** Добавляет ввод и снимает ожидание. */
     feed(text) { this.host.input.push(...new TextEncoder().encode(text)); if (this.state === 'waiting') this.state = 'ready'; }
@@ -511,7 +528,7 @@ typedef signed char int_fast8_t; typedef unsigned char uint_fast8_t;
     step(record) {
       if (this.state !== 'ready') return false;
       const c = this.cpu, st = c.save();
-      const h = this.host, host = { pos: h.pos, seed: h.seed, tok: h.tok, heap: h.heap, out: this.output.length };
+      const h = this.host, host = { pos: h.pos, seed: h.seed, tok: h.tok, heap: h.heap, out: this.output.length, out1: this.stdout.length };
       c.journal = [];
       try {
         c.step();
@@ -539,6 +556,7 @@ typedef signed char int_fast8_t; typedef unsigned char uint_fast8_t;
       const h = this.host;
       h.pos = rec.host.pos; h.seed = rec.host.seed; h.tok = rec.host.tok; h.heap = rec.host.heap;
       this.output.length = rec.host.out;
+      this.stdout.length = rec.host.out1;
     }
     /** Шаг назад. false — отменять нечего. */
     back() {

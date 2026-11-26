@@ -114,7 +114,7 @@ function runAsm(asm, model, stdin) {
   m.feedEof();
   let n = 0;
   while (m.step(false) && n < 4000000) n++;
-  return { out: m.text(), code: m.exitCode, why: m.state + (m.fault ? ': ' + m.fault.message : ''), steps: n };
+  return { out: m.stdoutText(), code: m.exitCode, why: m.state + (m.fault ? ': ' + m.fault.message : ''), steps: n };
 }
 function same(c, r, bad, tag) {
   const v = CVM.runSync(c.code, c.stdin || '', {});
