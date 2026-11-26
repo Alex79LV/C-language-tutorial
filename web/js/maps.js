@@ -418,6 +418,12 @@
     ['lowpower', 'bits', 'Сон и энергия', ['interrupts', 'critical'], ['sleep', 'WFI', 'average current', 'tickless'], ['emb-4-4'], 'Режимы сна, средний ток и срок батареи, гонка перед сном, сон без системного тика.'],
     ['control', 'bits', 'ПИД-регулятор', ['sensors', 'efficiency'], ['setpoint', 'PID', 'Q8', 'anti-windup'], ['emb-4-5'], 'Обратная связь, части регулятора, насыщение интеграла, расчёт в целых числах.'],
     ['rtos', 'bits', 'Задачи и ОСРВ', ['superloop', 'critical'], ['task', 'priority', 'queue', 'mutex', 'priority inversion'], ['emb-4-6'], 'Вытеснение, приоритеты и время отклика, очереди и мьютексы, инверсия приоритетов.'],
+    /* Трек «Проектирование программ» */
+    ['error-design', 'func', 'Обработка ошибок', ['errors', 'jumps', 'functions'], ['guard clause', 'goto cleanup', 'status code', 'errno', 'assert'], ['des-1-1', 'des-1-2'], 'Ошибки внутри функции, коды состояния и их имена, что вернуть вызывающему, а что записать в журнал.'],
+    ['ownership', 'mem', 'Владение и время жизни', ['dynamic', 'scope'], ['stack first', 'owner', 'pool', 'caller buffer', 'refcount'], ['des-1-3', 'des-1-4', 'des-1-5'], 'Где держать данные, как вернуть результат, кто освобождает память, экземпляры и общий экземпляр.'],
+    ['objects', 'func', 'Интерфейсы и объекты', ['multifile', 'struct-ptr', 'func-ptr'], ['handle', 'opaque type', 'self', 'vtable', 'composition'], ['des-2-1', 'des-2-2', 'des-2-3'], 'Ручки, интерфейс из указателей на функции, объекты с инвариантом, наследование и полиморфизм на Си.'],
+    ['iterators', 'func', 'Итераторы и наблюдатель', ['callbacks', 'lists'], ['cursor', 'callback', 'void *ctx', 'observer', 'timer'], ['des-2-4', 'des-2-5'], 'Обход без знания устройства контейнера, подписка на события, программные таймеры.'],
+    ['testing', 'func', 'Модули, варианты и тесты', ['multifile', 'preprocessor', 'objects'], ['include guard', 'abstraction layer', 'unit test', 'TDD', 'mock'], ['des-3-1', 'des-3-2', 'des-3-3', 'des-3-4', 'des-3-5'], 'Файлы проекта, варианты без #ifdef, тесты, двойники соседей.'],
   ];
 
   /* =================================================================== общие функции */

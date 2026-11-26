@@ -398,6 +398,48 @@ window.COURSE_DATA = {
     ]
    },
    {
+    "id": "des",
+    "title": "Проектирование программ",
+    "tab": "Design",
+    "prefix": "D",
+    "description": "Отдельный трек о том, как строить программы на Си, которые легко читать, менять и проверять: обработка ошибок и владение памятью, интерфейсы и объекты, итераторы и обратные вызовы, модули без #ifdef, модульные тесты и двойники. По книгам «Fluent C», Extreme C, Schreiner и «Test Driven Development for Embedded C». Нужен основной курс до части 8.",
+    "parts": [
+     {
+      "title": "Часть 1. Ошибки и ресурсы",
+      "description": "Обработка ошибок внутри функции, коды и журнал, где держать данные, как вернуть результат, время жизни и владение.",
+      "lessons": [
+       "des-1-1",
+       "des-1-2",
+       "des-1-3",
+       "des-1-4",
+       "des-1-5"
+      ]
+     },
+     {
+      "title": "Часть 2. Интерфейсы и объекты",
+      "description": "Гибкий интерфейс и ручки, объекты, наследование и полиморфизм, итераторы, обратные вызовы и наблюдатель.",
+      "lessons": [
+       "des-2-1",
+       "des-2-2",
+       "des-2-3",
+       "des-2-4",
+       "des-2-5"
+      ]
+     },
+     {
+      "title": "Часть 3. Модули, варианты и тесты",
+      "description": "Файлы большого проекта, варианты без #ifdef, модульные тесты, двойники, проект целиком и итоговые задачи.",
+      "lessons": [
+       "des-3-1",
+       "des-3-2",
+       "des-3-3",
+       "des-3-4",
+       "des-3-5"
+      ]
+     }
+    ]
+   },
+   {
     "id": "emb",
     "title": "Встраиваемые системы",
     "tab": "Embedded",
@@ -44237,6 +44279,2937 @@ window.COURSE_DATA = {
      ],
      "files": {},
      "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "des-1-1": {
+   "id": "des-1-1",
+   "title": "Ошибки внутри функции",
+   "summary": "Почему обработка ошибок захламляет код, разделение функции, сторожевые проверки в начале, «вернуться с победой или не вернуться», освобождение ресурсов через goto, запись об очистке, создание и уничтожение объекта отдельными функциями.",
+   "sources": "Preschern C. «Fluent C» (2022), гл. 1 («Error Handling»: Function Split, Guard Clause, Samurai Principle, Goto Error Handling, Cleanup Record, Object-Based Error Handling)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Где прячется сложность\n\nСам алгоритм занимает несколько строк, а вокруг него — проверки аргументов, открытие файлов, выделение памяти, освобождение при каждом выходе. В Си нет исключений и деструкторов, поэтому эта работа пишется руками, и именно в ней больше всего ошибок: забытый `fclose` на одном из путей, утечка памяти после второй неудачи, двойное освобождение.\n\nВ этом уроке — приёмы, которые делают такой код **читаемым**. Каждый решает одну проблему и создаёт свою; их применяют по очереди, пока код не станет простым.\n\n## Разделить функцию\n\nПервое средство — самое скучное: если функция делает три дела, сделайте из неё три функции. Отдельную часть легче назвать, проверить и использовать снова (*function split*).\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <string.h>\n#include <ctype.h>\n\n/* One job: is the character a vowel? */\nstatic int is_vowel(char c)\n{\n    return strchr(\"aeiou\", tolower((unsigned char)c)) != NULL;\n}\n\n/* One job: count vowels in a word. */\nstatic int count_vowels(const char *word)\n{\n    int n = 0;\n\n    for (; *word != '\\0'; word++) {\n        n += is_vowel(*word);\n    }\n    return n;\n}\n\nint main(void)\n{\n    const char *words[] = { \"Interface\", \"rhythm\", \"queue\" };\n\n    for (int i = 0; i < 3; i++) {\n        printf(\"%-10s %d\\n\", words[i], count_vowels(words[i]));\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Сторожевые проверки\n\nПроверки, без которых работать нельзя, ставят **в начало** и сразу выходят (*guard clause*). Основной код тогда не сидит внутри трёх `if`:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stddef.h>\n\ntypedef enum { AVG_OK, AVG_NULL, AVG_EMPTY } avg_status_t;\n\n/* Average of n numbers, rounded toward zero. */\nstatic avg_status_t average(const int a[], size_t n, int *result)\n{\n    if (a == NULL || result == NULL) {\n        return AVG_NULL;                /* guard: nothing to work with */\n    }\n    if (n == 0) {\n        return AVG_EMPTY;               /* guard: the average is not defined */\n    }\n\n    long sum = 0;                       /* the main path, not nested */\n\n    for (size_t i = 0; i < n; i++) {\n        sum += a[i];\n    }\n    *result = (int)(sum / (long)n);\n    return AVG_OK;\n}\n\nint main(void)\n{\n    int a[] = { 4, 8, 15, 16, 23, 42 }, r = 0;\n\n    printf(\"%d\", (int)average(a, 6, &r));\n    printf(\" -> %d\\n\", r);\n    printf(\"%d %d\\n\", (int)average(a, 0, &r), (int)average(NULL, 3, &r));\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПравило «один выход из функции» (урок [Управление по MISRA](#/l/emb-1-3)) с этим спорит. В прошивках по стандартам безопасности его соблюдают; в остальном коде ранний выход из проверок обычно читается лучше. Важно одно: выбрать стиль на весь проект.\n\n## Победить или не вернуться\n\nВернули код ошибки — но вызывающий может его не проверить, и программа пойдёт дальше с мусором. Если ошибка означает **ошибку программиста** (нарушен договор функции: `NULL` там, где его быть не может, индекс за границей), то продолжать бессмысленно. «Принцип самурая»: функция либо выполняет работу, либо останавливает программу.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <assert.h>\n#include <stdlib.h>\n\nvoid stack_push(stack_t *s, int value)\n{\n    assert(s != NULL);                  /* a bug in the caller: stop right here */\n    if (s->count == STACK_SIZE) {\n        fprintf(stderr, \"stack overflow\\n\");\n        abort();                        /* also a bug: the stack was sized wrongly */\n    }\n    s->items[s->count++] = value;\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПлюсы: ошибку видно сразу и в том месте, где она случилась, а не через полчаса далеко отсюда. Минусы: аварийная остановка годится не везде. Библиотека не вправе завершать чужую программу, а прибор не вправе «упасть» — у него безопасное состояние и перезапуск (урок [Отказы](#/l/emb-3-1)). Поэтому различают:\n\n- **ошибку программиста** — `assert`, остановка;\n- **ожидаемую ошибку среды** — нет файла, кончилась память, пришли плохие данные. Её возвращают вызывающему, он решает (следующий урок).\n\n## Освобождение через goto\n\nФункция берёт несколько ресурсов по очереди. Если третий не дался, надо освободить первые два, если второй — первый. С вложенными `if` код съезжает вправо, с повторением очистки в каждой ветке — легко ошибиться. Классический приём (так написано ядро Linux): одна точка очистки в конце, `goto` к нужной её ступени (*goto error handling*).\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdlib.h>\n\n/* Pretends that the n-th acquisition fails. */\nstatic int fail_at;\n\nstatic void *get(int step, const char *what)\n{\n    void *p = NULL;\n\n    if (step != fail_at) {\n        p = malloc(16);\n        printf(\"  got %s\\n\", what);\n    } else {\n        printf(\"  no %s\\n\", what);\n    }\n    return p;\n}\n\nstatic int work(void)\n{\n    int status = -1;\n    void *a = get(1, \"buffer\");\n\n    if (a == NULL) {\n        goto out;\n    }\n    void *b = get(2, \"table\");\n\n    if (b == NULL) {\n        goto free_a;\n    }\n    void *c = get(3, \"index\");\n\n    if (c == NULL) {\n        goto free_b;\n    }\n    printf(\"  working\\n\");\n    status = 0;\n    free(c);\n    printf(\"  freed index\\n\");\nfree_b:\n    free(b);\n    printf(\"  freed table\\n\");\nfree_a:\n    free(a);\n    printf(\"  freed buffer\\n\");\nout:\n    return status;\n}\n\nint main(void)\n{\n    for (fail_at = 4; fail_at >= 2; fail_at--) {\n        printf(\"fail at %d:\\n\", fail_at);\n        printf(\"status %d\\n\", work());\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nСтупени очистки идут в порядке, **обратном** захвату. `goto` здесь прыгает только вперёд и только вниз к очистке — это единственное его применение, которое принимают почти все стандарты кода (MISRA C:2012, правило 15.1, всё равно советует обходиться без него).\n\n## Запись об очистке\n\nЕсли ресурсов много и одни зависят от других, вместо цепочки меток можно **помнить**, что уже получено, и в конце освобождать только это (*cleanup record*). Удобнее всего, когда «не получено» имеет естественное значение: `NULL` у указателя, `-1` у дескриптора. `free(NULL)` по стандарту ничего не делает, а для `fclose` нужна проверка:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "FILE *in = NULL, *out = NULL;\nchar *buffer = NULL;\nint status = -1;\n\nif ((in = fopen(src, \"rb\")) != NULL &&\n    (out = fopen(dst, \"wb\")) != NULL &&\n    (buffer = malloc(BUFFER_SIZE)) != NULL) {\n    status = copy(in, out, buffer);\n}\nfree(buffer);                           /* free(NULL) is fine */\nif (out != NULL) { fclose(out); }\nif (in != NULL)  { fclose(in); }\nreturn status;\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Объект с созданием и уничтожением\n\nСамое сильное средство — вынести захват и освобождение в **отдельные функции**, как конструктор и деструктор: `parser_create` получает всё, что нужно, или ничего; `parser_destroy` освобождает всё. Код, который пользуется объектом, ошибками захвата вообще не занят:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\ntypedef struct {\n    char *text;                         /* a copy of the input */\n    size_t *starts;                     /* where each word begins */\n    size_t words;\n} parser_t;\n\n/* Gets everything or nothing: on failure nothing is left allocated. */\nstatic parser_t *parser_create(const char *text)\n{\n    parser_t *p = calloc(1, sizeof *p);\n\n    if (p != NULL) {\n        size_t len = strlen(text);\n\n        p->text = malloc(len + 1);\n        p->starts = malloc((len / 2 + 1) * sizeof p->starts[0]);\n        if (p->text == NULL || p->starts == NULL) {\n            free(p->text);\n            free(p->starts);\n            free(p);\n            p = NULL;\n        } else {\n            memcpy(p->text, text, len + 1);\n        }\n    }\n    return p;\n}\n\nstatic void parser_destroy(parser_t *p)\n{\n    if (p != NULL) {\n        free(p->text);\n        free(p->starts);\n        free(p);\n    }\n}\n\nstatic void parser_split(parser_t *p)\n{\n    int inside = 0;\n\n    for (size_t i = 0; p->text[i] != '\\0'; i++) {\n        if (p->text[i] == ' ') {\n            p->text[i] = '\\0';\n            inside = 0;\n        } else if (!inside) {\n            p->starts[p->words++] = i;\n            inside = 1;\n        }\n    }\n}\n\nint main(void)\n{\n    parser_t *p = parser_create(\"one  two three\");\n\n    if (p == NULL) {\n        return 1;\n    }\n    parser_split(p);\n    for (size_t i = 0; i < p->words; i++) {\n        printf(\"[%s]\", p->text + p->starts[i]);\n    }\n    printf(\"\\n\");\n    parser_destroy(p);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n`parser_destroy(NULL)` безопасен, как `free(NULL)`: вызывающему не нужна лишняя проверка. Слов в строке длины `len` не больше `len / 2 + 1` — этого хватает для массива начал.\n\nСвязка «создать — пользоваться — уничтожить» — основа следующих уроков: из неё вырастают владение, непрозрачные типы и объекты.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Что делает сторожевая проверка?",
+       "code": "",
+       "options": [
+        {
+         "text": "проверяет обязательные условия в начале и сразу выходит, если они не выполнены",
+         "ok": true
+        },
+        {
+         "text": "повторяет вызов при ошибке",
+         "ok": false
+        },
+        {
+         "text": "записывает ошибку в журнал",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Функция получила `NULL`, хотя по договору он недопустим. Что подходит лучше?",
+       "code": "",
+       "options": [
+        {
+         "text": "assert: это ошибка программиста",
+         "ok": true
+        },
+        {
+         "text": "вернуть код ошибки и надеяться на проверку",
+         "ok": false
+        },
+        {
+         "text": "молча ничего не делать",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "В каком порядке идут метки очистки после goto?",
+       "code": "",
+       "options": [
+        {
+         "text": "обратном порядку захвата ресурсов",
+         "ok": true
+        },
+        {
+         "text": "в порядке захвата",
+         "ok": false
+        },
+        {
+         "text": "в любом",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что делает `free(NULL)`?",
+       "code": "",
+       "options": [
+        {
+         "text": "ничего",
+         "ok": true
+        },
+        {
+         "text": "падает",
+         "ok": false
+        },
+        {
+         "text": "освобождает последний выделенный блок",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-1-1",
+     "title": "Упражнение D1-1. Очистка через goto",
+     "text": "Функция `int load(int fail)` по очереди получает три ресурса: `open_file`, `alloc_buffer`, `lock_device`. Каждый «получатель» печатает, что получил, и возвращает 1 — или, если его номер равен `fail`, печатает отказ и возвращает 0. Освобождают их `close_file`, `free_buffer`, `unlock_device`.\n\nЕсли все три получены — напечатать `  work` и освободить всё, вернуть 0. Если какой-то не получен — освободить **только** полученные, в обратном порядке, вернуть номер неудачного шага. Используйте `goto` к меткам очистки.",
+     "starter": "#include <stdio.h>\n\nstatic int open_file(int fail)     { if (fail == 1) { printf(\"  no file\\n\"); return 0; } printf(\"  file\\n\"); return 1; }\nstatic int alloc_buffer(int fail)  { if (fail == 2) { printf(\"  no buffer\\n\"); return 0; } printf(\"  buffer\\n\"); return 1; }\nstatic int lock_device(int fail)   { if (fail == 3) { printf(\"  no device\\n\"); return 0; } printf(\"  device\\n\"); return 1; }\nstatic void close_file(void)       { printf(\"  close file\\n\"); }\nstatic void free_buffer(void)      { printf(\"  free buffer\\n\"); }\nstatic void unlock_device(void)    { printf(\"  unlock device\\n\"); }\n\nint load(int fail)\n{\n    return 0;\n}\n\nint main(void)\n{\n    int fail;\n\n    while (scanf(\"%d\", &fail) == 1) {\n        printf(\"fail %d:\\n\", fail);\n        printf(\"result %d\\n\", load(fail));\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nstatic int open_file(int fail)     { if (fail == 1) { printf(\"  no file\\n\"); return 0; } printf(\"  file\\n\"); return 1; }\nstatic int alloc_buffer(int fail)  { if (fail == 2) { printf(\"  no buffer\\n\"); return 0; } printf(\"  buffer\\n\"); return 1; }\nstatic int lock_device(int fail)   { if (fail == 3) { printf(\"  no device\\n\"); return 0; } printf(\"  device\\n\"); return 1; }\nstatic void close_file(void)       { printf(\"  close file\\n\"); }\nstatic void free_buffer(void)      { printf(\"  free buffer\\n\"); }\nstatic void unlock_device(void)    { printf(\"  unlock device\\n\"); }\n\nint load(int fail)\n{\n    int result = 0;\n\n    if (!open_file(fail)) {\n        result = 1;\n        goto out;\n    }\n    if (!alloc_buffer(fail)) {\n        result = 2;\n        goto close;\n    }\n    if (!lock_device(fail)) {\n        result = 3;\n        goto release;\n    }\n    printf(\"  work\\n\");\n    unlock_device();\nrelease:\n    free_buffer();\nclose:\n    close_file();\nout:\n    return result;\n}\n\nint main(void)\n{\n    int fail;\n\n    while (scanf(\"%d\", &fail) == 1) {\n        printf(\"fail %d:\\n\", fail);\n        printf(\"result %d\\n\", load(fail));\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "0 3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "fail 0:\n  file\n  buffer\n  device\n  work\n  unlock device\n  free buffer\n  close file\nresult 0\nfail 3:\n  file\n  buffer\n  no device\n  free buffer\n  close file\nresult 3\n"
+      },
+      {
+       "stdin": "2 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "fail 2:\n  file\n  no buffer\n  close file\nresult 2\nfail 1:\n  no file\nresult 1\n"
+      }
+     ],
+     "hints": [
+      "Метки очистки идут в конце функции в порядке, обратном захвату: сначала `unlock_device`, потом `free_buffer`, потом `close_file`. Неудачный шаг прыгает на метку, с которой начинается освобождение уже полученного."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "require",
+       "re": "\\bgoto\\b",
+       "text": "Используйте goto к меткам очистки."
+      }
+     ]
+    },
+    {
+     "type": "task",
+     "id": "des-ex-1-2",
+     "title": "Упражнение D1-2. Создать и уничтожить",
+     "text": "Напишите объект «таблица счётчиков слов» с двумя функциями:\n\n- `counter_t *counter_create(size_t capacity)` — выделить структуру и массив на `capacity` слов (каждое до 15 букв). Если `capacity` равно 0 или память не выделилась, вернуть `NULL`, ничего не оставив выделенным.\n- `void counter_destroy(counter_t *c)` — освободить всё; `NULL` допустим.\n\nФункции `counter_add` и `main` готовы. Ввод: ёмкость, затем слова; вывод — слова с числом повторов в порядке первого появления, а лишние новые слова отбрасываются с сообщением `full`.",
+     "starter": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\ntypedef struct {\n    char word[16];\n    int count;\n} entry_t;\n\ntypedef struct {\n    entry_t *items;\n    size_t used, capacity;\n} counter_t;\n\ncounter_t *counter_create(size_t capacity)\n{\n    return NULL;\n}\n\nvoid counter_destroy(counter_t *c)\n{\n}\n\n/* Returns 0 if the table is full and the word is new. */\nstatic int counter_add(counter_t *c, const char *word)\n{\n    for (size_t i = 0; i < c->used; i++) {\n        if (strcmp(c->items[i].word, word) == 0) {\n            c->items[i].count++;\n            return 1;\n        }\n    }\n    if (c->used == c->capacity) {\n        return 0;\n    }\n    strncpy(c->items[c->used].word, word, 15);\n    c->items[c->used].word[15] = '\\0';\n    c->items[c->used].count = 1;\n    c->used++;\n    return 1;\n}\n\nint main(void)\n{\n    unsigned capacity;\n    char word[16];\n\n    if (scanf(\"%u\", &capacity) != 1) {\n        return 1;\n    }\n    counter_t *c = counter_create(capacity);\n\n    if (c == NULL) {\n        printf(\"no table\\n\");\n        counter_destroy(c);\n        return 0;\n    }\n    while (scanf(\"%15s\", word) == 1) {\n        if (!counter_add(c, word)) {\n            printf(\"full: %s\\n\", word);\n        }\n    }\n    for (size_t i = 0; i < c->used; i++) {\n        printf(\"%s %d\\n\", c->items[i].word, c->items[i].count);\n    }\n    counter_destroy(c);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\ntypedef struct {\n    char word[16];\n    int count;\n} entry_t;\n\ntypedef struct {\n    entry_t *items;\n    size_t used, capacity;\n} counter_t;\n\ncounter_t *counter_create(size_t capacity)\n{\n    counter_t *c = NULL;\n\n    if (capacity > 0) {\n        c = malloc(sizeof *c);\n        if (c != NULL) {\n            c->items = malloc(capacity * sizeof c->items[0]);\n            if (c->items == NULL) {\n                free(c);                /* everything or nothing */\n                c = NULL;\n            } else {\n                c->used = 0;\n                c->capacity = capacity;\n            }\n        }\n    }\n    return c;\n}\n\nvoid counter_destroy(counter_t *c)\n{\n    if (c != NULL) {\n        free(c->items);\n        free(c);\n    }\n}\n\n/* Returns 0 if the table is full and the word is new. */\nstatic int counter_add(counter_t *c, const char *word)\n{\n    for (size_t i = 0; i < c->used; i++) {\n        if (strcmp(c->items[i].word, word) == 0) {\n            c->items[i].count++;\n            return 1;\n        }\n    }\n    if (c->used == c->capacity) {\n        return 0;\n    }\n    strncpy(c->items[c->used].word, word, 15);\n    c->items[c->used].word[15] = '\\0';\n    c->items[c->used].count = 1;\n    c->used++;\n    return 1;\n}\n\nint main(void)\n{\n    unsigned capacity;\n    char word[16];\n\n    if (scanf(\"%u\", &capacity) != 1) {\n        return 1;\n    }\n    counter_t *c = counter_create(capacity);\n\n    if (c == NULL) {\n        printf(\"no table\\n\");\n        counter_destroy(c);\n        return 0;\n    }\n    while (scanf(\"%15s\", word) == 1) {\n        if (!counter_add(c, word)) {\n            printf(\"full: %s\\n\", word);\n        }\n    }\n    for (size_t i = 0; i < c->used; i++) {\n        printf(\"%s %d\\n\", c->items[i].word, c->items[i].count);\n    }\n    counter_destroy(c);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "3 to be or not to be\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "full: not\nto 2\nbe 2\nor 1\n"
+      },
+      {
+       "stdin": "0 a b\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "no table\n"
+      },
+      {
+       "stdin": "5 x x x\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "x 3\n"
+      }
+     ],
+     "hints": [
+      "Если структура выделилась, а массив нет, освободите структуру перед возвратом `NULL`. В `counter_destroy` сначала массив, потом структуру."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "des-1-2": {
+   "id": "des-1-2",
+   "title": "Как сообщить об ошибке",
+   "summary": "Код состояния как возвращаемое значение, перечисление кодов и таблица их имён, какие ошибки нужны вызывающему, особые возвращаемые значения, errno, разные каналы для вызывающего и для разработчика, журнал ошибок.",
+   "sources": "Preschern C. «Fluent C» (2022), гл. 2 («Returning Error Information»: Return Status Codes, Return Relevant Errors, Special Return Values, Log Errors); Seacord R. «Effective C», 2nd ed. (2025), гл. 9 (обработка ошибок)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Три способа\n\nУ функции Си один канал наружу — возвращаемое значение, плюс параметры-указатели. Ошибку передают так:\n\n| Способ | Пример | Хорошо | Плохо |\n|---|---|---|---|\n| код состояния | `status = cfg_load(&cfg)` | видно все исходы | результат — через указатель |\n| особое значение | `fopen` → `NULL`, `getchar` → `EOF` | вызывать просто | одно значение на все беды |\n| глобальная переменная | `errno` | не мешает результату | легко прочитать старое значение |\n\n## Коды состояния\n\nПеречисление делает исходы явными, а `switch` без `default` даёт предупреждение компилятора, если забыли какой-то случай (`-Wall` включает `-Wswitch`):\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <ctype.h>\n\ntypedef enum {\n    DATE_OK,\n    DATE_FORMAT,                        /* not dd.mm */\n    DATE_DAY,                           /* the day does not exist */\n    DATE_MONTH\n} date_status_t;\n\nstatic date_status_t parse_date(const char *s, int *day, int *month)\n{\n    static const int days[12] = { 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };\n    int d, m;\n\n    if (!isdigit((unsigned char)s[0]) || !isdigit((unsigned char)s[1]) || s[2] != '.' ||\n        !isdigit((unsigned char)s[3]) || !isdigit((unsigned char)s[4]) || s[5] != '\\0') {\n        return DATE_FORMAT;\n    }\n    d = (s[0] - '0') * 10 + (s[1] - '0');\n    m = (s[3] - '0') * 10 + (s[4] - '0');\n    if (m < 1 || m > 12) {\n        return DATE_MONTH;\n    }\n    if (d < 1 || d > days[m - 1]) {\n        return DATE_DAY;\n    }\n    *day = d;\n    *month = m;\n    return DATE_OK;\n}\n\nint main(void)\n{\n    const char *inputs[] = { \"08.03\", \"31.04\", \"1.5\", \"12.13\" };\n    int d = 0, m = 0;\n\n    for (int i = 0; i < 4; i++) {\n        switch (parse_date(inputs[i], &d, &m)) {\n        case DATE_OK:     printf(\"%s: day %d of month %d\\n\", inputs[i], d, m); break;\n        case DATE_FORMAT: printf(\"%s: write it as dd.mm\\n\", inputs[i]); break;\n        case DATE_DAY:    printf(\"%s: no such day\\n\", inputs[i]); break;\n        case DATE_MONTH:  printf(\"%s: no such month\\n\", inputs[i]); break;\n        }\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nДоговор, который соблюдают все функции модуля: при ошибке выходные параметры **не меняются** (или явно сказано, что в них). Иначе вызывающий не знает, можно ли верить `*day`.\n\n## Имена кодов\n\nДля журнала и отладки нужны имена кодов. Чтобы список кодов и список имён не разошлись, их делают из **одного** макроса-списка (урок [Операции # и ##](#/l/macro-tricks)):\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\n#define NET_ERRORS(X) \\\n    X(NET_OK)         \\\n    X(NET_NO_LINK)    \\\n    X(NET_TIMEOUT)    \\\n    X(NET_REFUSED)\n\n#define AS_ENUM(name) name,\n#define AS_TEXT(name) #name,\n\ntypedef enum { NET_ERRORS(AS_ENUM) NET_COUNT } net_status_t;\n\nstatic const char *net_name(net_status_t s)\n{\n    static const char *const names[] = { NET_ERRORS(AS_TEXT) };\n\n    return ((unsigned)s < NET_COUNT) ? names[s] : \"NET_?\";\n}\n\nint main(void)\n{\n    for (int s = 0; s <= NET_COUNT; s++) {\n        printf(\"%d %s\\n\", s, net_name((net_status_t)s));\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nДобавили код в список — имя появилось само.\n\n## Только нужные ошибки\n\nХочется вернуть вызывающему всё, что известно: «шина занята», «нет подтверждения», «ошибка CRC в блоке 3»… Но каждый код — это ветка в **чужом** коде, которую надо написать и проверить. Правило (*return relevant errors*): возвращать различие, только если вызывающий **поступит по-разному**. Если на «нет файла» и «нет прав» он в любом случае скажет пользователю «не удалось открыть настройки», ему нужен один код.\n\nПодробности при этом не теряются — они идут **разработчику** другим каналом.\n\n## Особые значения\n\nЕсли функция естественно возвращает результат, ошибку можно закодировать значением, которое результатом быть не может: `-1` для индекса, `NULL` для указателя, `EOF` для символа (*special return values*). Так устроена большая часть стандартной библиотеки.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "int index_of(const int a[], int n, int value);    /* -1: not found */\nchar *find_user(const char *name);                /* NULL: no such user */\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nОпасность — особое значение, совпадающее с настоящим. Классика — `getchar` в переменную `char`: символ 0xFF превращается в `-1` и неотличим от `EOF`. Другой пример — `atoi`: она возвращает 0 и для `\"0\"`, и для `\"abc\"`, поэтому для проверки ввода её не используют (урок [Числа из строк](#/l/string-numbers)).\n\n## errno\n\nСтандартная библиотека сообщает подробности через глобальную `errno`. Правила работы с ней:\n\n1. Перед вызовом **обнулить**: функция может не трогать `errno` при успехе.\n2. Смотреть **сразу** после вызова: следующий вызов (даже `printf`) может её изменить.\n3. Смотреть, только если функция сама сообщила об ошибке особым значением.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <errno.h>\n\nint main(void)\n{\n    const char *inputs[] = { \"123\", \"99999999999999999999\", \"12abc\" };\n\n    for (int i = 0; i < 3; i++) {\n        char *end;\n\n        errno = 0;\n        long v = strtol(inputs[i], &end, 10);\n\n        if (errno == ERANGE) {\n            printf(\"%s: out of range\\n\", inputs[i]);\n        } else if (*end != '\\0') {\n            printf(\"%s: junk after the number\\n\", inputs[i]);\n        } else {\n            printf(\"%s: %ld\\n\", inputs[i], v);\n        }\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nВ своих модулях `errno` не подражают: глобальное состояние плохо сочетается с прерываниями и потоками, а вызывающий о нём забывает.\n\n## Журнал\n\nРазработчику нужно знать, **где** и **почему** случилась ошибка; вызывающему — **что делать**. Поэтому подробности пишут в журнал (*log errors*), а наверх идёт короткий код:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\ntypedef enum { STORE_OK, STORE_FAILED } store_status_t;\n\n/* The developer's channel: in a device this goes to a ring buffer or a serial port. */\n#define LOG_ERROR(...) (fprintf(stderr, \"%s: \", __func__), fprintf(stderr, __VA_ARGS__), fputc('\\n', stderr))\n\nstatic int flash_write(int address)\n{\n    return (address % 7 == 0) ? -3 : 0;      /* -3: verify failed */\n}\n\nstatic store_status_t store_value(int address)\n{\n    int rc = flash_write(address);\n\n    if (rc != 0) {\n        LOG_ERROR(\"flash_write(%d) returned %d\", address, rc);\n        return STORE_FAILED;                 /* the caller only needs this */\n    }\n    return STORE_OK;\n}\n\nint main(void)\n{\n    for (int a = 12; a <= 14; a++) {\n        printf(\"address %d: %s\\n\", a, store_value(a) == STORE_OK ? \"saved\" : \"not saved\");\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nСообщение журнала уходит в `stderr` — его видно в окне вывода, но он не смешивается с результатами программы.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Когда вызывающему стоит возвращать два разных кода вместо одного?",
+       "code": "",
+       "options": [
+        {
+         "text": "когда он поступит в этих случаях по-разному",
+         "ok": true
+        },
+        {
+         "text": "всегда, чем подробнее, тем лучше",
+         "ok": false
+        },
+        {
+         "text": "никогда, хватит одного кода",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему `getchar` нельзя сохранять в `char`?",
+       "code": "",
+       "options": [
+        {
+         "text": "символ 0xFF станет неотличим от EOF",
+         "ok": true
+        },
+        {
+         "text": "getchar возвращает строку",
+         "ok": false
+        },
+        {
+         "text": "char слишком велик",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Когда нужно обнулять errno?",
+       "code": "",
+       "options": [
+        {
+         "text": "перед вызовом функции",
+         "ok": true
+        },
+        {
+         "text": "после вызова",
+         "ok": false
+        },
+        {
+         "text": "никогда",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Зачем список кодов и список их имён делают из одного макроса?",
+       "code": "",
+       "options": [
+        {
+         "text": "чтобы они не разошлись при добавлении кода",
+         "ok": true
+        },
+        {
+         "text": "так быстрее работает программа",
+         "ok": false
+        },
+        {
+         "text": "иначе enum не скомпилируется",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-1-3",
+     "title": "Упражнение D1-3. Номер порта",
+     "text": "Напишите `port_status_t parse_port(const char *s, int *port)`:\n\n- пустая строка — `PORT_EMPTY`;\n- есть что-то, кроме цифр, — `PORT_NOT_NUMBER`;\n- число вне 1…65535 (в том числе очень длинное) — `PORT_RANGE`;\n- иначе записать число в `*port` и вернуть `PORT_OK`.\n\nПри ошибке `*port` не менять. Имена кодов печатает готовая `port_name`, коды и имена сделаны из одного списка. Ввод — строки (возможно, пустые).",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n#define PORT_STATUSES(X) X(PORT_OK) X(PORT_EMPTY) X(PORT_NOT_NUMBER) X(PORT_RANGE)\n#define AS_ENUM(n) n,\n#define AS_TEXT(n) #n,\n\ntypedef enum { PORT_STATUSES(AS_ENUM) } port_status_t;\n\nstatic const char *port_name(port_status_t s)\n{\n    static const char *const names[] = { PORT_STATUSES(AS_TEXT) };\n\n    return names[s];\n}\n\nport_status_t parse_port(const char *s, int *port)\n{\n    return PORT_EMPTY;\n}\n\nint main(void)\n{\n    char line[64];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        int port = -1;\n\n        line[strcspn(line, \"\\n\")] = '\\0';\n        port_status_t s = parse_port(line, &port);\n\n        printf(\"[%s] %s %d\\n\", line, port_name(s), port);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n#define PORT_STATUSES(X) X(PORT_OK) X(PORT_EMPTY) X(PORT_NOT_NUMBER) X(PORT_RANGE)\n#define AS_ENUM(n) n,\n#define AS_TEXT(n) #n,\n\ntypedef enum { PORT_STATUSES(AS_ENUM) } port_status_t;\n\nstatic const char *port_name(port_status_t s)\n{\n    static const char *const names[] = { PORT_STATUSES(AS_TEXT) };\n\n    return names[s];\n}\n\nport_status_t parse_port(const char *s, int *port)\n{\n    long value = 0;\n\n    if (s[0] == '\\0') {\n        return PORT_EMPTY;\n    }\n    for (const char *p = s; *p != '\\0'; p++) {\n        if (*p < '0' || *p > '9') {\n            return PORT_NOT_NUMBER;\n        }\n    }\n    for (const char *p = s; *p != '\\0'; p++) {\n        value = value * 10 + (*p - '0');\n        if (value > 65535) {\n            return PORT_RANGE;          /* stop before it can overflow */\n        }\n    }\n    if (value < 1) {\n        return PORT_RANGE;\n    }\n    *port = (int)value;\n    return PORT_OK;\n}\n\nint main(void)\n{\n    char line[64];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        int port = -1;\n\n        line[strcspn(line, \"\\n\")] = '\\0';\n        port_status_t s = parse_port(line, &port);\n\n        printf(\"[%s] %s %d\\n\", line, port_name(s), port);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "8080\n\n80a\n0\n65535\n65536\n123456789012345678901234567890\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "[8080] PORT_OK 8080\n[] PORT_EMPTY -1\n[80a] PORT_NOT_NUMBER -1\n[0] PORT_RANGE -1\n[65535] PORT_OK 65535\n[65536] PORT_RANGE -1\n[123456789012345678901234567890] PORT_RANGE -1\n"
+      },
+      {
+       "stdin": "-1\n00022\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "[-1] PORT_NOT_NUMBER -1\n[00022] PORT_OK 22\n"
+      }
+     ],
+     "hints": [
+      "Сначала проверьте, что все символы — цифры, потом считайте значение и выходите, как только оно превысило 65535: длинное число не успеет переполнить `long`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "des-ex-1-4",
+     "title": "Упражнение D1-4. Нужные ошибки и журнал",
+     "text": "Нижний уровень `storage_read(id, &value)` возвращает много кодов: `ST_OK`, `ST_BUSY`, `ST_TIMEOUT`, `ST_NOT_FOUND`, `ST_CRC`, `ST_PROTECTED` (ответы берутся из ввода).\n\nНапишите `settings_status_t settings_get(int id, int *value)` — вызывающему нужно лишь три исхода:\n\n- `ST_OK` — `SET_OK`, значение из хранилища;\n- `ST_BUSY` или `ST_TIMEOUT` — `SET_RETRY`, значение не трогать;\n- остальное — `SET_DEFAULT`, значение 100 (настройка по умолчанию).\n\nКаждый исход, кроме `ST_OK`, записать в журнал: `log_error(id, code)` (функция готова).\n\nВвод: пары `номер_настройки код [значение]` — значение есть только у кода `OK`.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\ntypedef enum { ST_OK, ST_BUSY, ST_TIMEOUT, ST_NOT_FOUND, ST_CRC, ST_PROTECTED } storage_status_t;\ntypedef enum { SET_OK, SET_RETRY, SET_DEFAULT } settings_status_t;\n\nstatic const char *const st_names[] = { \"OK\", \"BUSY\", \"TIMEOUT\", \"NOT_FOUND\", \"CRC\", \"PROTECTED\" };\n\n/* The fake storage: the answer comes from the input. */\nstatic storage_status_t storage_read(int id, int *value)\n{\n    char word[16];\n    storage_status_t s = ST_TIMEOUT;\n\n    (void)id;\n    if (scanf(\"%15s\", word) == 1) {\n        for (int i = 0; i < 6; i++) {\n            if (strcmp(word, st_names[i]) == 0) {\n                s = (storage_status_t)i;\n            }\n        }\n        if (s == ST_OK && scanf(\"%d\", value) != 1) {\n            s = ST_TIMEOUT;\n        }\n    }\n    return s;\n}\n\n/* The developer's channel. */\nstatic void log_error(int id, storage_status_t code)\n{\n    printf(\"  log: setting %d: %s\\n\", id, st_names[code]);\n}\n\nsettings_status_t settings_get(int id, int *value)\n{\n    return SET_DEFAULT;\n}\n\nint main(void)\n{\n    static const char *const names[] = { \"ok\", \"retry\", \"default\" };\n    int id;\n\n    while (scanf(\"%d\", &id) == 1) {\n        int value = -1;\n        settings_status_t s = settings_get(id, &value);\n\n        printf(\"setting %d: %s %d\\n\", id, names[s], value);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\ntypedef enum { ST_OK, ST_BUSY, ST_TIMEOUT, ST_NOT_FOUND, ST_CRC, ST_PROTECTED } storage_status_t;\ntypedef enum { SET_OK, SET_RETRY, SET_DEFAULT } settings_status_t;\n\nstatic const char *const st_names[] = { \"OK\", \"BUSY\", \"TIMEOUT\", \"NOT_FOUND\", \"CRC\", \"PROTECTED\" };\n\n/* The fake storage: the answer comes from the input. */\nstatic storage_status_t storage_read(int id, int *value)\n{\n    char word[16];\n    storage_status_t s = ST_TIMEOUT;\n\n    (void)id;\n    if (scanf(\"%15s\", word) == 1) {\n        for (int i = 0; i < 6; i++) {\n            if (strcmp(word, st_names[i]) == 0) {\n                s = (storage_status_t)i;\n            }\n        }\n        if (s == ST_OK && scanf(\"%d\", value) != 1) {\n            s = ST_TIMEOUT;\n        }\n    }\n    return s;\n}\n\n/* The developer's channel. */\nstatic void log_error(int id, storage_status_t code)\n{\n    printf(\"  log: setting %d: %s\\n\", id, st_names[code]);\n}\n\n#define DEFAULT_VALUE 100\n\nsettings_status_t settings_get(int id, int *value)\n{\n    int v = 0;\n    settings_status_t result;\n    storage_status_t s = storage_read(id, &v);\n\n    switch (s) {\n    case ST_OK:\n        *value = v;\n        result = SET_OK;\n        break;\n    case ST_BUSY:\n    case ST_TIMEOUT:\n        result = SET_RETRY;             /* the caller may try again later */\n        break;\n    case ST_NOT_FOUND:\n    case ST_CRC:\n    case ST_PROTECTED:\n    default:\n        *value = DEFAULT_VALUE;\n        result = SET_DEFAULT;\n        break;\n    }\n    if (s != ST_OK) {\n        log_error(id, s);               /* details go to the developer, not to the caller */\n    }\n    return result;\n}\n\nint main(void)\n{\n    static const char *const names[] = { \"ok\", \"retry\", \"default\" };\n    int id;\n\n    while (scanf(\"%d\", &id) == 1) {\n        int value = -1;\n        settings_status_t s = settings_get(id, &value);\n\n        printf(\"setting %d: %s %d\\n\", id, names[s], value);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "1 OK 42\n2 BUSY\n3 CRC\n4 TIMEOUT\n5 NOT_FOUND\n6 PROTECTED\n7 OK 0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "setting 1: ok 42\n  log: setting 2: BUSY\nsetting 2: retry -1\n  log: setting 3: CRC\nsetting 3: default 100\n  log: setting 4: TIMEOUT\nsetting 4: retry -1\n  log: setting 5: NOT_FOUND\nsetting 5: default 100\n  log: setting 6: PROTECTED\nsetting 6: default 100\nsetting 7: ok 0\n"
+      }
+     ],
+     "hints": [
+      "`switch` по коду нижнего уровня: несколько `case` подряд дают один исход. Журнал — отдельной проверкой после него."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "des-1-3": {
+   "id": "des-1-3",
+   "title": "Где держать данные",
+   "summary": "Стек по умолчанию, память на всё время программы, когда можно не освобождать, у каждого блока — назначенный владелец, обёртка над malloc со счётчиками и поиском утечек, обнуление указателя после free, пул блоков одного размера.",
+   "sources": "Preschern C. «Fluent C» (2022), гл. 3 («Memory Management»: Stack First, Eternal Memory, Lazy Cleanup, Dedicated Ownership, Allocation Wrapper, Pointer Check, Memory Pool); Amini K. «Extreme C» (2019), гл. 5 («Stack and Heap»)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Три места\n\n| Где | Как | Живёт | Сколько | Освобождать |\n|---|---|---|---|---|\n| стек | локальная переменная | до конца блока | мало: килобайты — мегабайты | само |\n| статическая память | `static`, глобальная | всю программу | известно при сборке | никогда |\n| куча | `malloc` | пока не вызван `free` | сколько есть | вручную |\n\nВыбирать место для каждой переменной заново утомительно, поэтому есть порядок по умолчанию.\n\n## Сначала стек\n\nПеременная на стеке освобождается сама и не может утечь. Поэтому по умолчанию данные кладут **в стек** (*stack first*) и уходят оттуда, только если есть причина:\n\n- данных много (большой массив в стеке переполнит его, особенно в потоке или в прошивке — урок [Стек и куча](#/l/emb-2-2));\n- данные должны пережить функцию;\n- размер известен только при выполнении.\n\n## Память на всё время\n\nЕсли данные нужны всей программе и их размер известен заранее — **статическая** память (*eternal memory*): таблицы, буферы протоколов, пул сообщений. Её не надо выделять и освобождать, она не кончится посреди работы. Расплата — память занята, даже когда не нужна, и функции с такими данными нельзя вызывать из двух мест одновременно.\n\n## Ленивое освобождение\n\nКороткая утилита выделила память и через секунду завершилась — ОС заберёт всё сама. Не освобождать **намеренно** (*lazy cleanup*) допустимо, но только если:\n\n- программа короткая и не будет работать долго;\n- код не станет библиотекой или частью сервера;\n- инструменты поиска утечек настроены этого не замечать.\n\nЛюбое из условий нарушится — и ленивое освобождение станет утечкой. В прошивке и сервере его не бывает.\n\n## Назначенный владелец\n\nГлавное правило работы с кучей: в момент написания `malloc` решить и **записать**, кто вызовет `free` (*dedicated ownership*). Привычные договоры:\n\n- **кто выделил, тот и освобождает** — лучший вариант: пара `create`/`destroy` в одном модуле;\n- **функция отдаёт владение вызывающему** — это видно из имени (`strdup`, `..._create`, `..._copy`) и сказано в комментарии у объявления;\n- **владение переходит в контейнер** — после `list_add(list, item)` освобождает список.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "/* Returns a new string; the caller owns it and must free() it. */\nchar *path_join(const char *dir, const char *name);\n\n/* Takes ownership of item: do not free it after the call. */\nint queue_put(queue_t *q, message_t *item);\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Обёртка над malloc\n\nКаждый `malloc` может вернуть `NULL`, и проверять это в сотне мест скучно. Обёртка (*allocation wrapper*) проверяет в одном месте, а заодно может считать блоки — так находят утечки:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdlib.h>\n\nstatic long live_blocks;\n\n/* malloc that never returns NULL to the caller and counts blocks. */\nstatic void *xmalloc(size_t size)\n{\n    void *p = malloc(size);\n\n    if (p == NULL) {\n        fprintf(stderr, \"out of memory (%lu bytes)\\n\", (unsigned long)size);\n        exit(EXIT_FAILURE);             /* this program cannot go on without memory */\n    }\n    live_blocks++;\n    return p;\n}\n\nstatic void xfree(void *p)\n{\n    if (p != NULL) {\n        live_blocks--;\n        free(p);\n    }\n}\n\nint main(void)\n{\n    char *a = xmalloc(10), *b = xmalloc(20), *c = xmalloc(30);\n\n    xfree(a);\n    xfree(c);\n    (void)b;                            /* forgotten on purpose */\n    printf(\"blocks still alive: %ld\\n\", live_blocks);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nАварийная остановка в обёртке годится для программы, которой без памяти делать нечего. В библиотеке обёртка возвращает `NULL` дальше, а в прошивке кучи обычно нет вовсе.\n\n## Проверка указателя\n\nВисячий указатель после `free` выглядит как настоящий. Если сразу после освобождения записать в него `NULL` (*pointer check*), повторное освобождение безвредно, а обращение к нему ловится проверкой:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#define FREE(p) do { free(p); (p) = NULL; } while (0)\n\nFREE(buffer);\n...\nif (buffer != NULL) {                   /* a real check now */\n    use(buffer);\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПриём не спасает от **копий** указателя: другая переменная продолжает смотреть на освобождённое. Поэтому указатель на кучу держат в одном месте — у владельца.\n\n## Пул блоков\n\nЧастые `malloc` и `free` блоков разного размера дробят кучу: память вроде есть, но кусками, и большой блок не выделяется. Где важна предсказуемость, заводят **пул** (*memory pool*): заранее выделенный массив блоков одного размера и список свободных. Выделение и освобождение — несколько команд, время постоянное, дробления нет. Простой пул с флагами занятости уже был в уроке [Препроцессор и библиотека по MISRA](#/l/emb-1-5); в упражнении — пул со списком свободных блоков и проверкой ошибок.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Где по умолчанию держать небольшие данные функции?",
+       "code": "",
+       "options": [
+        {
+         "text": "в стеке",
+         "ok": true
+        },
+        {
+         "text": "в куче",
+         "ok": false
+        },
+        {
+         "text": "в глобальной переменной",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Когда допустимо не освобождать память намеренно?",
+       "code": "",
+       "options": [
+        {
+         "text": "в короткой программе, которая скоро завершится и не станет библиотекой",
+         "ok": true
+        },
+        {
+         "text": "в сервере, если памяти много",
+         "ok": false
+        },
+        {
+         "text": "в прошивке, если кучи хватает",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что даёт запись `NULL` в указатель после free?",
+       "code": "",
+       "options": [
+        {
+         "text": "повторное освобождение безвредно, а обращение можно поймать проверкой",
+         "ok": true
+        },
+        {
+         "text": "память освобождается быстрее",
+         "ok": false
+        },
+        {
+         "text": "копии указателя тоже обнуляются",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "От чего защищает пул блоков одного размера?",
+       "code": "",
+       "options": [
+        {
+         "text": "от дробления кучи и непредсказуемого времени выделения",
+         "ok": true
+        },
+        {
+         "text": "от утечек",
+         "ok": false
+        },
+        {
+         "text": "от переполнения стека",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-1-5",
+     "title": "Упражнение D1-5. Счётчики памяти",
+     "text": "Напишите обёртку `void *mem_alloc(size_t size)` и `void mem_free(void *p)`, которая знает, сколько блоков и байтов сейчас выделено, и наибольшее число байтов за всё время. Перед каждым блоком храните его размер в заголовке `header_t` (он уже объявлен с выравниванием), а наружу отдавайте адрес сразу за заголовком. `mem_free(NULL)` ничего не делает.\n\nВвод: команды `a номер размер` (выделить в ячейку) и `f номер` (освободить ячейку, после этого в ней `NULL`). В конце печатается состояние.",
+     "starter": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef union {\n    size_t size;\n    void *align_pointer;                /* makes the header as aligned as these types */\n    long align_long;\n} header_t;\n\nstatic unsigned long live_blocks, live_bytes, peak_bytes;\n\nvoid *mem_alloc(size_t size)\n{\n    return NULL;\n}\n\nvoid mem_free(void *p)\n{\n}\n\nint main(void)\n{\n    void *slot[10] = { NULL };\n    char cmd;\n    int i;\n    unsigned size;\n\n    while (scanf(\" %c %d\", &cmd, &i) == 2 && i >= 0 && i < 10) {\n        if (cmd == 'a' && scanf(\"%u\", &size) == 1) {\n            mem_free(slot[i]);\n            slot[i] = mem_alloc(size);\n        } else if (cmd == 'f') {\n            mem_free(slot[i]);\n            slot[i] = NULL;\n        }\n    }\n    printf(\"live %lu blocks, %lu bytes, peak %lu bytes\\n\", live_blocks, live_bytes, peak_bytes);\n    for (i = 0; i < 10; i++) {\n        mem_free(slot[i]);\n    }\n    printf(\"after cleanup %lu blocks, %lu bytes\\n\", live_blocks, live_bytes);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef union {\n    size_t size;\n    void *align_pointer;                /* makes the header as aligned as these types */\n    long align_long;\n} header_t;\n\nstatic unsigned long live_blocks, live_bytes, peak_bytes;\n\nvoid *mem_alloc(size_t size)\n{\n    header_t *h = malloc(sizeof *h + size);\n    void *user = NULL;\n\n    if (h != NULL) {\n        h->size = size;\n        live_blocks++;\n        live_bytes += size;\n        if (live_bytes > peak_bytes) {\n            peak_bytes = live_bytes;\n        }\n        user = h + 1;                   /* the caller's part starts right after the header */\n    }\n    return user;\n}\n\nvoid mem_free(void *p)\n{\n    if (p != NULL) {\n        header_t *h = (header_t *)p - 1;\n\n        live_blocks--;\n        live_bytes -= h->size;\n        free(h);\n    }\n}\n\nint main(void)\n{\n    void *slot[10] = { NULL };\n    char cmd;\n    int i;\n    unsigned size;\n\n    while (scanf(\" %c %d\", &cmd, &i) == 2 && i >= 0 && i < 10) {\n        if (cmd == 'a' && scanf(\"%u\", &size) == 1) {\n            mem_free(slot[i]);\n            slot[i] = mem_alloc(size);\n        } else if (cmd == 'f') {\n            mem_free(slot[i]);\n            slot[i] = NULL;\n        }\n    }\n    printf(\"live %lu blocks, %lu bytes, peak %lu bytes\\n\", live_blocks, live_bytes, peak_bytes);\n    for (i = 0; i < 10; i++) {\n        mem_free(slot[i]);\n    }\n    printf(\"after cleanup %lu blocks, %lu bytes\\n\", live_blocks, live_bytes);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "a 0 100 a 1 50 f 0 a 2 30\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "live 2 blocks, 80 bytes, peak 150 bytes\nafter cleanup 0 blocks, 0 bytes\n"
+      },
+      {
+       "stdin": "a 0 10 a 0 20 a 0 5 f 3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "live 1 blocks, 5 bytes, peak 20 bytes\nafter cleanup 0 blocks, 0 bytes\n"
+      },
+      {
+       "stdin": "f 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "live 0 blocks, 0 bytes, peak 0 bytes\nafter cleanup 0 blocks, 0 bytes\n"
+      }
+     ],
+     "hints": [
+      "`header_t *h = malloc(sizeof *h + size)`, размер в `h->size`, наружу `h + 1`. При освобождении шаг назад: `(header_t *)p - 1`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "des-ex-1-6",
+     "title": "Упражнение D1-6. Пул со списком свободных",
+     "text": "Пул из 8 блоков по 32 байта в статическом массиве. Свободные блоки связаны в список: в первых байтах свободного блока лежит указатель на следующий свободный.\n\n- `void pool_init(void)` — все блоки свободны, список идёт от блока 0 к 7;\n- `void *pool_alloc(void)` — взять первый блок списка или `NULL`;\n- `pool_status_t pool_free(void *p)` — `POOL_FOREIGN`, если адрес не начало блока этого пула; `POOL_DOUBLE`, если блок уже свободен; иначе вернуть его в **начало** списка и `POOL_OK`.\n\nЧтобы узнавать свободные блоки быстро, держите массив флагов. Ввод: `a` — выделить, `f n` — освободить блок номер `n` пула, `x` — освободить чужой адрес. Вывод печатает `main`.",
+     "starter": "#include <stdio.h>\n#include <stddef.h>\n#include <stdbool.h>\n\n#define BLOCKS     8\n#define BLOCK_SIZE 32\n\ntypedef enum { POOL_OK, POOL_FOREIGN, POOL_DOUBLE } pool_status_t;\n\ntypedef union block {\n    union block *next;                  /* while the block is free */\n    unsigned char data[BLOCK_SIZE];     /* while it is in use */\n} block_t;\n\nstatic block_t blocks[BLOCKS];\n\nvoid pool_init(void)\n{\n}\n\nvoid *pool_alloc(void)\n{\n    return NULL;\n}\n\npool_status_t pool_free(void *p)\n{\n    return POOL_OK;\n}\n\nint main(void)\n{\n    static const char *const names[] = { \"ok\", \"foreign\", \"double\" };\n    char cmd;\n    int n;\n    int outside = 0;\n\n    pool_init();\n    while (scanf(\" %c\", &cmd) == 1) {\n        if (cmd == 'a') {\n            block_t *b = pool_alloc();\n\n            if (b == NULL) {\n                printf(\"alloc: none\\n\");\n            } else {\n                printf(\"alloc: %d\\n\", (int)(b - blocks));\n            }\n        } else if (cmd == 'f' && scanf(\"%d\", &n) == 1) {\n            printf(\"free %d: %s\\n\", n, names[pool_free(&blocks[n])]);\n        } else if (cmd == 'x') {\n            printf(\"free outside: %s\\n\", names[pool_free(&outside)]);\n            printf(\"free inside a block: %s\\n\", names[pool_free(blocks[0].data + 4)]);\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stddef.h>\n#include <stdbool.h>\n#include <stdint.h>\n\n#define BLOCKS     8\n#define BLOCK_SIZE 32\n\ntypedef enum { POOL_OK, POOL_FOREIGN, POOL_DOUBLE } pool_status_t;\n\ntypedef union block {\n    union block *next;                  /* while the block is free */\n    unsigned char data[BLOCK_SIZE];     /* while it is in use */\n} block_t;\n\nstatic block_t blocks[BLOCKS];\nstatic block_t *free_list;\nstatic bool is_free[BLOCKS];\n\nvoid pool_init(void)\n{\n    for (int i = 0; i < BLOCKS; i++) {\n        blocks[i].next = (i + 1 < BLOCKS) ? &blocks[i + 1] : NULL;\n        is_free[i] = true;\n    }\n    free_list = &blocks[0];\n}\n\nvoid *pool_alloc(void)\n{\n    block_t *b = free_list;\n\n    if (b != NULL) {\n        free_list = b->next;\n        is_free[b - blocks] = false;\n    }\n    return b;\n}\n\npool_status_t pool_free(void *p)\n{\n    /* Compare addresses as numbers: comparing pointers into different arrays is undefined. */\n    uintptr_t start = (uintptr_t)blocks, addr = (uintptr_t)p;\n    pool_status_t status = POOL_OK;\n\n    if (addr < start || addr >= start + sizeof blocks || (addr - start) % sizeof(block_t) != 0) {\n        status = POOL_FOREIGN;\n    } else {\n        size_t i = (addr - start) / sizeof(block_t);\n\n        if (is_free[i]) {\n            status = POOL_DOUBLE;\n        } else {\n            blocks[i].next = free_list;\n            free_list = &blocks[i];\n            is_free[i] = true;\n        }\n    }\n    return status;\n}\n\nint main(void)\n{\n    static const char *const names[] = { \"ok\", \"foreign\", \"double\" };\n    char cmd;\n    int n;\n    int outside = 0;\n\n    pool_init();\n    while (scanf(\" %c\", &cmd) == 1) {\n        if (cmd == 'a') {\n            block_t *b = pool_alloc();\n\n            if (b == NULL) {\n                printf(\"alloc: none\\n\");\n            } else {\n                printf(\"alloc: %d\\n\", (int)(b - blocks));\n            }\n        } else if (cmd == 'f' && scanf(\"%d\", &n) == 1) {\n            printf(\"free %d: %s\\n\", n, names[pool_free(&blocks[n])]);\n        } else if (cmd == 'x') {\n            printf(\"free outside: %s\\n\", names[pool_free(&outside)]);\n            printf(\"free inside a block: %s\\n\", names[pool_free(blocks[0].data + 4)]);\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "a a a f 1 f 1 a a\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "alloc: 0\nalloc: 1\nalloc: 2\nfree 1: ok\nfree 1: double\nalloc: 1\nalloc: 3\n"
+      },
+      {
+       "stdin": "a a a a a a a a a f 7 a x\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "alloc: 0\nalloc: 1\nalloc: 2\nalloc: 3\nalloc: 4\nalloc: 5\nalloc: 6\nalloc: 7\nalloc: none\nfree 7: ok\nalloc: 7\nfree outside: foreign\nfree inside a block: foreign\n"
+      },
+      {
+       "stdin": "f 3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "free 3: double\n"
+      }
+     ],
+     "hints": [
+      "Номер блока — `(адрес − начало) / sizeof(block_t)`, но сначала проверьте, что адрес внутри массива и делится нацело. Освобождённый блок кладётся в начало списка: `b->next = free_list; free_list = b;`."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "des-1-4": {
+   "id": "des-1-4",
+   "title": "Как вернуть данные",
+   "summary": "Возвращаемое значение, выходные параметры, структура целиком, неизменяемые общие данные, буфер вызывающего и длина как у snprintf, функция сама выделяет память и вызывающий её освобождает, как выбрать.",
+   "sources": "Preschern C. «Fluent C» (2022), гл. 4 («Returning Data from C Functions»: Return Value, Out-Parameters, Aggregate Instance, Immutable Instance, Caller-Owned Buffer, Callee Allocates)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Шесть способов\n\nФункция посчитала результат. Как отдать его вызывающему?\n\n| Способ | Когда | Кто владеет памятью |\n|---|---|---|\n| возвращаемое значение | одно простое значение | никто: копия |\n| выходные параметры | несколько значений или значение и код ошибки | вызывающий |\n| структура целиком | несколько связанных значений | никто: копия |\n| указатель на неизменяемые данные | большие общие данные, которые не меняются | вызываемый модуль |\n| буфер вызывающего | данные переменной длины, предел известен | вызывающий |\n| память выделяет вызываемый | размер известен только внутри | вызывающий после возврата |\n\n## Значение и выходные параметры\n\nВозвращаемое значение — самое понятное. Когда значений несколько, остальные отдают через указатели (*out-parameters*); обычно возвращаемым значением при этом становится код ошибки (прошлый урок):\n\n"
+    },
+    {
+     "type": "code",
+     "code": "int div_mod(int a, int b, int *quotient, int *remainder);   /* 0 or -1 if b == 0 */\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nВыходной параметр по имени и типу не отличить от входного указателя, поэтому договоры: `const` у входных указателей (урок [Указатели в параметрах](#/l/pointer-params)), выходные — **последними**, в комментарии сказано, что в них при ошибке.\n\n## Структура целиком\n\nЕсли значения связаны, их удобнее собрать в структуру и вернуть **копией** (*aggregate instance*). Копирование небольших структур дёшево, а владеть нечем:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\ntypedef struct {\n    int min, max;\n    long sum;\n    int count;\n} stats_t;\n\nstatic stats_t stats_of(const int a[], int n)\n{\n    stats_t s = { 0, 0, 0, n };\n\n    for (int i = 0; i < n; i++) {\n        if (i == 0 || a[i] < s.min) {\n            s.min = a[i];\n        }\n        if (i == 0 || a[i] > s.max) {\n            s.max = a[i];\n        }\n        s.sum += a[i];\n    }\n    return s;                           /* copied out: no pointers, no ownership */\n}\n\nint main(void)\n{\n    int a[] = { 7, -2, 15, 4 };\n    stats_t s = stats_of(a, 4);\n\n    printf(\"min %d, max %d, sum %ld of %d\\n\", s.min, s.max, s.sum, s.count);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nБольшие структуры (килобайты) копировать дорого и опасно для стека — тогда их передают указателем.\n\n## Неизменяемые данные\n\nТаблица на тысячу строк, которую никто не меняет, не копируется. Модуль хранит её у себя и отдаёт **указатель на const** (*immutable instance*):\n\n"
+    },
+    {
+     "type": "code",
+     "code": "const font_t *font_get(font_id_t id);   /* points into the module's own table; never free it */\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nВызывающему не надо ничего освобождать, а компилятор не даст изменить данные. Это работает, только пока данные действительно не меняются: если модуль их обновляет, указатель у вызывающего может смотреть на половину старых и половину новых значений.\n\n## Буфер вызывающего\n\nСтроку переменной длины удобно писать в буфер, который дал вызывающий (*caller-owned buffer*). Память его, на стеке или где угодно; функция лишь не должна выйти за размер. Образец — `snprintf`: пишет не больше `size − 1` символов, всегда ставит `'\\0'` и возвращает длину, которая **нужна** для полного результата. Так вызывающий узнаёт, что буфер мал:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <string.h>\n\n/* Writes \"name=value\" into buf. Returns the length of the whole text, like snprintf. */\nstatic size_t make_pair(char *buf, size_t size, const char *name, int value)\n{\n    int n = snprintf(buf, size, \"%s=%d\", name, value);\n\n    return (n < 0) ? 0 : (size_t)n;\n}\n\nint main(void)\n{\n    char small[8], big[32];\n    size_t need = make_pair(small, sizeof small, \"timeout\", 1500);\n\n    printf(\"[%s] needs %u, has %u\\n\", small, (unsigned)(need + 1), (unsigned)sizeof small);\n    if (need >= sizeof small) {\n        make_pair(big, sizeof big, \"timeout\", 1500);\n        printf(\"[%s]\\n\", big);\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПлохой образец — `strcpy` и `gets`: они не знают размера буфера.\n\n## Память выделяет функция\n\nКогда размер результата заранее неизвестен и предела нет, функция выделяет память **сама** и отдаёт её вызывающему (*callee allocates*). Владение переходит наружу, и это обязательно указывают в имени или комментарии. Если результат сложный (массив строк), модуль даёт и функцию освобождения: вызывающий не должен знать, сколько там было `malloc`.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n/* Returns a new string with the text repeated n times. The caller frees it. NULL on failure. */\nstatic char *repeat(const char *text, int n)\n{\n    size_t len = strlen(text);\n    char *s = (n > 0) ? malloc(len * (size_t)n + 1) : NULL;\n\n    if (s != NULL) {\n        for (int i = 0; i < n; i++) {\n            memcpy(s + len * (size_t)i, text, len);\n        }\n        s[len * (size_t)n] = '\\0';\n    }\n    return s;\n}\n\nint main(void)\n{\n    char *s = repeat(\"ab\", 3);\n\n    if (s != NULL) {\n        printf(\"%s\\n\", s);\n        free(s);                        /* our job now */\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nЦена: у вызывающего появилась обязанность, о которой легко забыть, и каждый вызов идёт в кучу.\n\n## Как выбрать\n\n1. Одно значение — **возвращаемое значение**.\n2. Несколько связанных небольших — **структура**.\n3. Значение и код ошибки — **выходной параметр** и код.\n4. Текст или массив, у которого есть разумный предел, — **буфер вызывающего**.\n5. Нет предела — **выделяет функция**, и рядом функция освобождения.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Что возвращает snprintf, если буфер мал?",
+       "code": "",
+       "options": [
+        {
+         "text": "длину, которая нужна для полного текста, без '\\0'",
+         "ok": true
+        },
+        {
+         "text": "число записанных символов",
+         "ok": false
+        },
+        {
+         "text": "-1",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Кто освобождает память, если функция вернула указатель на const-таблицу модуля?",
+       "code": "",
+       "options": [
+        {
+         "text": "никто, это данные модуля",
+         "ok": true
+        },
+        {
+         "text": "вызывающий",
+         "ok": false
+        },
+        {
+         "text": "первый, кто закончил работу",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Функция возвращает массив строк, выделенный внутри. Что ещё должен дать модуль?",
+       "code": "",
+       "options": [
+        {
+         "text": "функцию, которая освобождает весь результат",
+         "ok": true
+        },
+        {
+         "text": "глобальную переменную с размером",
+         "ok": false
+        },
+        {
+         "text": "ничего, хватит free",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему выходные параметры ставят последними?",
+       "code": "",
+       "options": [
+        {
+         "text": "так договор виден сразу: входные первыми, результаты в конце",
+         "ok": true
+        },
+        {
+         "text": "иначе не скомпилируется",
+         "ok": false
+        },
+        {
+         "text": "так быстрее",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-1-7",
+     "title": "Упражнение D1-7. Длительность в буфер",
+     "text": "Напишите `size_t format_duration(char *buf, size_t size, unsigned long seconds)` по правилам `snprintf`:\n\n- меньше суток — `ЧЧ:ММ:СС`, иначе `Nd ЧЧ:ММ:СС` (`90061` → `1d 01:01:01`);\n- записать не больше `size − 1` символов и `'\\0'`; при `size == 0` не писать ничего (буфер может быть `NULL`);\n- вернуть длину **полного** текста.\n\nВвод: пары `секунды размер_буфера` (размер до 32). Вывод печатает `main`.",
+     "starter": "#include <stdio.h>\n\nsize_t format_duration(char *buf, size_t size, unsigned long seconds)\n{\n    return 0;\n}\n\nint main(void)\n{\n    unsigned long seconds;\n    unsigned size;\n    char buf[32];\n\n    while (scanf(\"%lu %u\", &seconds, &size) == 2 && size <= sizeof buf) {\n        buf[0] = '#';\n        buf[1] = '\\0';\n        size_t need = format_duration(size == 0 ? NULL : buf, size, seconds);\n\n        printf(\"%lu in %u: need %u, got [%s]%s\\n\", seconds, size, (unsigned)need, size == 0 ? \"\" : buf,\n               need >= size ? \" cut\" : \"\");\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nsize_t format_duration(char *buf, size_t size, unsigned long seconds)\n{\n    unsigned long days = seconds / 86400u, rest = seconds % 86400u;\n    unsigned long h = rest / 3600u, m = (rest / 60u) % 60u, s = rest % 60u;\n    int n;\n\n    if (days > 0u) {\n        n = snprintf(buf, size, \"%lud %02lu:%02lu:%02lu\", days, h, m, s);\n    } else {\n        n = snprintf(buf, size, \"%02lu:%02lu:%02lu\", h, m, s);\n    }\n    return (n < 0) ? 0u : (size_t)n;\n}\n\nint main(void)\n{\n    unsigned long seconds;\n    unsigned size;\n    char buf[32];\n\n    while (scanf(\"%lu %u\", &seconds, &size) == 2 && size <= sizeof buf) {\n        buf[0] = '#';\n        buf[1] = '\\0';\n        size_t need = format_duration(size == 0 ? NULL : buf, size, seconds);\n\n        printf(\"%lu in %u: need %u, got [%s]%s\\n\", seconds, size, (unsigned)need, size == 0 ? \"\" : buf,\n               need >= size ? \" cut\" : \"\");\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "3725 32 90061 32 90061 6 59 1 1000000 0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "3725 in 32: need 8, got [01:02:05]\n90061 in 32: need 11, got [1d 01:01:01]\n90061 in 6: need 11, got [1d 01] cut\n59 in 1: need 8, got [] cut\n1000000 in 0: need 12, got [] cut\n"
+      }
+     ],
+     "hints": [
+      "`snprintf` уже делает всё нужное: обрезает, ставит `'\\0'`, при `size == 0` ничего не пишет и возвращает полную длину."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "des-ex-1-8",
+     "title": "Упражнение D1-8. Разбить строку",
+     "text": "Напишите две функции:\n\n- `char **split(const char *s, char sep, size_t *count)` — разбить строку по разделителю на части (пустые части тоже считаются: `\"a,,b\"` — три части). Вернуть новый массив новых строк, в `*count` — их число. При нехватке памяти вернуть `NULL`, ничего не оставив выделенным.\n- `void split_free(char **parts, size_t count)` — освободить всё; `NULL` допустим.\n\nВвод — строки; для каждой печатаются части в скобках.",
+     "starter": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nchar **split(const char *s, char sep, size_t *count)\n{\n    *count = 0;\n    return NULL;\n}\n\nvoid split_free(char **parts, size_t count)\n{\n}\n\nint main(void)\n{\n    char line[128];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        size_t n = 0;\n\n        line[strcspn(line, \"\\n\")] = '\\0';\n        char **parts = split(line, ',', &n);\n\n        if (parts == NULL) {\n            printf(\"no memory\\n\");\n            continue;\n        }\n        printf(\"%u:\", (unsigned)n);\n        for (size_t i = 0; i < n; i++) {\n            printf(\" [%s]\", parts[i]);\n        }\n        printf(\"\\n\");\n        split_free(parts, n);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nvoid split_free(char **parts, size_t count)\n{\n    if (parts != NULL) {\n        for (size_t i = 0; i < count; i++) {\n            free(parts[i]);\n        }\n        free(parts);\n    }\n}\n\nchar **split(const char *s, char sep, size_t *count)\n{\n    size_t n = 1;\n\n    for (const char *p = s; *p != '\\0'; p++) {\n        n += (*p == sep);\n    }\n    char **parts = calloc(n, sizeof *parts);    /* zeros: split_free can clean up a half-built result */\n\n    if (parts == NULL) {\n        return NULL;\n    }\n    const char *start = s;\n\n    for (size_t i = 0; i < n; i++) {\n        const char *end = strchr(start, sep);\n        size_t len = (end != NULL) ? (size_t)(end - start) : strlen(start);\n\n        parts[i] = malloc(len + 1);\n        if (parts[i] == NULL) {\n            split_free(parts, i);\n            return NULL;\n        }\n        memcpy(parts[i], start, len);\n        parts[i][len] = '\\0';\n        start += len + 1;\n    }\n    *count = n;\n    return parts;\n}\n\nint main(void)\n{\n    char line[128];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        size_t n = 0;\n\n        line[strcspn(line, \"\\n\")] = '\\0';\n        char **parts = split(line, ',', &n);\n\n        if (parts == NULL) {\n            printf(\"no memory\\n\");\n            continue;\n        }\n        printf(\"%u:\", (unsigned)n);\n        for (size_t i = 0; i < n; i++) {\n            printf(\" [%s]\", parts[i]);\n        }\n        printf(\"\\n\");\n        split_free(parts, n);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "a,b,c\nred,,blue\n\none\n,x,\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "3: [a] [b] [c]\n3: [red] [] [blue]\n1: []\n1: [one]\n3: [] [x] []\n"
+      }
+     ],
+     "hints": [
+      "Сначала посчитайте разделители: частей на одну больше. Потом для каждой части найдите её конец (`strchr` или конец строки) и скопируйте. Если очередной `malloc` не удался — освободите уже скопированные части и сам массив."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "des-1-5": {
+   "id": "des-1-5",
+   "title": "Время жизни и владение",
+   "summary": "Модуль без состояния, модуль с одним глобальным состоянием и его ограничения, экземпляр, которым владеет вызывающий, общий экземпляр и счётчик ссылок, кто когда создаёт и уничтожает, как переделать глобальное состояние в экземпляры.",
+   "sources": "Preschern C. «Fluent C» (2022), гл. 5 («Data Lifetime and Ownership»: Stateless Software-Module, Software-Module with Global State, Caller-Owned Instance, Shared Instance); Amini K. «Extreme C» (2019), гл. 7 («Composition and Aggregation»)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Чьё это состояние\n\nПрошлые уроки отвечали на вопрос «где лежит память». Теперь — «кто ею владеет и сколько она живёт». От ответа зависит, можно ли вызвать модуль из двух мест, из двух потоков, можно ли его проверить тестом.\n\nЧетыре варианта, от простого к сложному:\n\n| Вариант | Состояние | Сколько экземпляров | Кто создаёт и уничтожает |\n|---|---|---|---|\n| модуль без состояния | нет | — | никто |\n| модуль с глобальным состоянием | `static` в модуле | один | модуль, при запуске |\n| экземпляр вызывающего | в структуре | сколько угодно | вызывающий |\n| общий экземпляр | в структуре | один на нескольких пользователей | модуль, по счётчику ссылок |\n\n## Без состояния\n\nФункция зависит только от аргументов: `strlen`, `crc16`, `parse_date` (*stateless software-module*). Её можно вызывать откуда угодно, в любом порядке, хоть из прерывания, и проверять одним вызовом. Если можно — делайте так.\n\n## Глобальное состояние\n\nМодулю нужна память между вызовами: генератор случайных чисел, журнал, драйвер единственного UART. Состояние прячут в `static` внутри `.c`-файла (*software-module with global state*, урок [Модули](#/l/modules)):\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n/* random.c: one hidden state for the whole program */\nstatic uint32_t state = 1u;\n\nstatic void random_seed(uint32_t seed)\n{\n    state = (seed != 0u) ? seed : 1u;\n}\n\nstatic uint32_t random_next(void)\n{\n    state ^= state << 13;               /* xorshift32 */\n    state ^= state >> 17;\n    state ^= state << 5;\n    return state;\n}\n\nint main(void)\n{\n    random_seed(2024u);\n    for (int i = 0; i < 4; i++) {\n        printf(\"%u \", (unsigned)(random_next() % 100u));\n    }\n    printf(\"\\n\");\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nЭто просто, но у такого модуля ровно **одно** состояние на всю программу:\n\n- двум частям программы нужны независимые последовательности — нельзя;\n- вызов из потока и из прерывания одновременно — гонка;\n- тест должен вернуть модуль в начальное состояние, а функции «сбросить всё» обычно нет.\n\n## Экземпляр вызывающего\n\nРешение — вынести состояние в структуру и передавать её в каждую функцию (*caller-owned instance*). Память структуры принадлежит вызывающему: на стеке, в статической памяти, в куче — как ему удобнее:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\ntypedef struct {\n    uint32_t state;\n} random_t;\n\nstatic void random_seed(random_t *r, uint32_t seed)\n{\n    r->state = (seed != 0u) ? seed : 1u;\n}\n\nstatic uint32_t random_next(random_t *r)\n{\n    r->state ^= r->state << 13;\n    r->state ^= r->state >> 17;\n    r->state ^= r->state << 5;\n    return r->state;\n}\n\nint main(void)\n{\n    random_t dice, cards;               /* two independent generators on the stack */\n\n    random_seed(&dice, 2024u);\n    random_seed(&cards, 7u);\n    for (int i = 0; i < 4; i++) {\n        printf(\"%u/%u \", (unsigned)(random_next(&dice) % 6u + 1u), (unsigned)(random_next(&cards) % 52u));\n    }\n    printf(\"\\n\");\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nЕсли поля структуры не должны быть видны вызывающему, её делают непрозрачной и добавляют `create`/`destroy` (урок [Модули](#/l/modules), часть 2 этого трека). Но и открытая структура — уже большой шаг: состояние больше не глобальное.\n\n## Общий экземпляр\n\nИногда ресурс **один**, а пользователей несколько: соединение с сервером, открытый файл журнала, шина I2C. Каждый пользователь не может закрыть его, когда закончил, — другие ещё работают. Выход — **счётчик ссылок** (*shared instance*): модуль отдаёт один и тот же экземпляр, считает, сколько пользователей его взяли, и уничтожает, когда последний вернул.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct {\n    int refs;\n    int handle;\n} log_file_t;\n\nstatic log_file_t *shared;\n\nstatic log_file_t *log_acquire(void)\n{\n    if (shared == NULL) {\n        shared = malloc(sizeof *shared);\n        if (shared == NULL) {\n            return NULL;\n        }\n        shared->refs = 0;\n        shared->handle = 42;\n        printf(\"  open\\n\");\n    }\n    shared->refs++;\n    return shared;\n}\n\nstatic void log_release(log_file_t *f)\n{\n    if (f != NULL && --f->refs == 0) {\n        printf(\"  close\\n\");\n        free(f);\n        shared = NULL;\n    }\n}\n\nint main(void)\n{\n    log_file_t *a = log_acquire();\n    log_file_t *b = log_acquire();\n\n    printf(\"same: %d, users: %d\\n\", a == b, a->refs);\n    log_release(a);\n    printf(\"a released\\n\");\n    log_release(b);\n    printf(\"b released\\n\");\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПравила счётчика ссылок:\n\n- каждый `acquire` парный своему `release` — как `malloc` и `free`;\n- после `release` пользователь своим указателем больше не пользуется, даже если объект ещё жив;\n- если брать и отдавать могут разные потоки, сам счётчик нужно защищать (урок [Общие данные](#/l/emb-2-4)).\n\n## Что выбрать\n\nНачинайте с модуля **без состояния**. Нужна память между вызовами — **экземпляр вызывающего**: его легче всего проверять и использовать дважды. Глобальное состояние оставляют для того, что правда единственно (аппаратный блок, журнал всей программы). Общий экземпляр — когда ресурс единственный, а время его жизни определяют пользователи.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Чем плох модуль с глобальным состоянием?",
+       "code": "",
+       "options": [
+        {
+         "text": "у него одно состояние на всю программу",
+         "ok": true
+        },
+        {
+         "text": "его нельзя скомпилировать отдельно",
+         "ok": false
+        },
+        {
+         "text": "он медленнее",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Где лежит память экземпляра, которым владеет вызывающий?",
+       "code": "",
+       "options": [
+        {
+         "text": "где решит вызывающий: стек, статическая память или куча",
+         "ok": true
+        },
+        {
+         "text": "всегда в куче",
+         "ok": false
+        },
+        {
+         "text": "в модуле",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Когда уничтожается общий экземпляр со счётчиком ссылок?",
+       "code": "",
+       "options": [
+        {
+         "text": "когда последний пользователь его вернул",
+         "ok": true
+        },
+        {
+         "text": "когда первый пользователь его вернул",
+         "ok": false
+        },
+        {
+         "text": "в конце программы",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Какой вариант проще всего проверить тестом?",
+       "code": "",
+       "options": [
+        {
+         "text": "модуль без состояния",
+         "ok": true
+        },
+        {
+         "text": "модуль с глобальным состоянием",
+         "ok": false
+        },
+        {
+         "text": "общий экземпляр",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-1-9",
+     "title": "Упражнение D1-9. Экземпляр вместо глобального",
+     "text": "Есть модуль скользящего среднего с глобальным состоянием: среднее последних **4** значений. Двум датчикам он не годится. Переделайте его в экземпляр вызывающего:\n\n- `void avg_init(avg_t *a)` — пусто;\n- `int avg_add(avg_t *a, int value)` — добавить значение и вернуть среднее имеющихся (до 4), деление целочисленное.\n\nВвод: пары `датчик значение`, датчиков два (0 и 1). Вывод печатает `main`.",
+     "starter": "#include <stdio.h>\n\n/* The old module: one state for the whole program. Turn it into avg_t. */\ntypedef struct {\n    int dummy;\n} avg_t;\n\nvoid avg_init(avg_t *a)\n{\n}\n\nint avg_add(avg_t *a, int value)\n{\n    return value;\n}\n\nint main(void)\n{\n    avg_t sensors[2];\n    int sensor, value;\n\n    avg_init(&sensors[0]);\n    avg_init(&sensors[1]);\n    while (scanf(\"%d %d\", &sensor, &value) == 2 && (sensor == 0 || sensor == 1)) {\n        printf(\"sensor %d: %d\\n\", sensor, avg_add(&sensors[sensor], value));\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\n#define WINDOW 4\n\ntypedef struct {\n    int values[WINDOW];\n    int next;                           /* where the next value goes */\n    int count;                          /* how many values there are, up to WINDOW */\n    long sum;\n} avg_t;\n\nvoid avg_init(avg_t *a)\n{\n    a->next = 0;\n    a->count = 0;\n    a->sum = 0;\n}\n\nint avg_add(avg_t *a, int value)\n{\n    if (a->count == WINDOW) {\n        a->sum -= a->values[a->next];   /* the oldest value leaves the window */\n    } else {\n        a->count++;\n    }\n    a->values[a->next] = value;\n    a->sum += value;\n    a->next = (a->next + 1) % WINDOW;\n    return (int)(a->sum / a->count);\n}\n\nint main(void)\n{\n    avg_t sensors[2];\n    int sensor, value;\n\n    avg_init(&sensors[0]);\n    avg_init(&sensors[1]);\n    while (scanf(\"%d %d\", &sensor, &value) == 2 && (sensor == 0 || sensor == 1)) {\n        printf(\"sensor %d: %d\\n\", sensor, avg_add(&sensors[sensor], value));\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "0 10 1 100 0 20 0 30 1 200 0 40 0 50 1 -300\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "sensor 0: 10\nsensor 1: 100\nsensor 0: 15\nsensor 0: 20\nsensor 1: 150\nsensor 0: 25\nsensor 0: 35\nsensor 1: 0\n"
+      }
+     ],
+     "hints": [
+      "В структуре — кольцевой буфер на 4 значения, место для следующего, число значений и сумма. Когда буфер полон, из суммы вычитается самое старое значение."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "(^|\\n)static\\s+(int|long)\\b",
+       "text": "Состояние — в структуре, не в глобальных переменных."
+      }
+     ]
+    },
+    {
+     "type": "task",
+     "id": "des-ex-1-10",
+     "title": "Упражнение D1-10. Общие соединения",
+     "text": "Модуль раздаёт соединения с серверами. Напишите:\n\n- `conn_t *conn_acquire(const char *host)` — если соединение с этим сервером уже есть, увеличить счётчик и вернуть его; иначе создать (`malloc`), напечатать `  open ИМЯ`, счётчик 1. Соединений одновременно не больше 4; если места нет — `NULL`.\n- `void conn_release(conn_t *c)` — уменьшить счётчик; на нуле напечатать `  close ИМЯ`, освободить и убрать из списка. `NULL` допустим.\n\nВвод: `get ячейка сервер` и `put ячейка` (ячеек 10). Вывод печатает `main`.",
+     "starter": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\ntypedef struct {\n    char host[32];\n    int refs;\n} conn_t;\n\nconn_t *conn_acquire(const char *host)\n{\n    return NULL;\n}\n\nvoid conn_release(conn_t *c)\n{\n}\n\nint main(void)\n{\n    conn_t *slot[10] = { NULL };\n    char cmd[8], host[32];\n    int i;\n\n    while (scanf(\"%7s %d\", cmd, &i) == 2 && i >= 0 && i < 10) {\n        if (strcmp(cmd, \"get\") == 0 && scanf(\"%31s\", host) == 1) {\n            conn_release(slot[i]);\n            slot[i] = conn_acquire(host);\n            printf(\"slot %d: %s (%d users)\\n\", i, slot[i] ? slot[i]->host : \"none\", slot[i] ? slot[i]->refs : 0);\n        } else if (strcmp(cmd, \"put\") == 0) {\n            conn_release(slot[i]);\n            slot[i] = NULL;\n            printf(\"slot %d: empty\\n\", i);\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\ntypedef struct {\n    char host[32];\n    int refs;\n} conn_t;\n\n#define MAX_CONNECTIONS 4\n\nstatic conn_t *open_list[MAX_CONNECTIONS];\n\nconn_t *conn_acquire(const char *host)\n{\n    int free_place = -1;\n\n    for (int i = 0; i < MAX_CONNECTIONS; i++) {\n        if (open_list[i] != NULL && strcmp(open_list[i]->host, host) == 0) {\n            open_list[i]->refs++;\n            return open_list[i];\n        }\n        if (open_list[i] == NULL && free_place < 0) {\n            free_place = i;\n        }\n    }\n    if (free_place < 0) {\n        return NULL;\n    }\n    conn_t *c = malloc(sizeof *c);\n\n    if (c != NULL) {\n        strncpy(c->host, host, sizeof c->host - 1);\n        c->host[sizeof c->host - 1] = '\\0';\n        c->refs = 1;\n        open_list[free_place] = c;\n        printf(\"  open %s\\n\", c->host);\n    }\n    return c;\n}\n\nvoid conn_release(conn_t *c)\n{\n    if (c != NULL && --c->refs == 0) {\n        for (int i = 0; i < MAX_CONNECTIONS; i++) {\n            if (open_list[i] == c) {\n                open_list[i] = NULL;\n            }\n        }\n        printf(\"  close %s\\n\", c->host);\n        free(c);\n    }\n}\n\nint main(void)\n{\n    conn_t *slot[10] = { NULL };\n    char cmd[8], host[32];\n    int i;\n\n    while (scanf(\"%7s %d\", cmd, &i) == 2 && i >= 0 && i < 10) {\n        if (strcmp(cmd, \"get\") == 0 && scanf(\"%31s\", host) == 1) {\n            conn_release(slot[i]);\n            slot[i] = conn_acquire(host);\n            printf(\"slot %d: %s (%d users)\\n\", i, slot[i] ? slot[i]->host : \"none\", slot[i] ? slot[i]->refs : 0);\n        } else if (strcmp(cmd, \"put\") == 0) {\n            conn_release(slot[i]);\n            slot[i] = NULL;\n            printf(\"slot %d: empty\\n\", i);\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "get 0 alpha get 1 beta get 2 alpha put 0 put 2 put 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "  open alpha\nslot 0: alpha (1 users)\n  open beta\nslot 1: beta (1 users)\nslot 2: alpha (2 users)\nslot 0: empty\n  close alpha\nslot 2: empty\n  close beta\nslot 1: empty\n"
+      },
+      {
+       "stdin": "get 0 a get 1 b get 2 c get 3 d get 4 e put 3 get 4 e get 5 e\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "  open a\nslot 0: a (1 users)\n  open b\nslot 1: b (1 users)\n  open c\nslot 2: c (1 users)\n  open d\nslot 3: d (1 users)\nslot 4: none (0 users)\n  close d\nslot 3: empty\n  open e\nslot 4: e (1 users)\nslot 5: e (2 users)\n"
+      }
+     ],
+     "hints": [
+      "Держите массив из 4 указателей на открытые соединения. При выдаче сначала ищите сервер среди открытых, заодно запомните первое пустое место. При возврате на нуле уберите соединение из массива и только потом освободите."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "des-2-1": {
+   "id": "des-2-1",
+   "title": "Гибкий интерфейс",
+   "summary": "Заголовок как договор и что в него не класть, ручка — непрозрачный указатель на объект, интерфейс из указателей на функции с контекстом, один вызов с параметром-режимом против нескольких функций, как интерфейс переживает изменения.",
+   "sources": "Preschern C. «Fluent C» (2022), гл. 6 («Flexible APIs»: Header Files, Handle, Dynamic Interface, Function Control); «Design Patterns for Embedded Systems in C», гл. 3.3 («Hardware Adapter Pattern»)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Интерфейс дороже реализации\n\nРеализацию модуля можно переписать за вечер. Интерфейс — заголовок — переписать трудно: его вызывают десятки мест, а если модуль — библиотека, то чужой код, который вы даже не видите. Поэтому интерфейс проектируют так, чтобы он **не менялся**, когда меняется всё остальное.\n\n## Что класть в заголовок\n\nЗаголовок — это то, что модуль **обещает** (урок [Модули](#/l/modules)). В нём только то, без чего вызывающий не обойдётся (*header files*):\n\n- объявления функций с комментарием-договором: что делает, что значит каждый параметр, кто владеет памятью, какие ошибки;\n- типы, которые вызывающий создаёт или получает;\n- константы, нужные для вызова.\n\nНе место в заголовке: поля структур, которые вызывающему не нужны, внутренние функции, глобальные переменные, `#include` того, что нужно только реализации. Всё, что попало в заголовок, вызывающий **начнёт использовать** — и это уже нельзя будет изменить.\n\n## Ручка\n\nОбъекту нужно состояние, но показывать его поля нельзя. Модуль отдаёт **ручку** (*handle*) — указатель на неполный тип: вызывающий хранит его и передаёт обратно, но заглянуть внутрь не может. Поля можно менять как угодно, вызывающий код даже не перекомпилируется.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "//// main.c\n#include <stdio.h>\n#include \"meter.h\"\n\nint main(void)\n{\n    meter_t *water = meter_create(\"water\", 3);\n    meter_t *power = meter_create(\"power\", 1);\n\n    if (water == NULL || power == NULL) {\n        return 1;\n    }\n    meter_pulse(water);\n    meter_pulse(water);\n    meter_pulse(power);\n    meter_print(water);\n    meter_print(power);\n    meter_destroy(water);\n    meter_destroy(power);\n    return 0;\n}\n//// meter.h\n#ifndef METER_H\n#define METER_H\n\ntypedef struct meter meter_t;          /* the fields are hidden in meter.c */\n\n/* Returns a new meter; NULL if there is no memory. Free it with meter_destroy. */\nmeter_t *meter_create(const char *name, int units_per_pulse);\nvoid meter_destroy(meter_t *m);         /* NULL is fine */\nvoid meter_pulse(meter_t *m);\nvoid meter_print(const meter_t *m);\n\n#endif\n//// meter.c\n#include \"meter.h\"\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstruct meter {\n    char name[16];\n    int per_pulse;\n    long total;\n};\n\nmeter_t *meter_create(const char *name, int units_per_pulse)\n{\n    meter_t *m = malloc(sizeof *m);\n\n    if (m != NULL) {\n        strncpy(m->name, name, sizeof m->name - 1);\n        m->name[sizeof m->name - 1] = '\\0';\n        m->per_pulse = units_per_pulse;\n        m->total = 0;\n    }\n    return m;\n}\n\nvoid meter_destroy(meter_t *m)\n{\n    free(m);\n}\n\nvoid meter_pulse(meter_t *m)\n{\n    m->total += m->per_pulse;\n}\n\nvoid meter_print(const meter_t *m)\n{\n    printf(\"%s: %ld\\n\", m->name, m->total);\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nЦена ручки: объект живёт в куче (или в пуле модуля — тогда `create` берёт свободный элемент статического массива), а каждое обращение к полю идёт через функцию.\n\n## Интерфейс из указателей на функции\n\nИногда модуль должен вызывать **чужой** код: куда писать отчёт, как сравнивать элементы, как отправлять байт. Вместо `#ifdef` на каждый случай модуль принимает структуру указателей на функции (*dynamic interface*, урок [Указатели на функции](#/l/ptr-3-3)). Обязательный спутник — указатель **контекста** `void *`: через него функция получает свои данные, не трогая глобальных переменных.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <ctype.h>\n\ntypedef struct {\n    void (*put)(void *ctx, char c);     /* where the characters go */\n    void *ctx;                          /* passed back to put untouched */\n} sink_t;\n\n/* The module knows nothing about the destination. */\nstatic void report(const sink_t *out, const char *text)\n{\n    for (const char *p = text; *p != '\\0'; p++) {\n        out->put(out->ctx, *p);\n    }\n}\n\nstatic void put_console(void *ctx, char c)\n{\n    (void)ctx;\n    putchar(c);\n}\n\ntypedef struct {\n    int letters, lines;\n} counts_t;\n\nstatic void put_counter(void *ctx, char c)\n{\n    counts_t *n = ctx;\n\n    n->letters += isalpha((unsigned char)c) != 0;\n    n->lines += (c == '\\n');\n}\n\nint main(void)\n{\n    counts_t n = { 0, 0 };\n    sink_t console = { put_console, NULL };\n    sink_t counter = { put_counter, &n };\n    const char *text = \"Pump 1: on\\nPump 2: off\\n\";\n\n    report(&console, text);\n    report(&counter, text);\n    printf(\"%d letters, %d lines\\n\", n.letters, n.lines);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nТак устроены `qsort` (функция сравнения), драйверы над подменяемой шиной (урок [Шины I2C и SPI](#/l/emb-4-2)) и двойники в тестах (часть 3 этого трека).\n\n## Один вызов с режимом\n\nПохожие действия можно сделать **несколькими функциями** или **одной с параметром-режимом** (*function control*): `led_on`, `led_off`, `led_blink` или `led_set(LED_BLINK)`. Одна функция с режимом удобна, когда режимы равноправны и их число будет расти: новый режим — новое значение перечисления, интерфейс не меняется. Несколько функций лучше, когда у режимов разные параметры: `led_blink(period)` и `led_on()` в одну функцию влезут только с бессмысленными аргументами.\n\nФлаги-биты позволяют комбинировать режимы: `open_file(name, OPEN_READ | OPEN_CREATE)`.\n\n## Как интерфейс переживает изменения\n\n- Новая возможность — **новая** функция, старая остаётся (может вызывать новую с параметрами по умолчанию).\n- Параметр, который может понадобиться, лучше добавить сразу в виде структуры настроек: в неё потом добавляют поля, а вызов не меняется.\n- Функции нельзя переименовывать и менять им смысл: всё старое должно работать как раньше.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Чем хороша ручка (указатель на неполный тип)?",
+       "code": "",
+       "options": [
+        {
+         "text": "поля можно менять, не трогая вызывающий код",
+         "ok": true
+        },
+        {
+         "text": "объект занимает меньше памяти",
+         "ok": false
+        },
+        {
+         "text": "не нужен malloc",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Зачем рядом с указателем на функцию передают void *ctx?",
+       "code": "",
+       "options": [
+        {
+         "text": "чтобы функция получила свои данные без глобальных переменных",
+         "ok": true
+        },
+        {
+         "text": "для проверки типа",
+         "ok": false
+        },
+        {
+         "text": "так требует стандарт",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "У `led_on()` и `led_blink(period)` разные параметры. Что лучше?",
+       "code": "",
+       "options": [
+        {
+         "text": "две функции",
+         "ok": true
+        },
+        {
+         "text": "одна функция с режимом и неиспользуемым параметром",
+         "ok": false
+        },
+        {
+         "text": "глобальная переменная с режимом",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-2-1",
+     "title": "Упражнение D2-1. Секундомер за ручкой",
+     "text": "Заголовок `stopwatch.h` и программа готовы. Напишите `stopwatch.c`: секундомер копит время между `start` и `stop`, повторный `start` без `stop` ничего не меняет, `stop` без `start` — тоже. Время задаёт вызывающий (миллисекунды). Объектов может быть сколько угодно.\n\nВвод: команды `new имя`, `start имя время`, `stop имя время`, `show имя время` (показывает накопленное, включая идущий сейчас отрезок).",
+     "starter": "//// main.c\n#include <stdio.h>\n#include <string.h>\n#include \"stopwatch.h\"\n\nint main(void)\n{\n    stopwatch_t *sw[8];\n    char names[8][16], cmd[8], name[16];\n    unsigned long t;\n    int n = 0;\n\n    while (scanf(\"%7s %15s\", cmd, name) == 2) {\n        int k = -1;\n\n        for (int i = 0; i < n; i++) {\n            if (strcmp(names[i], name) == 0) {\n                k = i;\n            }\n        }\n        if (strcmp(cmd, \"new\") == 0 && k < 0 && n < 8) {\n            sw[n] = stopwatch_create();\n            if (sw[n] != NULL) {\n                strcpy(names[n++], name);\n            }\n        } else if (k >= 0 && scanf(\"%lu\", &t) == 1) {\n            if (strcmp(cmd, \"start\") == 0) {\n                stopwatch_start(sw[k], t);\n            } else if (strcmp(cmd, \"stop\") == 0) {\n                stopwatch_stop(sw[k], t);\n            } else {\n                printf(\"%s: %lu ms%s\\n\", name, stopwatch_elapsed(sw[k], t),\n                       stopwatch_running(sw[k]) ? \" (running)\" : \"\");\n            }\n        }\n    }\n    for (int i = 0; i < n; i++) {\n        stopwatch_destroy(sw[i]);\n    }\n    return 0;\n}\n//// stopwatch.h\n#ifndef STOPWATCH_H\n#define STOPWATCH_H\n\n#include <stdbool.h>\n\ntypedef struct stopwatch stopwatch_t;\n\nstopwatch_t *stopwatch_create(void);                    /* stopped, 0 ms; NULL: no memory */\nvoid stopwatch_destroy(stopwatch_t *sw);                /* NULL is fine */\nvoid stopwatch_start(stopwatch_t *sw, unsigned long now);\nvoid stopwatch_stop(stopwatch_t *sw, unsigned long now);\nunsigned long stopwatch_elapsed(const stopwatch_t *sw, unsigned long now);\nbool stopwatch_running(const stopwatch_t *sw);\n\n#endif\n//// stopwatch.c\n#include \"stopwatch.h\"\n#include <stdlib.h>\n",
+     "solution": "//// main.c\n#include <stdio.h>\n#include <string.h>\n#include \"stopwatch.h\"\n\nint main(void)\n{\n    stopwatch_t *sw[8];\n    char names[8][16], cmd[8], name[16];\n    unsigned long t;\n    int n = 0;\n\n    while (scanf(\"%7s %15s\", cmd, name) == 2) {\n        int k = -1;\n\n        for (int i = 0; i < n; i++) {\n            if (strcmp(names[i], name) == 0) {\n                k = i;\n            }\n        }\n        if (strcmp(cmd, \"new\") == 0 && k < 0 && n < 8) {\n            sw[n] = stopwatch_create();\n            if (sw[n] != NULL) {\n                strcpy(names[n++], name);\n            }\n        } else if (k >= 0 && scanf(\"%lu\", &t) == 1) {\n            if (strcmp(cmd, \"start\") == 0) {\n                stopwatch_start(sw[k], t);\n            } else if (strcmp(cmd, \"stop\") == 0) {\n                stopwatch_stop(sw[k], t);\n            } else {\n                printf(\"%s: %lu ms%s\\n\", name, stopwatch_elapsed(sw[k], t),\n                       stopwatch_running(sw[k]) ? \" (running)\" : \"\");\n            }\n        }\n    }\n    for (int i = 0; i < n; i++) {\n        stopwatch_destroy(sw[i]);\n    }\n    return 0;\n}\n//// stopwatch.h\n#ifndef STOPWATCH_H\n#define STOPWATCH_H\n\n#include <stdbool.h>\n\ntypedef struct stopwatch stopwatch_t;\n\nstopwatch_t *stopwatch_create(void);                    /* stopped, 0 ms; NULL: no memory */\nvoid stopwatch_destroy(stopwatch_t *sw);                /* NULL is fine */\nvoid stopwatch_start(stopwatch_t *sw, unsigned long now);\nvoid stopwatch_stop(stopwatch_t *sw, unsigned long now);\nunsigned long stopwatch_elapsed(const stopwatch_t *sw, unsigned long now);\nbool stopwatch_running(const stopwatch_t *sw);\n\n#endif\n//// stopwatch.c\n#include \"stopwatch.h\"\n#include <stdlib.h>\n\nstruct stopwatch {\n    unsigned long total;                /* finished intervals */\n    unsigned long started;              /* when the current interval began */\n    bool running;\n};\n\nstopwatch_t *stopwatch_create(void)\n{\n    stopwatch_t *sw = malloc(sizeof *sw);\n\n    if (sw != NULL) {\n        sw->total = 0;\n        sw->started = 0;\n        sw->running = false;\n    }\n    return sw;\n}\n\nvoid stopwatch_destroy(stopwatch_t *sw)\n{\n    free(sw);\n}\n\nvoid stopwatch_start(stopwatch_t *sw, unsigned long now)\n{\n    if (!sw->running) {\n        sw->started = now;\n        sw->running = true;\n    }\n}\n\nvoid stopwatch_stop(stopwatch_t *sw, unsigned long now)\n{\n    if (sw->running) {\n        sw->total += now - sw->started;\n        sw->running = false;\n    }\n}\n\nunsigned long stopwatch_elapsed(const stopwatch_t *sw, unsigned long now)\n{\n    return sw->total + (sw->running ? now - sw->started : 0);\n}\n\nbool stopwatch_running(const stopwatch_t *sw)\n{\n    return sw->running;\n}\n",
+     "tests": [
+      {
+       "stdin": "new a new b start a 100 show a 150 start a 160 stop a 300 start b 200 show b 260 start a 1000 show a 1100 stop b 400 stop b 500 show b 900\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "a: 50 ms (running)\nb: 60 ms (running)\na: 300 ms (running)\nb: 200 ms\n"
+      }
+     ],
+     "hints": [
+      "В структуре — накопленное время, момент начала текущего отрезка и признак «идёт». `elapsed` добавляет к накопленному идущий отрезок, не меняя объект."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "des-ex-2-2",
+     "title": "Упражнение D2-2. Куда писать отчёт",
+     "text": "Функция `report` пишет текст через интерфейс `sink_t` и ничего не знает о получателе. Напишите два получателя:\n\n- `sink_t upper_sink(void)` — печатает символы, переводя буквы в заглавные;\n- `sink_t buffer_sink(text_buffer_t *b)` — складывает символы в буфер `b` (до `sizeof b->text − 1` символов, остальное отбрасывает, считая отброшенные в `b->lost`), перевод строки кладёт как `|`, строка всегда закончена `'\\0'`.\n\nГлобальных переменных не заводите: данные получателя — через `ctx`.",
+     "starter": "#include <stdio.h>\n#include <ctype.h>\n\ntypedef struct {\n    void (*put)(void *ctx, char c);\n    void *ctx;\n} sink_t;\n\ntypedef struct {\n    char text[16];\n    int used, lost;\n} text_buffer_t;\n\nstatic void report(const sink_t *out, const char *name, int value)\n{\n    char line[48];\n\n    snprintf(line, sizeof line, \"%s = %d\\n\", name, value);\n    for (const char *p = line; *p != '\\0'; p++) {\n        out->put(out->ctx, *p);\n    }\n}\n\nsink_t upper_sink(void)\n{\n    sink_t s = { NULL, NULL };\n\n    return s;\n}\n\nsink_t buffer_sink(text_buffer_t *b)\n{\n    sink_t s = { NULL, NULL };\n\n    (void)b;\n    return s;\n}\n\nint main(void)\n{\n    char name[32];\n    int value;\n    text_buffer_t buffer = { \"\", 0, 0 };\n    sink_t upper = upper_sink(), keep = buffer_sink(&buffer);\n\n    while (scanf(\"%31s %d\", name, &value) == 2) {\n        report(&upper, name, value);\n        report(&keep, name, value);\n    }\n    printf(\"buffer: [%s], lost %d\\n\", buffer.text, buffer.lost);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <ctype.h>\n\ntypedef struct {\n    void (*put)(void *ctx, char c);\n    void *ctx;\n} sink_t;\n\ntypedef struct {\n    char text[16];\n    int used, lost;\n} text_buffer_t;\n\nstatic void report(const sink_t *out, const char *name, int value)\n{\n    char line[48];\n\n    snprintf(line, sizeof line, \"%s = %d\\n\", name, value);\n    for (const char *p = line; *p != '\\0'; p++) {\n        out->put(out->ctx, *p);\n    }\n}\n\nstatic void put_upper(void *ctx, char c)\n{\n    (void)ctx;\n    putchar(toupper((unsigned char)c));\n}\n\nstatic void put_buffer(void *ctx, char c)\n{\n    text_buffer_t *b = ctx;\n\n    if (b->used < (int)sizeof b->text - 1) {\n        b->text[b->used++] = (c == '\\n') ? '|' : c;\n        b->text[b->used] = '\\0';\n    } else {\n        b->lost++;\n    }\n}\n\nsink_t upper_sink(void)\n{\n    sink_t s = { put_upper, NULL };\n\n    return s;\n}\n\nsink_t buffer_sink(text_buffer_t *b)\n{\n    sink_t s = { put_buffer, b };\n\n    return s;\n}\n\nint main(void)\n{\n    char name[32];\n    int value;\n    text_buffer_t buffer = { \"\", 0, 0 };\n    sink_t upper = upper_sink(), keep = buffer_sink(&buffer);\n\n    while (scanf(\"%31s %d\", name, &value) == 2) {\n        report(&upper, name, value);\n        report(&keep, name, value);\n    }\n    printf(\"buffer: [%s], lost %d\\n\", buffer.text, buffer.lost);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "speed 40\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "SPEED = 40\nbuffer: [speed = 40|], lost 0\n"
+      },
+      {
+       "stdin": "pump 1 valve -7 level 300\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "PUMP = 1\nVALVE = -7\nLEVEL = 300\nbuffer: [pump = 1|valve ], lost 17\n"
+      }
+     ],
+     "hints": [
+      "Получатель — пара: функция и контекст. Для буфера контекстом служит сам `text_buffer_t *`, функция приводит `void *` обратно к нему. Перевод строки в буфере замените на `|`, чтобы буфер печатался в одну строку."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "(^|\\n)static\\s+(text_buffer_t|int|char)\\b",
+       "text": "Данные получателя передаются через ctx, без глобальных переменных."
+      }
+     ]
+    }
+   ],
+   "files": {}
+  },
+  "des-2-2": {
+   "id": "des-2-2",
+   "title": "Объекты на Си",
+   "summary": "Объект — данные и функции над ними, указатель на себя первым параметром, выделение и создание раздельно, инвариант объекта и где его проверять, const-методы, композиция — объект владеет частями, агрегация — только пользуется чужими, порядок уничтожения.",
+   "sources": "Amini K. «Extreme C» (2019), гл. 6 («OOP and Encapsulation») и гл. 7 («Composition and Aggregation»); Schreiner A. «Object-Oriented Programming with ANSI-C» (1993), гл. 1 («Abstract Data Types»)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Объект без классов\n\nВ Си нет классов, но объектный стиль в нём обычен — так написаны GTK, ядро Linux, многие драйверы. Объект — это:\n\n- **данные** — структура, у каждого объекта своя;\n- **поведение** — функции, которые первым параметром получают указатель на объект (в C++ это скрытый `this`);\n- **граница** — с данными работают только эти функции.\n\nДоговор об именах: `тип_действие(тип_t *self, ...)` — `account_deposit(acc, 100)`. По имени видно, к какому «классу» относится функция.\n\n## Выделить и создать — разные шаги\n\nУ Kamran Amini (Extreme C) создание разделено на два шага, и это полезно:\n\n- **выделение** (`account_new`) — где лежит память: куча, стек, статический массив;\n- **создание** (`account_init`) — привести память в правильное начальное состояние.\n\nТак один и тот же `init` работает и для объекта в куче, и для объекта на стеке, и для поля внутри другого объекта. Зеркально — `account_destroy` освобождает то, чем объект владеет, а `account_free` — саму память.\n\n## Инвариант\n\nИнвариант — утверждение, которое верно для объекта **всегда** между вызовами его функций: «баланс не отрицателен», «`count` не больше `capacity`», «список истории содержит ровно `count` записей». Функции объекта:\n\n- получают объект с выполненным инвариантом;\n- могут временно его нарушить внутри;\n- обязаны **восстановить** перед возвратом — в том числе при ошибке.\n\nПоэтому проверку и отказ делают **до** изменения полей:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdbool.h>\n\ntypedef struct {\n    long balance;                       /* invariant: never negative */\n    int operations;\n} account_t;\n\nstatic void account_init(account_t *self)\n{\n    self->balance = 0;\n    self->operations = 0;\n}\n\nstatic bool account_withdraw(account_t *self, long amount)\n{\n    if (amount <= 0 || amount > self->balance) {\n        return false;                   /* refuse before touching anything */\n    }\n    self->balance -= amount;\n    self->operations++;\n    return true;\n}\n\nstatic bool account_deposit(account_t *self, long amount)\n{\n    if (amount <= 0) {\n        return false;\n    }\n    self->balance += amount;\n    self->operations++;\n    return true;\n}\n\n/* A const method: it promises not to change the object. */\nstatic long account_balance(const account_t *self)\n{\n    return self->balance;\n}\n\nint main(void)\n{\n    account_t acc;\n\n    account_init(&acc);                 /* the object lives on the stack */\n    account_deposit(&acc, 500);\n    printf(\"%d \", account_withdraw(&acc, 800));\n    printf(\"%d \", account_withdraw(&acc, 300));\n    printf(\"balance %ld after %d operations\\n\", account_balance(&acc), acc.operations);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n`const account_t *self` у функций, которые только читают, — обещание вызывающему и проверка для компилятора.\n\n## Композиция\n\nОбъект может **состоять** из других (*composition*): у автомобиля есть двигатель, у отчёта — буфер текста. Части создаются вместе с целым, принадлежат только ему и уничтожаются вместе с ним. Снаружи о частях могут вообще не знать.\n\n## Агрегация\n\nОбъект может **пользоваться** чужими объектами, не владея ими (*aggregation*): у команды есть игроки, у плейлиста — песни из общей библиотеки. Части живут сами по себе: их создали раньше, они переживут контейнер, а один и тот же игрок может быть в двух командах. Контейнер хранит **указатели** и никогда их не освобождает.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct {\n    int cylinders;\n} engine_t;\n\ntypedef struct {\n    const char *name;\n} driver_t;\n\ntypedef struct {\n    engine_t *engine;                   /* composition: the car owns it */\n    driver_t *driver;                   /* aggregation: only borrowed */\n} car_t;\n\nstatic int car_init(car_t *self, int cylinders)\n{\n    self->engine = malloc(sizeof *self->engine);\n    self->driver = NULL;\n    if (self->engine == NULL) {\n        return -1;\n    }\n    self->engine->cylinders = cylinders;\n    return 0;\n}\n\nstatic void car_destroy(car_t *self)\n{\n    free(self->engine);                 /* the part dies with the whole */\n    self->engine = NULL;\n    self->driver = NULL;                /* the driver is not ours: just forget him */\n}\n\nint main(void)\n{\n    driver_t anna = { \"Anna\" };\n    car_t car;\n\n    if (car_init(&car, 4) != 0) {\n        return 1;\n    }\n    car.driver = &anna;\n    printf(\"%s drives a %d-cylinder car\\n\", car.driver->name, car.engine->cylinders);\n    car_destroy(&car);\n    printf(\"%s is still here\\n\", anna.name);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nКак отличить, если не знаешь: спросите «может ли часть жить без целого?» Нет — композиция, целое создаёт и уничтожает. Да — агрегация, целое только хранит ссылку.\n\n> [!WARNING]\n> При агрегации контейнер может пережить того, на кого ссылается: игрока удалили, а указатель в команде остался. Либо удаляют сначала из всех контейнеров, либо используют счётчик ссылок (урок [Время жизни и владение](#/l/des-1-5)).\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Зачем разделять выделение и создание объекта?",
+       "code": "",
+       "options": [
+        {
+         "text": "один init работает для объекта в куче, на стеке и внутри другого объекта",
+         "ok": true
+        },
+        {
+         "text": "так быстрее",
+         "ok": false
+        },
+        {
+         "text": "иначе нельзя вызвать free",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Когда функция объекта должна проверять входные данные?",
+       "code": "",
+       "options": [
+        {
+         "text": "до изменения полей, чтобы при отказе инвариант остался верным",
+         "ok": true
+        },
+        {
+         "text": "после изменения",
+         "ok": false
+        },
+        {
+         "text": "только в отладочной сборке",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Плейлист хранит песни из общей библиотеки. Что это?",
+       "code": "",
+       "options": [
+        {
+         "text": "агрегация: плейлист не освобождает песни",
+         "ok": true
+        },
+        {
+         "text": "композиция: плейлист освобождает песни",
+         "ok": false
+        },
+        {
+         "text": "наследование",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что означает `const` у параметра self?",
+       "code": "",
+       "options": [
+        {
+         "text": "функция не меняет объект",
+         "ok": true
+        },
+        {
+         "text": "объект нельзя уничтожить",
+         "ok": false
+        },
+        {
+         "text": "объект лежит в постоянной памяти",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-2-3",
+     "title": "Упражнение D2-3. Склад с инвариантом",
+     "text": "Объект «склад» хранит до 5 позиций: имя и количество. Инвариант: количества положительны, имена разные, позиции занимают начало массива без дыр.\n\n- `void store_init(store_t *self)`;\n- `store_status_t store_put(store_t *self, const char *name, int qty)` — `qty` ≤ 0 — `STORE_BAD`; есть такая позиция — добавить; нет — новая позиция, а если места нет — `STORE_FULL`;\n- `store_status_t store_take(store_t *self, const char *name, int qty)` — `qty` ≤ 0 — `STORE_BAD`; нет позиции — `STORE_MISSING`; не хватает — `STORE_SHORT` (ничего не менять); стало 0 — позицию удалить, сдвинув остальные.\n\nВвод: `put имя число`, `take имя число`. После каждой команды `main` печатает результат и склад.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n#define ITEMS 5\n\ntypedef enum { STORE_OK, STORE_BAD, STORE_FULL, STORE_MISSING, STORE_SHORT } store_status_t;\n\ntypedef struct {\n    char name[ITEMS][16];\n    int qty[ITEMS];\n    int count;\n} store_t;\n\nvoid store_init(store_t *self)\n{\n}\n\nstore_status_t store_put(store_t *self, const char *name, int qty)\n{\n    return STORE_BAD;\n}\n\nstore_status_t store_take(store_t *self, const char *name, int qty)\n{\n    return STORE_BAD;\n}\n\nstatic void store_print(const store_t *self)\n{\n    for (int i = 0; i < self->count; i++) {\n        printf(\" %s:%d\", self->name[i], self->qty[i]);\n    }\n    printf(\"\\n\");\n}\n\nint main(void)\n{\n    static const char *const names[] = { \"ok\", \"bad\", \"full\", \"missing\", \"short\" };\n    store_t s;\n    char cmd[8], name[16];\n    int qty;\n\n    store_init(&s);\n    while (scanf(\"%7s %15s %d\", cmd, name, &qty) == 3) {\n        store_status_t r = (strcmp(cmd, \"put\") == 0) ? store_put(&s, name, qty) : store_take(&s, name, qty);\n\n        printf(\"%s %s %d: %-7s|\", cmd, name, qty, names[r]);\n        store_print(&s);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n#define ITEMS 5\n\ntypedef enum { STORE_OK, STORE_BAD, STORE_FULL, STORE_MISSING, STORE_SHORT } store_status_t;\n\ntypedef struct {\n    char name[ITEMS][16];\n    int qty[ITEMS];\n    int count;\n} store_t;\n\nvoid store_init(store_t *self)\n{\n    self->count = 0;\n}\n\nstatic int store_find(const store_t *self, const char *name)\n{\n    for (int i = 0; i < self->count; i++) {\n        if (strcmp(self->name[i], name) == 0) {\n            return i;\n        }\n    }\n    return -1;\n}\n\nstore_status_t store_put(store_t *self, const char *name, int qty)\n{\n    if (qty <= 0) {\n        return STORE_BAD;\n    }\n    int i = store_find(self, name);\n\n    if (i >= 0) {\n        self->qty[i] += qty;\n        return STORE_OK;\n    }\n    if (self->count == ITEMS) {\n        return STORE_FULL;\n    }\n    strncpy(self->name[self->count], name, 15);\n    self->name[self->count][15] = '\\0';\n    self->qty[self->count] = qty;\n    self->count++;\n    return STORE_OK;\n}\n\nstore_status_t store_take(store_t *self, const char *name, int qty)\n{\n    if (qty <= 0) {\n        return STORE_BAD;\n    }\n    int i = store_find(self, name);\n\n    if (i < 0) {\n        return STORE_MISSING;\n    }\n    if (self->qty[i] < qty) {\n        return STORE_SHORT;             /* refuse before changing anything */\n    }\n    self->qty[i] -= qty;\n    if (self->qty[i] == 0) {\n        for (int k = i; k + 1 < self->count; k++) {\n            strcpy(self->name[k], self->name[k + 1]);\n            self->qty[k] = self->qty[k + 1];\n        }\n        self->count--;\n    }\n    return STORE_OK;\n}\n\nstatic void store_print(const store_t *self)\n{\n    for (int i = 0; i < self->count; i++) {\n        printf(\" %s:%d\", self->name[i], self->qty[i]);\n    }\n    printf(\"\\n\");\n}\n\nint main(void)\n{\n    static const char *const names[] = { \"ok\", \"bad\", \"full\", \"missing\", \"short\" };\n    store_t s;\n    char cmd[8], name[16];\n    int qty;\n\n    store_init(&s);\n    while (scanf(\"%7s %15s %d\", cmd, name, &qty) == 3) {\n        store_status_t r = (strcmp(cmd, \"put\") == 0) ? store_put(&s, name, qty) : store_take(&s, name, qty);\n\n        printf(\"%s %s %d: %-7s|\", cmd, name, qty, names[r]);\n        store_print(&s);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "put bolt 10 put nut 5 put bolt 3 take nut 6 take nut 5 take screw 1 put x 0 take bolt -1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "put bolt 10: ok     | bolt:10\nput nut 5: ok     | bolt:10 nut:5\nput bolt 3: ok     | bolt:13 nut:5\ntake nut 6: short  | bolt:13 nut:5\ntake nut 5: ok     | bolt:13\ntake screw 1: missing| bolt:13\nput x 0: bad    | bolt:13\ntake bolt -1: bad    | bolt:13\n"
+      },
+      {
+       "stdin": "put a 1 put b 1 put c 1 put d 1 put e 1 put f 1 take c 1 put f 2\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "put a 1: ok     | a:1\nput b 1: ok     | a:1 b:1\nput c 1: ok     | a:1 b:1 c:1\nput d 1: ok     | a:1 b:1 c:1 d:1\nput e 1: ok     | a:1 b:1 c:1 d:1 e:1\nput f 1: full   | a:1 b:1 c:1 d:1 e:1\ntake c 1: ok     | a:1 b:1 d:1 e:1\nput f 2: ok     | a:1 b:1 d:1 e:1 f:2\n"
+      }
+     ],
+     "hints": [
+      "Вспомогательная `store_find` возвращает номер позиции или −1. Все проверки — до изменения полей; при удалении сдвиньте хвост массива на одну позицию."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "des-ex-2-4",
+     "title": "Упражнение D2-4. Владеет или пользуется",
+     "text": "Библиотека **владеет** книгами (создаёт их в куче и освобождает), читатель **пользуется** взятыми книгами (хранит до 3 указателей). Счётчик `live_books` показывает, сколько книг сейчас в памяти.\n\n- `book_t *library_add(library_t *lib, const char *title)` — создать книгу, хранить в библиотеке (до 8);\n- `bool reader_borrow(reader_t *r, book_t *b)` — взять (не больше 3, одну книгу дважды нельзя, книга, которую взял кто-то, недоступна: поле `holder`);\n- `void reader_return_all(reader_t *r)` — вернуть всё;\n- `void library_destroy(library_t *lib)` — освободить все книги.\n\nЧитатели книги **не освобождают**. Ввод: `add название`, `take читатель номер_книги` (читателей два: 0 и 1), `back читатель`. В конце программа возвращает всё, уничтожает библиотеку и печатает счётчик.",
+     "starter": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <stdbool.h>\n\ntypedef struct reader reader_t;\n\ntypedef struct {\n    char title[24];\n    reader_t *holder;                   /* NULL: on the shelf */\n} book_t;\n\ntypedef struct {\n    book_t *books[8];                   /* owned */\n    int count;\n} library_t;\n\nstruct reader {\n    const char *name;\n    book_t *borrowed[3];                /* not owned */\n    int count;\n};\n\nstatic int live_books;\n\nbook_t *library_add(library_t *lib, const char *title)\n{\n    return NULL;\n}\n\nbool reader_borrow(reader_t *r, book_t *b)\n{\n    return false;\n}\n\nvoid reader_return_all(reader_t *r)\n{\n}\n\nvoid library_destroy(library_t *lib)\n{\n}\n\nstatic void reader_print(const reader_t *r)\n{\n    printf(\"  %s:\", r->name);\n    for (int i = 0; i < r->count; i++) {\n        printf(\" [%s]\", r->borrowed[i]->title);\n    }\n    printf(\"\\n\");\n}\n\nint main(void)\n{\n    library_t lib = { { NULL }, 0 };\n    reader_t readers[2] = { { \"Ann\", { NULL }, 0 }, { \"Bob\", { NULL }, 0 } };\n    char cmd[8], title[24];\n    int who, k;\n\n    while (scanf(\"%7s\", cmd) == 1) {\n        if (strcmp(cmd, \"add\") == 0 && scanf(\"%23s\", title) == 1) {\n            printf(\"add %s: %s\\n\", title, library_add(&lib, title) != NULL ? \"ok\" : \"no\");\n        } else if (strcmp(cmd, \"take\") == 0 && scanf(\"%d %d\", &who, &k) == 2 && who >= 0 && who < 2) {\n            bool ok = k >= 0 && k < lib.count && reader_borrow(&readers[who], lib.books[k]);\n\n            printf(\"take %d %d: %s\\n\", who, k, ok ? \"ok\" : \"no\");\n        } else if (strcmp(cmd, \"back\") == 0 && scanf(\"%d\", &who) == 1 && who >= 0 && who < 2) {\n            reader_return_all(&readers[who]);\n            printf(\"back %d\\n\", who);\n        }\n    }\n    reader_print(&readers[0]);\n    reader_print(&readers[1]);\n    reader_return_all(&readers[0]);\n    reader_return_all(&readers[1]);\n    printf(\"books in memory: %d\\n\", live_books);\n    library_destroy(&lib);\n    printf(\"after destroy: %d\\n\", live_books);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <stdbool.h>\n\ntypedef struct reader reader_t;\n\ntypedef struct {\n    char title[24];\n    reader_t *holder;                   /* NULL: on the shelf */\n} book_t;\n\ntypedef struct {\n    book_t *books[8];                   /* owned */\n    int count;\n} library_t;\n\nstruct reader {\n    const char *name;\n    book_t *borrowed[3];                /* not owned */\n    int count;\n};\n\nstatic int live_books;\n\nbook_t *library_add(library_t *lib, const char *title)\n{\n    book_t *b = NULL;\n\n    if (lib->count < 8) {\n        b = malloc(sizeof *b);\n        if (b != NULL) {\n            strncpy(b->title, title, sizeof b->title - 1);\n            b->title[sizeof b->title - 1] = '\\0';\n            b->holder = NULL;\n            lib->books[lib->count++] = b;\n            live_books++;\n        }\n    }\n    return b;\n}\n\nbool reader_borrow(reader_t *r, book_t *b)\n{\n    if (r->count == 3 || b->holder != NULL) {\n        return false;                   /* also covers taking the same book twice */\n    }\n    b->holder = r;\n    r->borrowed[r->count++] = b;\n    return true;\n}\n\nvoid reader_return_all(reader_t *r)\n{\n    for (int i = 0; i < r->count; i++) {\n        r->borrowed[i]->holder = NULL;  /* back on the shelf, not freed */\n        r->borrowed[i] = NULL;\n    }\n    r->count = 0;\n}\n\nvoid library_destroy(library_t *lib)\n{\n    for (int i = 0; i < lib->count; i++) {\n        free(lib->books[i]);\n        lib->books[i] = NULL;\n        live_books--;\n    }\n    lib->count = 0;\n}\n\nstatic void reader_print(const reader_t *r)\n{\n    printf(\"  %s:\", r->name);\n    for (int i = 0; i < r->count; i++) {\n        printf(\" [%s]\", r->borrowed[i]->title);\n    }\n    printf(\"\\n\");\n}\n\nint main(void)\n{\n    library_t lib = { { NULL }, 0 };\n    reader_t readers[2] = { { \"Ann\", { NULL }, 0 }, { \"Bob\", { NULL }, 0 } };\n    char cmd[8], title[24];\n    int who, k;\n\n    while (scanf(\"%7s\", cmd) == 1) {\n        if (strcmp(cmd, \"add\") == 0 && scanf(\"%23s\", title) == 1) {\n            printf(\"add %s: %s\\n\", title, library_add(&lib, title) != NULL ? \"ok\" : \"no\");\n        } else if (strcmp(cmd, \"take\") == 0 && scanf(\"%d %d\", &who, &k) == 2 && who >= 0 && who < 2) {\n            bool ok = k >= 0 && k < lib.count && reader_borrow(&readers[who], lib.books[k]);\n\n            printf(\"take %d %d: %s\\n\", who, k, ok ? \"ok\" : \"no\");\n        } else if (strcmp(cmd, \"back\") == 0 && scanf(\"%d\", &who) == 1 && who >= 0 && who < 2) {\n            reader_return_all(&readers[who]);\n            printf(\"back %d\\n\", who);\n        }\n    }\n    reader_print(&readers[0]);\n    reader_print(&readers[1]);\n    reader_return_all(&readers[0]);\n    reader_return_all(&readers[1]);\n    printf(\"books in memory: %d\\n\", live_books);\n    library_destroy(&lib);\n    printf(\"after destroy: %d\\n\", live_books);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "add Dune add Emma add Ulysses add Odyssey take 0 0 take 1 0 take 0 0 take 1 1 take 0 2 take 0 3 back 1 take 0 1 take 1 3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "add Dune: ok\nadd Emma: ok\nadd Ulysses: ok\nadd Odyssey: ok\ntake 0 0: ok\ntake 1 0: no\ntake 0 0: no\ntake 1 1: ok\ntake 0 2: ok\ntake 0 3: ok\nback 1\ntake 0 1: no\ntake 1 3: no\n  Ann: [Dune] [Ulysses] [Odyssey]\n  Bob:\nbooks in memory: 4\nafter destroy: 0\n"
+      },
+      {
+       "stdin": "add A take 0 5 back 0 take 1 0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "add A: ok\ntake 0 5: no\nback 0\ntake 1 0: ok\n  Ann:\n  Bob: [A]\nbooks in memory: 1\nafter destroy: 0\n"
+      }
+     ],
+     "hints": [
+      "Поле `holder` у книги решает две проверки сразу: книга у кого-то другого и та же книга дважды. Возврат только обнуляет `holder` и указатели читателя — книги освобождает одна `library_destroy`."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "des-2-3": {
+   "id": "des-2-3",
+   "title": "Наследование и полиморфизм",
+   "summary": "Базовая структура первым полем, приведение к базе и обратно, общие функции для всех наследников, таблица виртуальных функций, вызов через таблицу, абстрактная база, вызов функции базы из наследника, цепочка уничтожения, чем платят за полиморфизм.",
+   "sources": "Amini K. «Extreme C» (2019), гл. 8 («Inheritance and Polymorphism»); Schreiner A. «Object-Oriented Programming with ANSI-C» (1993), гл. 2 («Dynamic Linkage») и гл. 4 («Inheritance»); «Design Patterns for Embedded Systems in C», гл. 1.2 («OO or Structured – It's Your Choice»)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## База первым полем\n\nСтандарт Си гарантирует: указатель на структуру, приведённый к типу её **первого поля**, указывает на это поле (C11 6.7.2.1). Значит, если положить «базовую» структуру первым полем «наследника», указатель на наследника можно передать любой функции базы:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\ntypedef struct {\n    const char *name;\n    int x, y;\n} shape_t;\n\ntypedef struct {\n    shape_t base;                       /* must be the first field */\n    int w, h;\n} rect_t;\n\ntypedef struct {\n    shape_t base;\n    int r;\n} circle_t;\n\n/* Works for every \"subclass\": it only touches the base part. */\nstatic void shape_move(shape_t *s, int dx, int dy)\n{\n    s->x += dx;\n    s->y += dy;\n}\n\nstatic void shape_print(const shape_t *s)\n{\n    printf(\"%s at (%d,%d)\\n\", s->name, s->x, s->y);\n}\n\nint main(void)\n{\n    rect_t r = { { \"rect\", 0, 0 }, 4, 3 };\n    circle_t c = { { \"circle\", 5, 5 }, 2 };\n\n    shape_move(&r.base, 2, 1);          /* or (shape_t *)&r: the same address */\n    shape_move((shape_t *)&c, -1, 0);\n    shape_print(&r.base);\n    shape_print((shape_t *)&c);\n    printf(\"same address: %d\\n\", (void *)&r == (void *)&r.base);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПриведение **к базе** безопасно всегда. Обратно — от `shape_t *` к `rect_t *` — только если объект **действительно** прямоугольник; иначе чтение `w` и `h` — неопределённое поведение. Как узнать, кто перед нами, — следующий раздел.\n\n## Таблица виртуальных функций\n\nПлощадь у прямоугольника и треугольника считается по-разному, а вызывать её хочется одинаково: `shape_area(s)`. Для этого каждый объект несёт указатель на **таблицу функций своего вида** (*vtable*). Общая функция просто вызывает нужную из таблицы:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\ntypedef struct shape shape_t;\n\ntypedef struct {\n    const char *kind;\n    long (*area)(const shape_t *self);\n    long (*perimeter)(const shape_t *self);\n} shape_vtable_t;\n\nstruct shape {\n    const shape_vtable_t *vt;           /* one table per kind, shared by all objects of the kind */\n};\n\n/* The \"virtual\" calls: the same code for every kind. */\nstatic long shape_area(const shape_t *s)      { return s->vt->area(s); }\nstatic long shape_perimeter(const shape_t *s) { return s->vt->perimeter(s); }\n\n/* --- rectangle */\ntypedef struct {\n    shape_t base;\n    long w, h;\n} rect_t;\n\nstatic long rect_area(const shape_t *s)\n{\n    const rect_t *r = (const rect_t *)s;      /* safe: only rect_vt points here */\n\n    return r->w * r->h;\n}\n\nstatic long rect_perimeter(const shape_t *s)\n{\n    const rect_t *r = (const rect_t *)s;\n\n    return 2 * (r->w + r->h);\n}\n\nstatic const shape_vtable_t rect_vt = { \"rect\", rect_area, rect_perimeter };\n\n/* --- square: a rectangle with its own name */\nstatic const shape_vtable_t square_vt = { \"square\", rect_area, rect_perimeter };\n\nstatic void rect_init(rect_t *r, long w, long h)\n{\n    r->base.vt = &rect_vt;\n    r->w = w;\n    r->h = h;\n}\n\nstatic void square_init(rect_t *r, long side)\n{\n    rect_init(r, side, side);           /* the base initialization first */\n    r->base.vt = &square_vt;            /* then the kind is changed */\n}\n\nint main(void)\n{\n    rect_t a, b;\n    shape_t *all[2];\n\n    rect_init(&a, 4, 3);\n    square_init(&b, 5);\n    all[0] = &a.base;\n    all[1] = &b.base;\n    for (int i = 0; i < 2; i++) {\n        printf(\"%-6s area %3ld, perimeter %3ld\\n\", all[i]->vt->kind, shape_area(all[i]), shape_perimeter(all[i]));\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nЧто здесь произошло:\n\n- `shape_area` не знает о прямоугольниках — новые виды добавляются без её изменения;\n- таблица одна на **вид**, а не на объект: объект хранит лишь указатель на неё;\n- квадрат **унаследовал** функции прямоугольника, заменив только имя. Захоти он свою функцию — подставил бы её в свою таблицу (*переопределение*).\n\nИменно так компилятор C++ реализует виртуальные функции.\n\n## Абстрактная база\n\nУ «фигуры вообще» нет площади: `shape_t` сам по себе не создают, это **абстрактная** база. В Си это договор: функции создания у базы нет, только у наследников, а таблица наследника обязана заполнить все поля. Проверку можно поставить в инициализацию: `assert(vt->area != NULL)`.\n\n## Уничтожение по цепочке\n\nЕсли наследник владеет ресурсами, у таблицы появляется `destroy`. Функция наследника освобождает **своё**, потом вызывает уничтожение базы — в порядке, обратном созданию:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "static void thermo_destroy(device_t *d)\n{\n    thermo_t *t = (thermo_t *)d;\n\n    free(t->table);                     /* the derived part first */\n    sensor_destroy_part(&t->base);      /* then the base part, which frees its own fields */\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Чем платят\n\n- Вызов через таблицу — лишнее чтение памяти и непрямой переход: компилятор не может встроить функцию.\n- Приведения типов отключают проверки компилятора: ошибка в таблице — неопределённое поведение.\n- Код труднее читать: по вызову `s->vt->area(s)` не видно, какая функция выполнится.\n\nПоэтому полиморфизм берут, когда видов действительно много и они добавляются: драйверы устройств, фигуры редактора, узлы синтаксического дерева. Для двух-трёх видов, которые не меняются, честный `switch` по полю `kind` проще. MISRA C запрещает приведения между указателями на разные типы структур (правило 11.3) — в прошивках по MISRA полиморфизм строят на таблицах функций с параметром `void *`.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Почему базовую структуру кладут первым полем?",
+       "code": "",
+       "options": [
+        {
+         "text": "указатель на наследника можно привести к указателю на базу",
+         "ok": true
+        },
+        {
+         "text": "так меньше памяти",
+         "ok": false
+        },
+        {
+         "text": "иначе не скомпилируется",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Сколько таблиц виртуальных функций у тысячи прямоугольников?",
+       "code": "",
+       "options": [],
+       "answers": [
+        "1"
+       ],
+       "explain": ""
+      },
+      {
+       "q": "Когда безопасно привести shape_t * к rect_t *?",
+       "code": "",
+       "options": [
+        {
+         "text": "когда объект на самом деле прямоугольник",
+         "ok": true
+        },
+        {
+         "text": "всегда",
+         "ok": false
+        },
+        {
+         "text": "никогда",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "В каком порядке освобождают части при уничтожении наследника?",
+       "code": "",
+       "options": [
+        {
+         "text": "сначала своё, потом часть базы",
+         "ok": true
+        },
+        {
+         "text": "сначала базу, потом своё",
+         "ok": false
+        },
+        {
+         "text": "порядок не важен",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-2-5",
+     "title": "Упражнение D2-5. Новый вид фигуры",
+     "text": "Иерархия фигур готова: прямоугольник и квадрат. Добавьте **прямоугольный треугольник** с катетами `a` и `b`, не меняя общий код:\n\n- `void triangle_init(triangle_t *t, long a, long b)`;\n- площадь — `a · b / 2` (целочисленно);\n- масштаб `scale(k)` умножает катеты на `k`;\n- вид — `\"triangle\"`.\n\nВвод: фигуры `rect w h`, `square s`, `tri a b`. Программа печатает все, общую площадь, затем всё увеличивает вдвое и печатает площадь снова.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\ntypedef struct shape shape_t;\n\ntypedef struct {\n    const char *kind;\n    long (*area)(const shape_t *self);\n    void (*scale)(shape_t *self, long k);\n} shape_vtable_t;\n\nstruct shape {\n    const shape_vtable_t *vt;\n};\n\ntypedef struct {\n    shape_t base;\n    long w, h;\n} rect_t;\n\nstatic long rect_area(const shape_t *s)\n{\n    const rect_t *r = (const rect_t *)s;\n\n    return r->w * r->h;\n}\n\nstatic void rect_scale(shape_t *s, long k)\n{\n    rect_t *r = (rect_t *)s;\n\n    r->w *= k;\n    r->h *= k;\n}\n\nstatic const shape_vtable_t rect_vt = { \"rect\", rect_area, rect_scale };\nstatic const shape_vtable_t square_vt = { \"square\", rect_area, rect_scale };\n\nstatic void rect_init(rect_t *r, long w, long h)\n{\n    r->base.vt = &rect_vt;\n    r->w = w;\n    r->h = h;\n}\n\nstatic void square_init(rect_t *r, long side)\n{\n    rect_init(r, side, side);\n    r->base.vt = &square_vt;\n}\n\n/* ---- your triangle */\ntypedef struct {\n    shape_t base;\n    long a, b;\n} triangle_t;\n\nvoid triangle_init(triangle_t *t, long a, long b)\n{\n}\n\n/* ---- the common code: do not change */\ntypedef union {\n    shape_t base;\n    rect_t rect;\n    triangle_t triangle;\n} any_shape_t;\n\nint main(void)\n{\n    static any_shape_t store[10];       /* zeroed: a shape without a kind has vt == NULL */\n    shape_t *all[10];\n    char kind[8];\n    long x, y = 0;\n    int n = 0;\n\n    while (n < 10 && scanf(\"%7s %ld\", kind, &x) == 2) {\n        if (strcmp(kind, \"rect\") == 0 && scanf(\"%ld\", &y) == 1) {\n            rect_init(&store[n].rect, x, y);\n        } else if (strcmp(kind, \"tri\") == 0 && scanf(\"%ld\", &y) == 1) {\n            triangle_init(&store[n].triangle, x, y);\n        } else {\n            square_init(&store[n].rect, x);\n        }\n        all[n] = &store[n].base;\n        n++;\n    }\n    for (int pass = 0; pass < 2; pass++) {\n        long total = 0;\n\n        for (int i = 0; i < n; i++) {\n            if (all[i]->vt == NULL) {\n                printf(\"  (no kind)\\n\");\n                continue;\n            }\n            printf(\"  %-8s %ld\\n\", all[i]->vt->kind, all[i]->vt->area(all[i]));\n            total += all[i]->vt->area(all[i]);\n            all[i]->vt->scale(all[i], 2);\n        }\n        printf(\"total %ld\\n\", total);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\ntypedef struct shape shape_t;\n\ntypedef struct {\n    const char *kind;\n    long (*area)(const shape_t *self);\n    void (*scale)(shape_t *self, long k);\n} shape_vtable_t;\n\nstruct shape {\n    const shape_vtable_t *vt;\n};\n\ntypedef struct {\n    shape_t base;\n    long w, h;\n} rect_t;\n\nstatic long rect_area(const shape_t *s)\n{\n    const rect_t *r = (const rect_t *)s;\n\n    return r->w * r->h;\n}\n\nstatic void rect_scale(shape_t *s, long k)\n{\n    rect_t *r = (rect_t *)s;\n\n    r->w *= k;\n    r->h *= k;\n}\n\nstatic const shape_vtable_t rect_vt = { \"rect\", rect_area, rect_scale };\nstatic const shape_vtable_t square_vt = { \"square\", rect_area, rect_scale };\n\nstatic void rect_init(rect_t *r, long w, long h)\n{\n    r->base.vt = &rect_vt;\n    r->w = w;\n    r->h = h;\n}\n\nstatic void square_init(rect_t *r, long side)\n{\n    rect_init(r, side, side);\n    r->base.vt = &square_vt;\n}\n\n/* ---- your triangle */\ntypedef struct {\n    shape_t base;\n    long a, b;\n} triangle_t;\n\nstatic long triangle_area(const shape_t *s)\n{\n    const triangle_t *t = (const triangle_t *)s;\n\n    return t->a * t->b / 2;\n}\n\nstatic void triangle_scale(shape_t *s, long k)\n{\n    triangle_t *t = (triangle_t *)s;\n\n    t->a *= k;\n    t->b *= k;\n}\n\nstatic const shape_vtable_t triangle_vt = { \"triangle\", triangle_area, triangle_scale };\n\nvoid triangle_init(triangle_t *t, long a, long b)\n{\n    t->base.vt = &triangle_vt;\n    t->a = a;\n    t->b = b;\n}\n\n/* ---- the common code: do not change */\ntypedef union {\n    shape_t base;\n    rect_t rect;\n    triangle_t triangle;\n} any_shape_t;\n\nint main(void)\n{\n    static any_shape_t store[10];       /* zeroed: a shape without a kind has vt == NULL */\n    shape_t *all[10];\n    char kind[8];\n    long x, y = 0;\n    int n = 0;\n\n    while (n < 10 && scanf(\"%7s %ld\", kind, &x) == 2) {\n        if (strcmp(kind, \"rect\") == 0 && scanf(\"%ld\", &y) == 1) {\n            rect_init(&store[n].rect, x, y);\n        } else if (strcmp(kind, \"tri\") == 0 && scanf(\"%ld\", &y) == 1) {\n            triangle_init(&store[n].triangle, x, y);\n        } else {\n            square_init(&store[n].rect, x);\n        }\n        all[n] = &store[n].base;\n        n++;\n    }\n    for (int pass = 0; pass < 2; pass++) {\n        long total = 0;\n\n        for (int i = 0; i < n; i++) {\n            if (all[i]->vt == NULL) {\n                printf(\"  (no kind)\\n\");\n                continue;\n            }\n            printf(\"  %-8s %ld\\n\", all[i]->vt->kind, all[i]->vt->area(all[i]));\n            total += all[i]->vt->area(all[i]);\n            all[i]->vt->scale(all[i], 2);\n        }\n        printf(\"total %ld\\n\", total);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "rect 4 3 tri 3 5 square 2\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "  rect     12\n  triangle 7\n  square   4\ntotal 23\n  rect     48\n  triangle 30\n  square   16\ntotal 94\n"
+      },
+      {
+       "stdin": "tri 7 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "  triangle 3\ntotal 3\n  triangle 14\ntotal 14\n"
+      }
+     ],
+     "hints": [
+      "Нужны две функции треугольника, его таблица `static const shape_vtable_t triangle_vt` и `triangle_init`, которая записывает в `base.vt` адрес этой таблицы."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "switch|strcmp\\s*\\(\\s*all",
+       "text": "Общий код не меняется: вид определяет таблица, а не switch."
+      }
+     ]
+    },
+    {
+     "type": "task",
+     "id": "des-ex-2-6",
+     "title": "Упражнение D2-6. Цепочка уничтожения",
+     "text": "Три уровня: `device_t` (имя в куче), `sensor_t` (наследник device, массив последних показаний в куче) и `thermo_t` (наследник sensor, поправка и строка единиц в куче). Счётчик `live` считает живые блоки.\n\nDevice и sensor готовы. Напишите thermo:\n\n- `thermo_t *thermo_new(const char *name, int offset)` — выделить объект, создать часть sensor (`sensor_init_part`), выделить строку `\"C\"`, поставить таблицу thermo; при ошибке — освободить всё полученное и вернуть `NULL`;\n- `describe`: `thermo NAME: last L C, offset O`, где L — последнее показание **плюс поправка** (или `-` без показаний);\n- `destroy`: освободить своё, затем `sensor_destroy_part`, затем сам объект.\n\nОписание и уничтожение вызываются только через таблицу.",
+     "starter": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstatic int live;                        /* live heap blocks */\n\nstatic void *counted_malloc(size_t n) { void *p = malloc(n); live += (p != NULL); return p; }\nstatic void counted_free(void *p)     { if (p != NULL) { live--; free(p); } }\n\ntypedef struct device device_t;\n\ntypedef struct {\n    void (*describe)(const device_t *self);\n    void (*destroy)(device_t *self);    /* frees the whole object */\n} device_vtable_t;\n\nstruct device {\n    const device_vtable_t *vt;\n    char *name;\n};\n\nstatic int device_init_part(device_t *d, const char *name)\n{\n    d->name = counted_malloc(strlen(name) + 1);\n    if (d->name == NULL) {\n        return -1;\n    }\n    strcpy(d->name, name);\n    return 0;\n}\n\nstatic void device_destroy_part(device_t *d)\n{\n    counted_free(d->name);\n}\n\ntypedef struct {\n    device_t base;\n    int *readings;                      /* the last 4 */\n    int count;\n} sensor_t;\n\nstatic int sensor_init_part(sensor_t *s, const char *name)\n{\n    if (device_init_part(&s->base, name) != 0) {\n        return -1;\n    }\n    s->readings = counted_malloc(4 * sizeof s->readings[0]);\n    if (s->readings == NULL) {\n        device_destroy_part(&s->base);\n        return -1;\n    }\n    s->count = 0;\n    return 0;\n}\n\nstatic void sensor_destroy_part(sensor_t *s)\n{\n    counted_free(s->readings);\n    device_destroy_part(&s->base);\n}\n\nstatic void sensor_add(sensor_t *s, int value)\n{\n    if (s->count == 4) {\n        memmove(s->readings, s->readings + 1, 3 * sizeof s->readings[0]);\n        s->count = 3;\n    }\n    s->readings[s->count++] = value;\n}\n\n/* ---- your thermometer */\ntypedef struct {\n    sensor_t base;\n    int offset;\n    char *units;\n} thermo_t;\n\nthermo_t *thermo_new(const char *name, int offset)\n{\n    return NULL;\n}\n\nint main(void)\n{\n    char name[16];\n    int offset, v;\n    thermo_t *t[4];\n    int n = 0;\n\n    while (n < 4 && scanf(\"%15s %d\", name, &offset) == 2) {\n        t[n] = thermo_new(name, offset);\n        if (t[n] == NULL) {\n            printf(\"cannot create %s\\n\", name);\n            return 0;\n        }\n        while (scanf(\"%d\", &v) == 1) {\n            sensor_add(&t[n]->base, v);\n        }\n        scanf(\"%*c\");                   /* skip the ';' between thermometers */\n        n++;\n    }\n    printf(\"live blocks: %d\\n\", live);\n    for (int i = 0; i < n; i++) {\n        device_t *d = (device_t *)t[i];\n\n        d->vt->describe(d);\n        d->vt->destroy(d);\n    }\n    printf(\"live blocks: %d\\n\", live);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstatic int live;                        /* live heap blocks */\n\nstatic void *counted_malloc(size_t n) { void *p = malloc(n); live += (p != NULL); return p; }\nstatic void counted_free(void *p)     { if (p != NULL) { live--; free(p); } }\n\ntypedef struct device device_t;\n\ntypedef struct {\n    void (*describe)(const device_t *self);\n    void (*destroy)(device_t *self);    /* frees the whole object */\n} device_vtable_t;\n\nstruct device {\n    const device_vtable_t *vt;\n    char *name;\n};\n\nstatic int device_init_part(device_t *d, const char *name)\n{\n    d->name = counted_malloc(strlen(name) + 1);\n    if (d->name == NULL) {\n        return -1;\n    }\n    strcpy(d->name, name);\n    return 0;\n}\n\nstatic void device_destroy_part(device_t *d)\n{\n    counted_free(d->name);\n}\n\ntypedef struct {\n    device_t base;\n    int *readings;                      /* the last 4 */\n    int count;\n} sensor_t;\n\nstatic int sensor_init_part(sensor_t *s, const char *name)\n{\n    if (device_init_part(&s->base, name) != 0) {\n        return -1;\n    }\n    s->readings = counted_malloc(4 * sizeof s->readings[0]);\n    if (s->readings == NULL) {\n        device_destroy_part(&s->base);\n        return -1;\n    }\n    s->count = 0;\n    return 0;\n}\n\nstatic void sensor_destroy_part(sensor_t *s)\n{\n    counted_free(s->readings);\n    device_destroy_part(&s->base);\n}\n\nstatic void sensor_add(sensor_t *s, int value)\n{\n    if (s->count == 4) {\n        memmove(s->readings, s->readings + 1, 3 * sizeof s->readings[0]);\n        s->count = 3;\n    }\n    s->readings[s->count++] = value;\n}\n\n/* ---- your thermometer */\ntypedef struct {\n    sensor_t base;\n    int offset;\n    char *units;\n} thermo_t;\n\nstatic void thermo_describe(const device_t *d)\n{\n    const thermo_t *t = (const thermo_t *)d;\n\n    printf(\"thermo %s: last \", d->name);\n    if (t->base.count == 0) {\n        printf(\"-\");\n    } else {\n        printf(\"%d\", t->base.readings[t->base.count - 1] + t->offset);\n    }\n    printf(\" %s, offset %d\\n\", t->units, t->offset);\n}\n\nstatic void thermo_destroy(device_t *d)\n{\n    thermo_t *t = (thermo_t *)d;\n\n    counted_free(t->units);             /* own part first */\n    sensor_destroy_part(&t->base);      /* then the base parts */\n    counted_free(t);                    /* then the object itself */\n}\n\nstatic const device_vtable_t thermo_vt = { thermo_describe, thermo_destroy };\n\nthermo_t *thermo_new(const char *name, int offset)\n{\n    thermo_t *t = counted_malloc(sizeof *t);\n\n    if (t == NULL) {\n        return NULL;\n    }\n    if (sensor_init_part(&t->base, name) != 0) {\n        counted_free(t);\n        return NULL;\n    }\n    t->units = counted_malloc(2);\n    if (t->units == NULL) {\n        sensor_destroy_part(&t->base);\n        counted_free(t);\n        return NULL;\n    }\n    strcpy(t->units, \"C\");\n    t->offset = offset;\n    t->base.base.vt = &thermo_vt;\n    return t;\n}\n\nint main(void)\n{\n    char name[16];\n    int offset, v;\n    thermo_t *t[4];\n    int n = 0;\n\n    while (n < 4 && scanf(\"%15s %d\", name, &offset) == 2) {\n        t[n] = thermo_new(name, offset);\n        if (t[n] == NULL) {\n            printf(\"cannot create %s\\n\", name);\n            return 0;\n        }\n        while (scanf(\"%d\", &v) == 1) {\n            sensor_add(&t[n]->base, v);\n        }\n        scanf(\"%*c\");                   /* skip the ';' between thermometers */\n        n++;\n    }\n    printf(\"live blocks: %d\\n\", live);\n    for (int i = 0; i < n; i++) {\n        device_t *d = (device_t *)t[i];\n\n        d->vt->describe(d);\n        d->vt->destroy(d);\n    }\n    printf(\"live blocks: %d\\n\", live);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "hall -2 20 21 22 23 24 ; attic 1 ; cellar 0 5\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "live blocks: 12\nthermo hall: last 22 C, offset -2\nthermo attic: last - C, offset 1\nthermo cellar: last 5 C, offset 0\nlive blocks: 0\n"
+      }
+     ],
+     "hints": [
+      "Порядок создания: объект, часть sensor (она сама создаст часть device), своя строка. Уничтожение — в обратном порядке. Таблица — `static const device_vtable_t` с двумя функциями, её адрес записывается в `t->base.base.vt`."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "des-2-4": {
+   "id": "des-2-4",
+   "title": "Итераторы",
+   "summary": "Как дать пройти по элементам, не показывая устройство контейнера, доступ по номеру, курсор с функциями начала и следующего элемента, обход с обратным вызовом и ранней остановкой, изменение контейнера во время обхода.",
+   "sources": "Preschern C. «Fluent C» (2022), гл. 7 («Flexible Iterator Interfaces»: Index Access, Cursor Iterator, Callback Iterator); Heathfield R., Kirby L. «C Unleashed» (2000), гл. 11 (обход связных структур)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Задача\n\nМодуль хранит элементы — в массиве, списке или дереве. Вызывающему нужно пройти по ним: напечатать, посчитать, найти. Если отдать ему внутренности (`list->head->next`), устройство контейнера уже нельзя будет поменять. Нужен способ **обходить, не зная устройства**. Таких способов три.\n\n## Доступ по номеру\n\nСамый простой интерфейс (*index access*): число элементов и элемент по номеру.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "size_t contacts_count(const contacts_t *c);\nconst contact_t *contacts_get(const contacts_t *c, size_t index);   /* NULL if out of range */\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nВызывающему привычно — обычный `for`. Но если внутри связный список, каждый `get(i)` идёт с начала, и обход стоит O(n²). А если между вызовами элемент удалили, номера сдвигаются, и цикл пропустит элемент или покажет один дважды.\n\n## Курсор\n\nКурсор (*cursor iterator*) — маленький объект, который помнит, **где** обход сейчас. Функции: начать, взять следующий. Устройство курсора знает только модуль:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdbool.h>\n#include <stddef.h>\n\ntypedef struct node {\n    int value;\n    struct node *next;\n} node_t;\n\ntypedef struct {\n    node_t *head;\n} list_t;\n\ntypedef struct {\n    const node_t *at;                   /* the next node to give out */\n} list_iter_t;\n\nstatic list_iter_t list_begin(const list_t *l)\n{\n    list_iter_t it = { l->head };\n\n    return it;\n}\n\n/* Gives the next value; false when there are no more. */\nstatic bool list_next(list_iter_t *it, int *value)\n{\n    if (it->at == NULL) {\n        return false;\n    }\n    *value = it->at->value;\n    it->at = it->at->next;\n    return true;\n}\n\nint main(void)\n{\n    node_t c = { 30, NULL }, b = { 20, &c }, a = { 10, &b };\n    list_t l = { &a };\n    list_iter_t it = list_begin(&l);\n    int v;\n\n    while (list_next(&it, &v)) {\n        printf(\"%d \", v);\n    }\n    printf(\"\\n\");\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nОбход стоит O(n) для любого контейнера, а курсоров может быть несколько одновременно. Курсор можно сделать умнее: пропускать неподходящие элементы, идти в обратную сторону. Если для курсора нужна память в куче, появляется функция `iter_end` — и обязанность её вызвать.\n\n## Обход с обратным вызовом\n\nМожно наоборот: вызывающий даёт функцию, а модуль сам вызывает её для каждого элемента (*callback iterator*). Это удобно, когда обойти контейнер сложно — дерево, хеш-таблица: всю сложность держит модуль, а вызывающему не нужен курсор. По договору функция возвращает, продолжать ли, — так обход можно прервать:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdbool.h>\n#include <stddef.h>\n\ntypedef struct node {\n    int key;\n    struct node *left, *right;\n} node_t;\n\ntypedef bool (*visit_fn)(void *ctx, int key);      /* false: stop */\n\n/* In-order walk; returns false if the walk was stopped. */\nstatic bool tree_walk(const node_t *n, visit_fn visit, void *ctx)\n{\n    if (n == NULL) {\n        return true;\n    }\n    return tree_walk(n->left, visit, ctx) && visit(ctx, n->key) && tree_walk(n->right, visit, ctx);\n}\n\nstatic bool print_key(void *ctx, int key)\n{\n    (void)ctx;\n    printf(\"%d \", key);\n    return true;\n}\n\ntypedef struct {\n    int limit, found;\n} first_above_t;\n\nstatic bool find_above(void *ctx, int key)\n{\n    first_above_t *f = ctx;\n\n    if (key > f->limit) {\n        f->found = key;\n        return false;                   /* found: stop the walk */\n    }\n    return true;\n}\n\nint main(void)\n{\n    node_t n1 = { 1, NULL, NULL }, n4 = { 4, NULL, NULL }, n7 = { 7, NULL, NULL }, n9 = { 9, NULL, NULL };\n    node_t n3 = { 3, &n1, &n4 }, n8 = { 8, &n7, &n9 }, root = { 5, &n3, &n8 };\n    first_above_t f = { 5, -1 };\n\n    tree_walk(&root, print_key, NULL);\n    printf(\"\\n\");\n    tree_walk(&root, find_above, &f);\n    printf(\"first above %d: %d\\n\", f.limit, f.found);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nМинусы: состояние обхода надо переносить через `ctx`, а логика вызывающего разрывается на две функции. И обход нельзя приостановить, чтобы продолжить потом.\n\n## Изменение во время обхода\n\nСамая частая ошибка с любым итератором — удалить элемент, на котором стоишь. Курсор указывает на освобождённый узел, следующий шаг читает мусор. Решения:\n\n- курсор заранее запоминает **следующий** узел (так удаляют в цикле по списку);\n- модуль даёт функцию «удалить текущий» через сам итератор;\n- изменения откладывают: во время обхода собирают, что удалить, удаляют после;\n- договор запрещает менять контейнер во время обхода — и это пишут в заголовке.\n\n| | Номер | Курсор | Обратный вызов |\n|---|---|---|---|\n| простота для вызывающего | лучше всех | хорошо | хуже: отдельная функция и `ctx` |\n| скорость на списке | O(n²) | O(n) | O(n) |\n| сложные контейнеры | трудно | средне | легко |\n| приостановить обход | да | да | нет |\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Почему доступ по номеру плох для связного списка?",
+       "code": "",
+       "options": [
+        {
+         "text": "каждый get(i) идёт с начала, обход становится O(n²)",
+         "ok": true
+        },
+        {
+         "text": "номера нельзя хранить в int",
+         "ok": false
+        },
+        {
+         "text": "список не знает своего размера",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Как обход с обратным вызовом прерывают досрочно?",
+       "code": "",
+       "options": [
+        {
+         "text": "функция возвращает «стоп», модуль прекращает обход",
+         "ok": true
+        },
+        {
+         "text": "вызывают exit",
+         "ok": false
+        },
+        {
+         "text": "обнуляют контейнер",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что делает курсор, чтобы текущий элемент можно было удалить?",
+       "code": "",
+       "options": [
+        {
+         "text": "заранее запоминает следующий элемент",
+         "ok": true
+        },
+        {
+         "text": "копирует весь список",
+         "ok": false
+        },
+        {
+         "text": "ничего, удалять можно всегда",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-2-7",
+     "title": "Упражнение D2-7. Курсор с фильтром",
+     "text": "Журнал событий — связный список (новые в конце): время и уровень (0 — отладка, 1 — инфо, 2 — предупреждение, 3 — ошибка). Напишите курсор:\n\n- `log_iter_t log_begin(const log_t *log, int min_level)` — обход событий с уровнем не ниже `min_level`;\n- `bool log_next(log_iter_t *it, const event_t **e)` — следующее подходящее событие или `false`.\n\nВвод: события `время уровень`, затем `-1`, затем уровни фильтра. Для каждого уровня `main` печатает подходящие события.",
+     "starter": "#include <stdio.h>\n#include <stdlib.h>\n#include <stdbool.h>\n\ntypedef struct event {\n    int time, level;\n    struct event *next;\n} event_t;\n\ntypedef struct {\n    event_t *head, *tail;\n} log_t;\n\ntypedef struct {\n    const event_t *at;\n    int min_level;\n} log_iter_t;\n\nlog_iter_t log_begin(const log_t *log, int min_level)\n{\n    log_iter_t it = { NULL, 0 };\n\n    return it;\n}\n\nbool log_next(log_iter_t *it, const event_t **e)\n{\n    return false;\n}\n\nint main(void)\n{\n    log_t log = { NULL, NULL };\n    int t, level;\n\n    while (scanf(\"%d\", &t) == 1 && t >= 0 && scanf(\"%d\", &level) == 1) {\n        event_t *e = malloc(sizeof *e);\n\n        if (e == NULL) {\n            return 1;\n        }\n        e->time = t;\n        e->level = level;\n        e->next = NULL;\n        if (log.tail != NULL) {\n            log.tail->next = e;\n        } else {\n            log.head = e;\n        }\n        log.tail = e;\n    }\n    while (scanf(\"%d\", &level) == 1) {\n        log_iter_t it = log_begin(&log, level);\n        const event_t *e;\n        int n = 0;\n\n        printf(\"level >= %d:\", level);\n        while (log_next(&it, &e)) {\n            printf(\" %d/%d\", e->time, e->level);\n            n++;\n        }\n        printf(\" (%d)\\n\", n);\n    }\n    while (log.head != NULL) {\n        event_t *next = log.head->next;\n\n        free(log.head);\n        log.head = next;\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdlib.h>\n#include <stdbool.h>\n\ntypedef struct event {\n    int time, level;\n    struct event *next;\n} event_t;\n\ntypedef struct {\n    event_t *head, *tail;\n} log_t;\n\ntypedef struct {\n    const event_t *at;\n    int min_level;\n} log_iter_t;\n\n/* Moves the cursor forward to the first suitable event (or to NULL). */\nstatic void log_skip(log_iter_t *it)\n{\n    while (it->at != NULL && it->at->level < it->min_level) {\n        it->at = it->at->next;\n    }\n}\n\nlog_iter_t log_begin(const log_t *log, int min_level)\n{\n    log_iter_t it = { log->head, min_level };\n\n    log_skip(&it);\n    return it;\n}\n\nbool log_next(log_iter_t *it, const event_t **e)\n{\n    if (it->at == NULL) {\n        return false;\n    }\n    *e = it->at;\n    it->at = it->at->next;\n    log_skip(it);\n    return true;\n}\n\nint main(void)\n{\n    log_t log = { NULL, NULL };\n    int t, level;\n\n    while (scanf(\"%d\", &t) == 1 && t >= 0 && scanf(\"%d\", &level) == 1) {\n        event_t *e = malloc(sizeof *e);\n\n        if (e == NULL) {\n            return 1;\n        }\n        e->time = t;\n        e->level = level;\n        e->next = NULL;\n        if (log.tail != NULL) {\n            log.tail->next = e;\n        } else {\n            log.head = e;\n        }\n        log.tail = e;\n    }\n    while (scanf(\"%d\", &level) == 1) {\n        log_iter_t it = log_begin(&log, level);\n        const event_t *e;\n        int n = 0;\n\n        printf(\"level >= %d:\", level);\n        while (log_next(&it, &e)) {\n            printf(\" %d/%d\", e->time, e->level);\n            n++;\n        }\n        printf(\" (%d)\\n\", n);\n    }\n    while (log.head != NULL) {\n        event_t *next = log.head->next;\n\n        free(log.head);\n        log.head = next;\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "10 1 20 0 30 3 40 2 50 0 60 3 -1 0 2 3 4\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "level >= 0: 10/1 20/0 30/3 40/2 50/0 60/3 (6)\nlevel >= 2: 30/3 40/2 60/3 (3)\nlevel >= 3: 30/3 60/3 (2)\nlevel >= 4: (0)\n"
+      },
+      {
+       "stdin": "-1 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "level >= 1: (0)\n"
+      }
+     ],
+     "hints": [
+      "Удобно держать курсор всегда на следующем **подходящем** событии: вспомогательная функция пропускает неподходящие, её вызывают в `log_begin` и после каждого шага."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "des-ex-2-8",
+     "title": "Упражнение D2-8. Обход с остановкой",
+     "text": "Двоичное дерево поиска готово. Напишите обход по возрастанию с обратным вызовом и две функции для него:\n\n- `bool tree_walk(const node_t *n, visit_fn visit, void *ctx)` — вызвать `visit` для каждого ключа по возрастанию; если она вернула `false`, остановиться; вернуть `false`, если обход прерван;\n- `sum_until` — складывать ключи, пока сумма не станет **больше** предела (ключ, на котором это случилось, тоже входит в сумму), запомнить, сколько ключей сложено;\n- `collect_range` — собрать в массив ключи из отрезка `[lo, hi]` и остановиться на первом ключе больше `hi`.\n\nВвод: ключи, `0`, затем предел суммы, затем `lo hi`.",
+     "starter": "#include <stdio.h>\n#include <stdlib.h>\n#include <stdbool.h>\n\ntypedef struct node {\n    int key;\n    struct node *left, *right;\n} node_t;\n\ntypedef bool (*visit_fn)(void *ctx, int key);\n\nstatic node_t *tree_insert(node_t *n, int key)\n{\n    if (n == NULL) {\n        n = calloc(1, sizeof *n);\n        if (n != NULL) {\n            n->key = key;\n        }\n    } else if (key < n->key) {\n        n->left = tree_insert(n->left, key);\n    } else if (key > n->key) {\n        n->right = tree_insert(n->right, key);\n    }\n    return n;\n}\n\nstatic void tree_free(node_t *n)\n{\n    if (n != NULL) {\n        tree_free(n->left);\n        tree_free(n->right);\n        free(n);\n    }\n}\n\ntypedef struct {\n    long limit, sum;\n    int used;\n} sum_until_t;\n\ntypedef struct {\n    int lo, hi;\n    int keys[64], count;\n    int visited;                        /* how many keys the walk showed us */\n} range_t;\n\nbool tree_walk(const node_t *n, visit_fn visit, void *ctx)\n{\n    return true;\n}\n\nstatic bool sum_until(void *ctx, int key)\n{\n    return false;\n}\n\nstatic bool collect_range(void *ctx, int key)\n{\n    return false;\n}\n\nint main(void)\n{\n    node_t *root = NULL;\n    int key;\n    sum_until_t s = { 0, 0, 0 };\n    range_t r = { 0, 0, { 0 }, 0, 0 };\n\n    while (scanf(\"%d\", &key) == 1 && key != 0) {\n        root = tree_insert(root, key);\n    }\n    if (scanf(\"%ld %d %d\", &s.limit, &r.lo, &r.hi) != 3) {\n        return 1;\n    }\n    bool whole = tree_walk(root, sum_until, &s);\n\n    printf(\"sum %ld of %d keys%s\\n\", s.sum, s.used, whole ? \", limit not reached\" : \"\");\n    whole = tree_walk(root, collect_range, &r);\n    printf(\"range:\");\n    for (int i = 0; i < r.count; i++) {\n        printf(\" %d\", r.keys[i]);\n    }\n    printf(\" (visited %d%s)\\n\", r.visited, whole ? \", all\" : \"\");\n    tree_free(root);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdlib.h>\n#include <stdbool.h>\n\ntypedef struct node {\n    int key;\n    struct node *left, *right;\n} node_t;\n\ntypedef bool (*visit_fn)(void *ctx, int key);\n\nstatic node_t *tree_insert(node_t *n, int key)\n{\n    if (n == NULL) {\n        n = calloc(1, sizeof *n);\n        if (n != NULL) {\n            n->key = key;\n        }\n    } else if (key < n->key) {\n        n->left = tree_insert(n->left, key);\n    } else if (key > n->key) {\n        n->right = tree_insert(n->right, key);\n    }\n    return n;\n}\n\nstatic void tree_free(node_t *n)\n{\n    if (n != NULL) {\n        tree_free(n->left);\n        tree_free(n->right);\n        free(n);\n    }\n}\n\ntypedef struct {\n    long limit, sum;\n    int used;\n} sum_until_t;\n\ntypedef struct {\n    int lo, hi;\n    int keys[64], count;\n    int visited;                        /* how many keys the walk showed us */\n} range_t;\n\nbool tree_walk(const node_t *n, visit_fn visit, void *ctx)\n{\n    if (n == NULL) {\n        return true;\n    }\n    return tree_walk(n->left, visit, ctx) && visit(ctx, n->key) && tree_walk(n->right, visit, ctx);\n}\n\nstatic bool sum_until(void *ctx, int key)\n{\n    sum_until_t *s = ctx;\n\n    s->sum += key;\n    s->used++;\n    return s->sum <= s->limit;          /* stop right after passing the limit */\n}\n\nstatic bool collect_range(void *ctx, int key)\n{\n    range_t *r = ctx;\n\n    r->visited++;\n    if (key > r->hi) {\n        return false;                   /* sorted: nothing further can fit */\n    }\n    if (key >= r->lo && r->count < 64) {\n        r->keys[r->count++] = key;\n    }\n    return true;\n}\n\nint main(void)\n{\n    node_t *root = NULL;\n    int key;\n    sum_until_t s = { 0, 0, 0 };\n    range_t r = { 0, 0, { 0 }, 0, 0 };\n\n    while (scanf(\"%d\", &key) == 1 && key != 0) {\n        root = tree_insert(root, key);\n    }\n    if (scanf(\"%ld %d %d\", &s.limit, &r.lo, &r.hi) != 3) {\n        return 1;\n    }\n    bool whole = tree_walk(root, sum_until, &s);\n\n    printf(\"sum %ld of %d keys%s\\n\", s.sum, s.used, whole ? \", limit not reached\" : \"\");\n    whole = tree_walk(root, collect_range, &r);\n    printf(\"range:\");\n    for (int i = 0; i < r.count; i++) {\n        printf(\" %d\", r.keys[i]);\n    }\n    printf(\" (visited %d%s)\\n\", r.visited, whole ? \", all\" : \"\");\n    tree_free(root);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "50 30 70 20 40 60 80 0 100 35 65\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "sum 140 of 4 keys\nrange: 40 50 60 (visited 6)\n"
+      },
+      {
+       "stdin": "5 3 8 0 1000 1 100\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "sum 16 of 3 keys, limit not reached\nrange: 3 5 8 (visited 3, all)\n"
+      }
+     ],
+     "hints": [
+      "Обход по возрастанию: левое поддерево, ключ, правое. Связка `&&` останавливает вычисление, как только что-то вернуло `false`. Данные каждой функции — в своей структуре, которая приходит через `ctx`."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "des-2-5": {
+   "id": "des-2-5",
+   "title": "Обратные вызовы и наблюдатель",
+   "summary": "Обратный вызов с контекстом, наблюдатель — источник событий и список подписчиков, подписка и отписка, отписка во время рассылки, долгие и рекурсивные обработчики, служба таймеров, когда наблюдатель вреден.",
+   "sources": "«Design Patterns for Embedded Systems in C», гл. 3.5 («Observer Pattern») и 3.4 («Mediator Pattern»); Preschern C. «Fluent C» (2022), гл. 6 (Dynamic Interface)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Кто кого знает\n\nДатчик температуры обновил значение. Об этом должны узнать дисплей, регулятор и журнал. Если датчик вызывает их сам — `display_update(t); regulator_update(t); log_value(t);` — модуль датчика зависит от всех трёх, и каждый новый потребитель требует правки датчика.\n\n**Наблюдатель** (*observer*) переворачивает зависимость: источник хранит список **подписчиков** — пар «функция и контекст» — и при событии вызывает всех по списку. Источник не знает, кто они; подписчики знают только интерфейс источника.\n\n## Источник и подписчики\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stddef.h>\n\n#define MAX_OBSERVERS 4\n\ntypedef void (*observer_fn)(void *ctx, int value);\n\ntypedef struct {\n    observer_fn fn[MAX_OBSERVERS];\n    void *ctx[MAX_OBSERVERS];\n} subject_t;\n\n/* Returns the slot number or -1 if the list is full. */\nstatic int subject_attach(subject_t *s, observer_fn fn, void *ctx)\n{\n    for (int i = 0; i < MAX_OBSERVERS; i++) {\n        if (s->fn[i] == NULL) {\n            s->fn[i] = fn;\n            s->ctx[i] = ctx;\n            return i;\n        }\n    }\n    return -1;\n}\n\nstatic void subject_notify(const subject_t *s, int value)\n{\n    for (int i = 0; i < MAX_OBSERVERS; i++) {\n        if (s->fn[i] != NULL) {\n            s->fn[i](s->ctx[i], value);\n        }\n    }\n}\n\n/* --- three observers that know nothing about each other */\nstatic void display(void *ctx, int t)\n{\n    printf(\"  display: %s %d C\\n\", (const char *)ctx, t);\n}\n\ntypedef struct {\n    int setpoint;\n    int heating;\n} regulator_t;\n\nstatic void regulate(void *ctx, int t)\n{\n    regulator_t *r = ctx;\n\n    r->heating = t < r->setpoint;\n    printf(\"  regulator: heater %s\\n\", r->heating ? \"on\" : \"off\");\n}\n\nstatic void track_max(void *ctx, int t)\n{\n    int *max = ctx;\n\n    if (t > *max) {\n        *max = t;\n    }\n}\n\nint main(void)\n{\n    subject_t sensor = { { NULL }, { NULL } };\n    regulator_t reg = { 21, 0 };\n    int max = -100;\n\n    subject_attach(&sensor, display, \"kitchen\");\n    subject_attach(&sensor, regulate, &reg);\n    subject_attach(&sensor, track_max, &max);\n    for (int t = 19; t <= 23; t += 2) {\n        printf(\"t = %d\\n\", t);\n        subject_notify(&sensor, t);\n    }\n    printf(\"max %d\\n\", max);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nВ прошивке список подписчиков обычно **статический** (массив фиксированного размера) — без кучи и с известным худшим временем рассылки.\n\n## Ловушки\n\n- **Отписка во время рассылки.** Подписчик в своём обработчике отписывается — а рассылка как раз идёт по массиву. Если отписка сдвигает элементы, следующий подписчик будет пропущен. Безопасно — только помечать место пустым (`fn = NULL`), а уплотнять, если вообще нужно, вне рассылки.\n- **Подписка во время рассылки.** Новый подписчик может получить текущее событие, а может и нет, — это надо решить и записать в договоре.\n- **Долгий обработчик.** Рассылка идёт в контексте источника. Если источник — прерывание, обработчики тоже выполняются в прерывании (урок [Прерывания](#/l/emb-2-3)): они должны быть короткими. Длинную работу ставят в очередь.\n- **Рекурсия.** Обработчик меняет значение источника — и запускает новую рассылку изнутри старой. Либо это запрещено договором, либо источник проверяет флаг «рассылка идёт».\n- **Висячий подписчик.** Объект уничтожили, а он остался в списке: следующее событие вызовет функцию с освобождённым контекстом. Уничтожение подписчика начинается с отписки.\n\n## Служба таймеров\n\nЧастое применение обратных вызовов в прошивке — **программные таймеры**: «через 500 мс вызови эту функцию», «каждые 100 мс вызывай ту». Служба держит таблицу таймеров, а системный тик (урок [Время и главный цикл](#/l/emb-2-6)) проверяет сроки:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "int timer_start(uint32_t ms, bool periodic, void (*fn)(void *ctx), void *ctx);   /* id or -1 */\nvoid timer_stop(int id);\nvoid timers_tick(uint32_t now);                     /* called every millisecond */\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nОбработчик таймера может запустить новый таймер — так строят цепочки действий без автомата. Поэтому в `timers_tick` таблицу обходят так, чтобы новый таймер не сработал в том же тике по ошибке.\n\n## Когда наблюдатель вреден\n\nСвязи через подписку не видны в коде: чтобы понять, что случится при изменении температуры, нужно найти все места, где на неё подписались. Когда подписчиков два и они не меняются, прямой вызов честнее. Наблюдатель окупается, когда потребители появляются и исчезают, или когда источник — библиотечный модуль, который не должен знать о программе.\n\nЕсли подписчики начинают влиять друг на друга, их связывают через **посредника** (*mediator*): один модуль получает события от всех и решает, кого и как вызвать.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Что хранит источник событий для каждого подписчика?",
+       "code": "",
+       "options": [
+        {
+         "text": "функцию и её контекст",
+         "ok": true
+        },
+        {
+         "text": "копию подписчика",
+         "ok": false
+        },
+        {
+         "text": "только имя подписчика",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Подписчик отписывается внутри своего обработчика. Как безопасно отписать во время рассылки?",
+       "code": "",
+       "options": [
+        {
+         "text": "пометить место пустым, не сдвигая массив",
+         "ok": true
+        },
+        {
+         "text": "сдвинуть остальных подписчиков к началу",
+         "ok": false
+        },
+        {
+         "text": "запретить рассылку",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Источник — обработчик прерывания. Какими должны быть обработчики подписчиков?",
+       "code": "",
+       "options": [
+        {
+         "text": "короткими; долгую работу ставят в очередь",
+         "ok": true
+        },
+        {
+         "text": "любыми",
+         "ok": false
+        },
+        {
+         "text": "рекурсивными",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "С чего начинается уничтожение объекта-подписчика?",
+       "code": "",
+       "options": [
+        {
+         "text": "с отписки",
+         "ok": true
+        },
+        {
+         "text": "с free",
+         "ok": false
+        },
+        {
+         "text": "с рассылки события",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-2-9",
+     "title": "Упражнение D2-9. Подписка и отписка",
+     "text": "Источник событий на 4 подписчика. Напишите:\n\n- `int subject_attach(subject_t *s, observer_fn fn, void *ctx)` — занять первое свободное место, вернуть его номер или −1;\n- `void subject_detach(subject_t *s, int id)` — освободить место (неверный номер или пустое место — ничего);\n- `void subject_notify(subject_t *s, int value)` — вызвать подписчиков по порядку мест. Подписчик может отписаться **внутри** своего обработчика — остальные при этом не должны пропускаться. Тот, кто подписался во время рассылки, получает события со следующей рассылки.\n\nПодписчики и сценарий — в `main`; ввод — значения событий.",
+     "starter": "#include <stdio.h>\n#include <stdbool.h>\n\n#define MAX_OBSERVERS 4\n\ntypedef void (*observer_fn)(void *ctx, int value);\n\ntypedef struct {\n    observer_fn fn[MAX_OBSERVERS];\n    void *ctx[MAX_OBSERVERS];\n    bool fresh[MAX_OBSERVERS];          /* attached during the current notify */\n} subject_t;\n\nint subject_attach(subject_t *s, observer_fn fn, void *ctx)\n{\n    return -1;\n}\n\nvoid subject_detach(subject_t *s, int id)\n{\n}\n\nvoid subject_notify(subject_t *s, int value)\n{\n}\n\n/* ---- the scenario */\nstatic subject_t events;\n\ntypedef struct {\n    const char *name;\n    int left;                           /* how many events it still wants */\n    int id;\n} counted_t;\n\nstatic void printer(void *ctx, int v)\n{\n    printf(\"  %s got %d\\n\", (const char *)ctx, v);\n}\n\nstatic void limited(void *ctx, int v)\n{\n    counted_t *c = ctx;\n\n    printf(\"  %s got %d\\n\", c->name, v);\n    if (--c->left == 0) {\n        subject_detach(&events, c->id);\n        printf(\"  %s left\\n\", c->name);\n    }\n}\n\nstatic void recruiter(void *ctx, int v)\n{\n    (void)ctx;\n    if (v < 0) {\n        int id = subject_attach(&events, printer, \"late\");\n\n        printf(\"  recruiter attached late as %d\\n\", id);\n    }\n}\n\nint main(void)\n{\n    counted_t two = { \"two\", 2, -1 };\n    int v;\n\n    two.id = subject_attach(&events, limited, &two);\n    printf(\"first: %d\\n\", subject_attach(&events, printer, \"first\"));\n    printf(\"recruiter: %d\\n\", subject_attach(&events, recruiter, NULL));\n    while (scanf(\"%d\", &v) == 1) {\n        printf(\"event %d\\n\", v);\n        subject_notify(&events, v);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdbool.h>\n\n#define MAX_OBSERVERS 4\n\ntypedef void (*observer_fn)(void *ctx, int value);\n\ntypedef struct {\n    observer_fn fn[MAX_OBSERVERS];\n    void *ctx[MAX_OBSERVERS];\n    bool fresh[MAX_OBSERVERS];          /* attached during the current notify */\n} subject_t;\n\nint subject_attach(subject_t *s, observer_fn fn, void *ctx)\n{\n    for (int i = 0; i < MAX_OBSERVERS; i++) {\n        if (s->fn[i] == NULL) {\n            s->fn[i] = fn;\n            s->ctx[i] = ctx;\n            s->fresh[i] = true;         /* will not see an event that is already being sent */\n            return i;\n        }\n    }\n    return -1;\n}\n\nvoid subject_detach(subject_t *s, int id)\n{\n    if (id >= 0 && id < MAX_OBSERVERS) {\n        s->fn[id] = NULL;               /* only mark: notify may be walking the array */\n        s->ctx[id] = NULL;\n    }\n}\n\nvoid subject_notify(subject_t *s, int value)\n{\n    for (int i = 0; i < MAX_OBSERVERS; i++) {\n        s->fresh[i] = false;            /* everyone attached before now gets this event */\n    }\n    for (int i = 0; i < MAX_OBSERVERS; i++) {\n        if (s->fn[i] != NULL && !s->fresh[i]) {\n            s->fn[i](s->ctx[i], value);\n        }\n    }\n}\n\n/* ---- the scenario */\nstatic subject_t events;\n\ntypedef struct {\n    const char *name;\n    int left;                           /* how many events it still wants */\n    int id;\n} counted_t;\n\nstatic void printer(void *ctx, int v)\n{\n    printf(\"  %s got %d\\n\", (const char *)ctx, v);\n}\n\nstatic void limited(void *ctx, int v)\n{\n    counted_t *c = ctx;\n\n    printf(\"  %s got %d\\n\", c->name, v);\n    if (--c->left == 0) {\n        subject_detach(&events, c->id);\n        printf(\"  %s left\\n\", c->name);\n    }\n}\n\nstatic void recruiter(void *ctx, int v)\n{\n    (void)ctx;\n    if (v < 0) {\n        int id = subject_attach(&events, printer, \"late\");\n\n        printf(\"  recruiter attached late as %d\\n\", id);\n    }\n}\n\nint main(void)\n{\n    counted_t two = { \"two\", 2, -1 };\n    int v;\n\n    two.id = subject_attach(&events, limited, &two);\n    printf(\"first: %d\\n\", subject_attach(&events, printer, \"first\"));\n    printf(\"recruiter: %d\\n\", subject_attach(&events, recruiter, NULL));\n    while (scanf(\"%d\", &v) == 1) {\n        printf(\"event %d\\n\", v);\n        subject_notify(&events, v);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "1 2 -3 4\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "first: 1\nrecruiter: 2\nevent 1\n  two got 1\n  first got 1\nevent 2\n  two got 2\n  two left\n  first got 2\nevent -3\n  first got -3\n  recruiter attached late as 0\nevent 4\n  late got 4\n  first got 4\n"
+      },
+      {
+       "stdin": "-1 -2 5\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "first: 1\nrecruiter: 2\nevent -1\n  two got -1\n  first got -1\n  recruiter attached late as 3\nevent -2\n  two got -2\n  two left\n  first got -2\n  recruiter attached late as 0\n  late got -2\nevent 5\n  late got 5\n  first got 5\n  late got 5\n"
+      }
+     ],
+     "hints": [
+      "Отписка только обнуляет место. Чтобы новый подписчик не получил текущее событие, отметьте его флагом `fresh`, а в начале рассылки сбросьте флаги у всех, кто уже был."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "des-ex-2-10",
+     "title": "Упражнение D2-10. Программные таймеры",
+     "text": "Служба на 4 таймера. Напишите:\n\n- `int timer_start(unsigned now, unsigned ms, bool periodic, timer_fn fn, void *ctx)` — первое свободное место, срок `now + ms` (`ms` ≥ 1), номер или −1;\n- `void timer_stop(int id)`;\n- `void timers_tick(unsigned now)` — для каждого места по порядку: если таймер был запущен **до** этого тика и срок наступил (срок ≤ `now`), вызвать `fn(ctx, now)`; периодический перезапустить на `now + ms`, одиночный освободить (до вызова обработчика — он может занять место снова).\n\nСценарий — в `main`: ввод `время_конца` и таймеры `ms тип имя` (`p` — периодический, `o` — одиночный, `c` — одиночный, который при срабатывании запускает одиночный на 5 мс с тем же именем и `+`).",
+     "starter": "#include <stdio.h>\n#include <stdbool.h>\n#include <string.h>\n\n#define TIMERS 4\n\ntypedef void (*timer_fn)(void *ctx, unsigned now);\n\ntypedef struct {\n    bool used;\n    bool periodic;\n    unsigned ms, due, started;\n    timer_fn fn;\n    void *ctx;\n} soft_timer_t;\n\nstatic soft_timer_t timers[TIMERS];\n\nint timer_start(unsigned now, unsigned ms, bool periodic, timer_fn fn, void *ctx)\n{\n    return -1;\n}\n\nvoid timer_stop(int id)\n{\n}\n\nvoid timers_tick(unsigned now)\n{\n}\n\n/* ---- the scenario */\nstatic char names[8][16];\n\nstatic void say(void *ctx, unsigned now)\n{\n    printf(\"%u: %s\\n\", now, (const char *)ctx);\n}\n\nstatic void chain(void *ctx, unsigned now)\n{\n    char *name = ctx;\n\n    printf(\"%u: %s, next in 5\\n\", now, name);\n    strcat(name, \"+\");\n    if (timer_start(now, 5, false, say, name) < 0) {\n        printf(\"%u: no free timer\\n\", now);\n    }\n}\n\nint main(void)\n{\n    unsigned end, ms;\n    char type;\n    int n = 0;\n\n    if (scanf(\"%u\", &end) != 1) {\n        return 1;\n    }\n    while (n < 8 && scanf(\"%u %c %14s\", &ms, &type, names[n]) == 3) {\n        int id = timer_start(0, ms, type == 'p', type == 'c' ? chain : say, names[n]);\n\n        printf(\"start %s: %d\\n\", names[n], id);\n        n++;\n    }\n    for (unsigned now = 1; now <= end; now++) {\n        timers_tick(now);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdbool.h>\n#include <string.h>\n\n#define TIMERS 4\n\ntypedef void (*timer_fn)(void *ctx, unsigned now);\n\ntypedef struct {\n    bool used;\n    bool periodic;\n    unsigned ms, due, started;\n    timer_fn fn;\n    void *ctx;\n} soft_timer_t;\n\nstatic soft_timer_t timers[TIMERS];\n\nint timer_start(unsigned now, unsigned ms, bool periodic, timer_fn fn, void *ctx)\n{\n    if (ms == 0 || fn == NULL) {\n        return -1;\n    }\n    for (int i = 0; i < TIMERS; i++) {\n        if (!timers[i].used) {\n            timers[i].used = true;\n            timers[i].periodic = periodic;\n            timers[i].ms = ms;\n            timers[i].due = now + ms;\n            timers[i].started = now;\n            timers[i].fn = fn;\n            timers[i].ctx = ctx;\n            return i;\n        }\n    }\n    return -1;\n}\n\nvoid timer_stop(int id)\n{\n    if (id >= 0 && id < TIMERS) {\n        timers[id].used = false;\n    }\n}\n\nvoid timers_tick(unsigned now)\n{\n    for (int i = 0; i < TIMERS; i++) {\n        soft_timer_t *t = &timers[i];\n\n        if (t->used && t->started < now && t->due <= now) {\n            timer_fn fn = t->fn;\n            void *ctx = t->ctx;\n\n            if (t->periodic) {\n                t->due = now + t->ms;\n            } else {\n                t->used = false;        /* free before the call: the handler may start a timer here */\n            }\n            fn(ctx, now);\n        }\n    }\n}\n\n/* ---- the scenario */\nstatic char names[8][16];\n\nstatic void say(void *ctx, unsigned now)\n{\n    printf(\"%u: %s\\n\", now, (const char *)ctx);\n}\n\nstatic void chain(void *ctx, unsigned now)\n{\n    char *name = ctx;\n\n    printf(\"%u: %s, next in 5\\n\", now, name);\n    strcat(name, \"+\");\n    if (timer_start(now, 5, false, say, name) < 0) {\n        printf(\"%u: no free timer\\n\", now);\n    }\n}\n\nint main(void)\n{\n    unsigned end, ms;\n    char type;\n    int n = 0;\n\n    if (scanf(\"%u\", &end) != 1) {\n        return 1;\n    }\n    while (n < 8 && scanf(\"%u %c %14s\", &ms, &type, names[n]) == 3) {\n        int id = timer_start(0, ms, type == 'p', type == 'c' ? chain : say, names[n]);\n\n        printf(\"start %s: %d\\n\", names[n], id);\n        n++;\n    }\n    for (unsigned now = 1; now <= end; now++) {\n        timers_tick(now);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "20 7 p blink 3 c door 12 o beep\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "start blink: 0\nstart door: 1\nstart beep: 2\n3: door, next in 5\n7: blink\n8: door+\n12: beep\n14: blink\n"
+      },
+      {
+       "stdin": "10 1 o a 2 o b 3 o c 4 o d 5 o e\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "start a: 0\nstart b: 1\nstart c: 2\nstart d: 3\nstart e: -1\n1: a\n2: b\n3: c\n4: d\n"
+      }
+     ],
+     "hints": [
+      "Таймер, запущенный внутри обработчика в этом же тике, имеет `started == now` — проверка `started < now` не даст ему сработать сразу. Одиночный таймер освобождайте **до** вызова обработчика, сохранив функцию и контекст в локальных переменных."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "des-3-1": {
+   "id": "des-3-1",
+   "title": "Файлы большого проекта",
+   "summary": "Защита от повторного включения, самодостаточный заголовок и как его проверить, что включать в заголовок и что в .c, неполное объявление вместо include, каталог на модуль и общий каталог заголовков, самостоятельный компонент, копия чужого интерфейса, направление зависимостей.",
+   "sources": "Preschern C. «Fluent C» (2022), гл. 8 («Organizing Files in Modular Programs»: Include Guard, Software-Module Directories, Global Include Directory, Self-Contained Component, API Copy); Amini K. «Extreme C» (2019), гл. 2 («From Source to Binary»)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Пока файлов три\n\nОсновы — в уроках [Программа из нескольких файлов](#/l/separate-files) и [Модули](#/l/modules): заголовок с объявлениями, `.c` с определениями, `static` для внутреннего. Пока файлов три, этого хватает. Когда их сотни, появляются новые вопросы: кто кого включает, где лежат заголовки, как отдать модуль другой команде.\n\n## Защита от повторного включения\n\nЗаголовок может попасть в один файл дважды: напрямую и через другой заголовок. Повторное определение типа — ошибка компиляции. Защита (*include guard*):\n\n"
+    },
+    {
+     "type": "code",
+     "code": "//// main.c\n#include <stdio.h>\n#include \"point.h\"\n#include \"rect.h\"                       /* includes point.h a second time */\n\nint main(void)\n{\n    rect_t r = { { 1, 2 }, { 4, 6 } };\n\n    printf(\"%d\\n\", rect_area(&r));\n    return 0;\n}\n//// point.h\n#ifndef POINT_H\n#define POINT_H\n\ntypedef struct {\n    int x, y;\n} point_t;\n\n#endif\n//// rect.h\n#ifndef RECT_H\n#define RECT_H\n\n#include \"point.h\"                      /* rect.h needs point_t: it includes it itself */\n\ntypedef struct {\n    point_t min, max;\n} rect_t;\n\nint rect_area(const rect_t *r);\n\n#endif\n//// rect.c\n#include \"rect.h\"\n\nint rect_area(const rect_t *r)\n{\n    return (r->max.x - r->min.x) * (r->max.y - r->min.y);\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nИмя макроса должно быть уникальным во всём проекте: обычно оно повторяет путь к файлу (`NET_SOCKET_H`). Многие компиляторы понимают и `#pragma once`, но это не стандарт — MISRA и переносимый код используют `#ifndef`.\n\n## Самодостаточный заголовок\n\nЗаголовок `rect.h` сам включает `point.h`: тому, кто включает `rect.h`, не надо помнить, что перед ним нужен `point.h`. Это правило **самодостаточности**: каждый заголовок компилируется сам по себе, в любом порядке включения.\n\nПроверка простая: в `rect.c` первым включается `rect.h`. Если ему чего-то не хватает, компиляция `rect.c` упадёт сразу, а не через месяц у другого программиста.\n\nОбратная сторона: в заголовок включают **только** то, что нужно самому заголовку. `<stdio.h>`, нужный лишь реализации, — в `.c`. Каждый лишний `#include` в заголовке тянется во все файлы, которые его включают, и замедляет сборку.\n\n## Неполное объявление вместо include\n\nЕсли заголовку нужен только **указатель** на чужой тип, включать чужой заголовок не обязательно — хватит неполного объявления:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "/* logger.h */\nstruct sink;                            /* enough for a pointer; the fields are not needed here */\n\nvoid logger_attach(struct sink *s);\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nТак рвут лишние зависимости, а иногда и **циклические**: `a.h` включает `b.h`, `b.h` — `a.h`.\n\n## Каталоги\n\nКогда модулей десятки, каждый получает свой **каталог** (*software-module directories*): `net/`, `storage/`, `ui/`, в каждом `.h` и `.c`. Вызывающий пишет `#include \"storage/settings.h\"` — по пути видно, откуда заголовок.\n\nДальше разделяют **публичные** и **внутренние** заголовки. Публичные кладут в общий каталог (*global include directory*), например `include/`, и указывают его компилятору ключом `-I include`. Внутренние остаются рядом с `.c` и снаружи не видны: случайно воспользоваться ими нельзя.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nproject/\n  include/            public headers: what other modules may use\n    storage/settings.h\n    net/socket.h\n  storage/            implementation and private headers\n    settings.c\n    flash_layout.h\n  net/\n    socket.c\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Самостоятельный компонент\n\nНабор модулей, который делает одно дело и может уйти в другой проект целиком (*self-contained component*): каталог со своим `include/`, исходниками, тестами и файлом сборки. Компонент не включает заголовков остального проекта — зависимости только **внутрь** него. Так устроены хорошие библиотеки: FreeRTOS, lwIP, FatFs.\n\nЕсли двум компонентам нужно общаться, а зависеть друг от друга им нельзя, один получает **копию** интерфейса другого (*API copy*): у себя хранит заголовок с нужными объявлениями, а реализацию подставляют при сборке. Цена — копию надо обновлять вслед за оригиналом.\n\n## Направление зависимостей\n\nГлавное правило — зависимости идут в одну сторону: приложение → службы → драйверы → регистры (урок [Драйверы и HAL](#/l/drivers-hal)). Нижний слой не включает заголовков верхнего. Если нижнему нужно позвать верхний — обратный вызов (урок [Обратные вызовы](#/l/des-2-5)), а не `#include`.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Зачем нужна защита от повторного включения?",
+       "code": "",
+       "options": [
+        {
+         "text": "чтобы заголовок, попавший дважды, не дал повторных определений",
+         "ok": true
+        },
+        {
+         "text": "чтобы ускорить программу",
+         "ok": false
+        },
+        {
+         "text": "чтобы скрыть поля структуры",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Как проверить, что заголовок самодостаточен?",
+       "code": "",
+       "options": [
+        {
+         "text": "включить его первым в его же .c файле",
+         "ok": true
+        },
+        {
+         "text": "включить его последним",
+         "ok": false
+        },
+        {
+         "text": "собрать программу без него",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Заголовку нужен только указатель на struct sink. Что написать?",
+       "code": "",
+       "options": [
+        {
+         "text": "неполное объявление struct sink;",
+         "ok": true
+        },
+        {
+         "text": "#include \"sink.h\"",
+         "ok": false
+        },
+        {
+         "text": "ничего, указатель можно объявить без типа",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Драйверу нужно сообщить приложению о событии. Как, не нарушая направления зависимостей?",
+       "code": "",
+       "options": [
+        {
+         "text": "обратный вызов, который приложение передаёт драйверу",
+         "ok": true
+        },
+        {
+         "text": "включить заголовок приложения в драйвер",
+         "ok": false
+        },
+        {
+         "text": "глобальная переменная приложения",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-3-1",
+     "title": "Упражнение D3-1. Разделить на модули",
+     "text": "Программа уже разделена на `main.c` и модуль статистики `stats`. Напишите модуль **кольцевого буфера** `ring.h` и `ring.c`:\n\n- `ring_t` — экземпляр вызывающего (структура видна, `main` держит её на стеке), ёмкость 4;\n- `void ring_init(ring_t *r)`, `void ring_put(ring_t *r, int v)` (полный буфер затирает самое старое), `int ring_count(const ring_t *r)`, `int ring_get(const ring_t *r, int i)` (`i`-е от самого старого).\n\n`stats.h` включает `ring.h`, и `main.c` включает оба — нужна защита от повторного включения. `ring.c` начинается с `#include \"ring.h\"`.",
+     "starter": "//// main.c\n#include <stdio.h>\n#include \"ring.h\"\n#include \"stats.h\"\n\nint main(void)\n{\n    ring_t r;\n    int v;\n\n    ring_init(&r);\n    while (scanf(\"%d\", &v) == 1) {\n        ring_put(&r, v);\n        printf(\"%d values, mean %d, max %d\\n\", ring_count(&r), stats_mean(&r), stats_max(&r));\n    }\n    return 0;\n}\n//// stats.h\n#ifndef STATS_H\n#define STATS_H\n\n#include \"ring.h\"\n\nint stats_mean(const ring_t *r);        /* 0 if empty */\nint stats_max(const ring_t *r);         /* 0 if empty */\n\n#endif\n//// stats.c\n#include \"stats.h\"\n\nint stats_mean(const ring_t *r)\n{\n    long sum = 0;\n    int n = ring_count(r);\n\n    for (int i = 0; i < n; i++) {\n        sum += ring_get(r, i);\n    }\n    return (n > 0) ? (int)(sum / n) : 0;\n}\n\nint stats_max(const ring_t *r)\n{\n    int n = ring_count(r), best = 0;\n\n    for (int i = 0; i < n; i++) {\n        if (i == 0 || ring_get(r, i) > best) {\n            best = ring_get(r, i);\n        }\n    }\n    return best;\n}\n//// ring.h\n\n//// ring.c\n#include \"ring.h\"\n",
+     "solution": "//// main.c\n#include <stdio.h>\n#include \"ring.h\"\n#include \"stats.h\"\n\nint main(void)\n{\n    ring_t r;\n    int v;\n\n    ring_init(&r);\n    while (scanf(\"%d\", &v) == 1) {\n        ring_put(&r, v);\n        printf(\"%d values, mean %d, max %d\\n\", ring_count(&r), stats_mean(&r), stats_max(&r));\n    }\n    return 0;\n}\n//// stats.h\n#ifndef STATS_H\n#define STATS_H\n\n#include \"ring.h\"\n\nint stats_mean(const ring_t *r);        /* 0 if empty */\nint stats_max(const ring_t *r);         /* 0 if empty */\n\n#endif\n//// stats.c\n#include \"stats.h\"\n\nint stats_mean(const ring_t *r)\n{\n    long sum = 0;\n    int n = ring_count(r);\n\n    for (int i = 0; i < n; i++) {\n        sum += ring_get(r, i);\n    }\n    return (n > 0) ? (int)(sum / n) : 0;\n}\n\nint stats_max(const ring_t *r)\n{\n    int n = ring_count(r), best = 0;\n\n    for (int i = 0; i < n; i++) {\n        if (i == 0 || ring_get(r, i) > best) {\n            best = ring_get(r, i);\n        }\n    }\n    return best;\n}\n//// ring.h\n#ifndef RING_H\n#define RING_H\n\n#define RING_SIZE 4\n\n/* A caller-owned ring of the last RING_SIZE values. */\ntypedef struct {\n    int values[RING_SIZE];\n    int start;                          /* the oldest value */\n    int count;\n} ring_t;\n\nvoid ring_init(ring_t *r);\nvoid ring_put(ring_t *r, int v);        /* a full ring loses its oldest value */\nint ring_count(const ring_t *r);\nint ring_get(const ring_t *r, int i);   /* i = 0 is the oldest; i must be < ring_count */\n\n#endif\n//// ring.c\n#include \"ring.h\"\n\nvoid ring_init(ring_t *r)\n{\n    r->start = 0;\n    r->count = 0;\n}\n\nvoid ring_put(ring_t *r, int v)\n{\n    if (r->count < RING_SIZE) {\n        r->values[(r->start + r->count) % RING_SIZE] = v;\n        r->count++;\n    } else {\n        r->values[r->start] = v;        /* overwrite the oldest */\n        r->start = (r->start + 1) % RING_SIZE;\n    }\n}\n\nint ring_count(const ring_t *r)\n{\n    return r->count;\n}\n\nint ring_get(const ring_t *r, int i)\n{\n    return r->values[(r->start + i) % RING_SIZE];\n}\n",
+     "tests": [
+      {
+       "stdin": "5 9 1 7 3 10\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "1 values, mean 5, max 5\n2 values, mean 7, max 9\n3 values, mean 5, max 9\n4 values, mean 5, max 9\n4 values, mean 5, max 9\n4 values, mean 5, max 10\n"
+      },
+      {
+       "stdin": "-4\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "1 values, mean -4, max -4\n"
+      }
+     ],
+     "hints": [
+      "В `ring.h` — защита, структура и объявления; в `ring.c` — определения. Самое старое значение — по индексу `start`, новое пишется в `(start + count) % 4`."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "require",
+       "re": "#ifndef\\s+RING_H",
+       "text": "Защитите ring.h от повторного включения (#ifndef RING_H)."
+      }
+     ]
+    },
+    {
+     "type": "task",
+     "id": "des-ex-3-2",
+     "title": "Упражнение D3-2. Самодостаточный заголовок",
+     "text": "`main.c` включает `packet.h` **первым**, до стандартных заголовков, и пользуется из него типами `uint8_t`, `size_t` и `bool`. Напишите `packet.h` (самодостаточный, с защитой) и `packet.c`:\n\n- `size_t packet_encode(const uint8_t *data, size_t len, uint8_t *out, size_t out_size)` — кадр: `0x7E`, длина, данные, контрольная сумма (сумма байтов данных по модулю 256). Вернуть длину кадра или 0, если не помещается.\n- `bool packet_check(const uint8_t *frame, size_t len)` — верный ли кадр: начало `0x7E`, длина совпадает, сумма сходится.",
+     "starter": "//// main.c\n#include \"packet.h\"                     /* first: it must compile on its own */\n#include <stdio.h>\n\nint main(void)\n{\n    uint8_t data[16], frame[24];\n    unsigned b;\n    size_t n = 0;\n\n    while (n < sizeof data && scanf(\"%x\", &b) == 1) {\n        data[n++] = (uint8_t)b;\n    }\n    size_t len = packet_encode(data, n, frame, sizeof frame);\n\n    for (size_t i = 0; i < len; i++) {\n        printf(\"%02X \", (unsigned)frame[i]);\n    }\n    printf(\"\\nvalid: %d\\n\", packet_check(frame, len));\n    if (len > 2) {\n        frame[2] ^= 0x01u;\n        printf(\"damaged valid: %d\\n\", packet_check(frame, len));\n    }\n    printf(\"small buffer: %u\\n\", (unsigned)packet_encode(data, n, frame, 3));\n    return 0;\n}\n//// packet.h\n\n//// packet.c\n#include \"packet.h\"\n",
+     "solution": "//// main.c\n#include \"packet.h\"                     /* first: it must compile on its own */\n#include <stdio.h>\n\nint main(void)\n{\n    uint8_t data[16], frame[24];\n    unsigned b;\n    size_t n = 0;\n\n    while (n < sizeof data && scanf(\"%x\", &b) == 1) {\n        data[n++] = (uint8_t)b;\n    }\n    size_t len = packet_encode(data, n, frame, sizeof frame);\n\n    for (size_t i = 0; i < len; i++) {\n        printf(\"%02X \", (unsigned)frame[i]);\n    }\n    printf(\"\\nvalid: %d\\n\", packet_check(frame, len));\n    if (len > 2) {\n        frame[2] ^= 0x01u;\n        printf(\"damaged valid: %d\\n\", packet_check(frame, len));\n    }\n    printf(\"small buffer: %u\\n\", (unsigned)packet_encode(data, n, frame, 3));\n    return 0;\n}\n//// packet.h\n#ifndef PACKET_H\n#define PACKET_H\n\n#include <stdint.h>                     /* uint8_t */\n#include <stddef.h>                     /* size_t */\n#include <stdbool.h>                    /* bool */\n\n#define PACKET_START 0x7Eu\n\n/* Frame: start, length, data, sum of data mod 256. Returns the frame length or 0 if out is too small. */\nsize_t packet_encode(const uint8_t *data, size_t len, uint8_t *out, size_t out_size);\nbool packet_check(const uint8_t *frame, size_t len);\n\n#endif\n//// packet.c\n#include \"packet.h\"\n\nstatic uint8_t packet_sum(const uint8_t *data, size_t len)\n{\n    unsigned sum = 0;\n\n    for (size_t i = 0; i < len; i++) {\n        sum += data[i];\n    }\n    return (uint8_t)(sum & 0xFFu);\n}\n\nsize_t packet_encode(const uint8_t *data, size_t len, uint8_t *out, size_t out_size)\n{\n    if (len > 255 || out_size < len + 3) {\n        return 0;\n    }\n    out[0] = PACKET_START;\n    out[1] = (uint8_t)len;\n    for (size_t i = 0; i < len; i++) {\n        out[2 + i] = data[i];\n    }\n    out[2 + len] = packet_sum(data, len);\n    return len + 3;\n}\n\nbool packet_check(const uint8_t *frame, size_t len)\n{\n    return len >= 3 && frame[0] == PACKET_START && frame[1] == len - 3 &&\n           frame[len - 1] == packet_sum(frame + 2, len - 3);\n}\n",
+     "tests": [
+      {
+       "stdin": "01 02 03\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "7E 03 01 02 03 06\nvalid: 1\ndamaged valid: 0\nsmall buffer: 0\n"
+      },
+      {
+       "stdin": "FF FF 10\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "7E 03 FF FF 10 0E\nvalid: 1\ndamaged valid: 0\nsmall buffer: 0\n"
+      }
+     ],
+     "hints": [
+      "Заголовок, включённый первым, не может рассчитывать на чужие `#include`: `uint8_t` из `<stdint.h>`, `size_t` из `<stddef.h>`, `bool` из `<stdbool.h>` он включает сам."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "require",
+       "re": "#ifndef\\s+PACKET_H",
+       "text": "Защитите packet.h от повторного включения."
+      }
+     ]
+    }
+   ],
+   "files": {}
+  },
+  "des-3-2": {
+   "id": "des-3-2",
+   "title": "Варианты без #ifdef",
+   "summary": "Как появляется «ад #ifdef», избежать вариантов стандартной функцией, вынести платформенный вызов в отдельную функцию, одна функция — одно условие, слой абстракции с одним интерфейсом, отдельный файл на вариант, выбор варианта при сборке и при выполнении.",
+   "sources": "Preschern C. «Fluent C» (2022), гл. 9 («Escaping #ifdef Hell»: Avoid Variants, Isolated Primitives, Atomic Primitives, Abstraction Layer, Split Variant Implementations); Тарасов А. «Си для встраиваемых систем» (2019), «Библиотеки МК» (слой аппаратной абстракции HAL)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Как это начинается\n\nПрограмма должна работать на Windows и Linux, на двух платах, с отладочной печатью и без. Самое быстрое — поставить `#ifdef` прямо там, где различие (урок [Условная компиляция](#/l/conditional-compilation)):\n\n"
+    },
+    {
+     "type": "code",
+     "code": "int settings_save(const settings_t *s)\n{\n#ifdef _WIN32\n    HANDLE f = CreateFileA(SETTINGS_PATH, ...);\n#else\n    int f = open(SETTINGS_PATH, O_WRONLY | O_CREAT, 0644);\n#endif\n#ifdef DEBUG\n    printf(\"saving %d bytes\\n\", (int)sizeof *s);\n#endif\n#if defined(BOARD_V2) && !defined(NO_CRC)\n    s->crc = crc16(s, offsetof(settings_t, crc));\n#endif\n    ...\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nЧерез год вариантов десять, условия вложены, и никто не знает, какие сочетания вообще компилируются: в каждой сборке видна лишь одна ветвь, остальные могут годами содержать ошибки. Код **читается** только с карандашом. Это и называют «адом `#ifdef`».\n\nВыход — шаг за шагом собрать различия в одном месте.\n\n## Избежать вариантов\n\nСамый дешёвый шаг: проверить, нужен ли вариант вообще (*avoid variants*). Часто на разных платформах есть **стандартная** функция с тем же смыслом: `fopen` вместо `CreateFile` и `open`, `memcpy` вместо самописного копирования под каждый процессор, `<stdint.h>` вместо `#ifdef` с размерами типов. Стандартная библиотека и есть готовый слой абстракции.\n\n## Вынести примитив\n\nЕсли варианта не избежать, платформенный код выносят в **отдельную функцию** с платформенно-независимым именем (*isolated primitives*). Сам алгоритм больше не видит различий:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\n#define PLATFORM_SIMULATOR                  /* chosen by the build */\n\n/* ---- primitives: the only place that knows the platform */\nstatic void led_write(int on)\n{\n#ifdef PLATFORM_SIMULATOR\n    printf(\"[LED %s]\", on ? \"on\" : \"off\");\n#else\n    GPIO->OUT = on ? (GPIO->OUT | LED_PIN) : (GPIO->OUT & ~LED_PIN);\n#endif\n}\n\nstatic void delay_ticks(int n)\n{\n#ifdef PLATFORM_SIMULATOR\n    printf(\" ~%d~ \", n);\n#else\n    timer_wait(n);\n#endif\n}\n\n/* ---- the logic: no #ifdef at all */\nstatic void blink_code(int code)\n{\n    for (int i = 0; i < code; i++) {\n        led_write(1);\n        delay_ticks(2);\n        led_write(0);\n        delay_ticks(1);\n    }\n    printf(\"\\n\");\n}\n\nint main(void)\n{\n    blink_code(3);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПравило *atomic primitives*: в функции-примитиве **одно** условие и ничего больше. Если в примитиве начали появляться вложенные `#ifdef` — его делят на два примитива.\n\n## Слой абстракции\n\nПримитивы собирают в модуль с одним заголовком — **слой абстракции** (*abstraction layer*): `os.h` с `os_sleep`, `os_time`, `os_file_open`; `hal.h` с `hal_led`, `hal_uart_send`. Остальная программа включает только его. Так устроены HAL у производителей микроконтроллеров, SDL для игр, слой переносимости FreeRTOS (`port.c`).\n\n## Отдельный файл на вариант\n\nПоследний шаг — убрать `#ifdef` и из слоя: на каждый вариант — **свой файл** реализации (*split variant implementations*), а выбирает система сборки:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nos/os.h            one interface\nos/os_windows.c    built only for Windows\nos/os_posix.c      built only for Linux and macOS\nos/os_sim.c        built for tests on the computer\n```"
+    },
+    {
+     "type": "md",
+     "text": "```text\n# Makefile: the variant is chosen here, not in the code\nifeq ($(TARGET),windows)\n  SRC += os/os_windows.c\nelse\n  SRC += os/os_posix.c\nendif\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nВ каждом файле — обычный код без условий, который можно читать и проверять. А отдельный файл для тестов на компьютере даёт двойников (урок [Двойники](#/l/des-3-4)) почти даром.\n\n## Выбор при выполнении\n\nИногда вариант известен только при запуске: какая плата подключена, какой датчик ответил на шине. Тогда слой абстракции — **таблица функций** (урок [Гибкий интерфейс](#/l/des-2-1)), и программа выбирает таблицу по найденному устройству:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <string.h>\n\ntypedef struct {\n    const char *name;\n    int (*read_raw)(void);\n    int (*to_celsius)(int raw);\n} temp_sensor_t;\n\nstatic int a_read(void) { return 412; }\nstatic int a_conv(int raw) { return raw / 16; }\nstatic int b_read(void) { return 2750; }\nstatic int b_conv(int raw) { return (raw - 2730) / 1; }\n\nstatic const temp_sensor_t sensors[] = {\n    { \"TMP-A\", a_read, a_conv },\n    { \"TMP-B\", b_read, b_conv },\n};\n\n/* Returns the table for the detected sensor or NULL. */\nstatic const temp_sensor_t *detect(const char *id)\n{\n    for (size_t i = 0; i < sizeof sensors / sizeof sensors[0]; i++) {\n        if (strcmp(sensors[i].name, id) == 0) {\n            return &sensors[i];\n        }\n    }\n    return NULL;\n}\n\nint main(void)\n{\n    const char *found[] = { \"TMP-B\", \"TMP-A\", \"XYZ\" };\n\n    for (int i = 0; i < 3; i++) {\n        const temp_sensor_t *s = detect(found[i]);\n\n        if (s == NULL) {\n            printf(\"%s: unknown sensor\\n\", found[i]);\n        } else {\n            printf(\"%s: %d C\\n\", s->name, s->to_celsius(s->read_raw()));\n        }\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n| Когда известен вариант | Чем выбирают |\n|---|---|\n| никогда не нужен | стандартной функцией |\n| при сборке | отдельным файлом реализации |\n| при выполнении | таблицей функций |\n| `#ifdef` в логике | никогда |\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Что делают первым, встретив платформенное различие?",
+       "code": "",
+       "options": [
+        {
+         "text": "ищут стандартную функцию, которая подходит везде",
+         "ok": true
+        },
+        {
+         "text": "ставят #ifdef",
+         "ok": false
+        },
+        {
+         "text": "пишут отдельную программу",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Сколько условий должно быть в функции-примитиве?",
+       "code": "",
+       "options": [],
+       "answers": [
+        "1"
+       ],
+       "explain": ""
+      },
+      {
+       "q": "Вариант зависит от того, какой датчик ответил на шине. Чем его выбирают?",
+       "code": "",
+       "options": [
+        {
+         "text": "таблицей функций при выполнении",
+         "ok": true
+        },
+        {
+         "text": "#ifdef",
+         "ok": false
+        },
+        {
+         "text": "отдельным файлом при сборке",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему код с множеством #ifdef опасен?",
+       "code": "",
+       "options": [
+        {
+         "text": "в каждой сборке компилируется только одна ветвь, остальные не проверяются",
+         "ok": true
+        },
+        {
+         "text": "он медленнее работает",
+         "ok": false
+        },
+        {
+         "text": "препроцессор не понимает вложенных условий",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-3-3",
+     "title": "Упражнение D3-3. Слой абстракции",
+     "text": "Приложение сохраняет значение на одной из двух «платформ», которая выбирается при выполнении. Опишите две таблицы `platform_t`:\n\n- `ram_platform` — пишет в массив из 4 ячеек: `write` в ячейку `0…3` сохраняет и возвращает 0, другой номер — −1; `read` возвращает сохранённое (или −1 для неверного номера); имя `\"ram\"`;\n- `log_platform` — ничего не хранит: `write` печатает `  log: slot N = V` и возвращает 0, `read` возвращает −1; имя `\"log\"`.\n\nФункция `app_save` готова и пользуется только таблицей. Условной компиляции быть не должно. Ввод: `платформа ячейка значение`.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\ntypedef struct {\n    const char *name;\n    int (*write)(int slot, int value);\n    int (*read)(int slot);\n} platform_t;\n\n/* Write ram_platform and log_platform here. */\nstatic const platform_t ram_platform = { \"ram\", NULL, NULL };\nstatic const platform_t log_platform = { \"log\", NULL, NULL };\n\n/* ---- the application: knows only platform_t */\nstatic void app_save(const platform_t *p, int slot, int value)\n{\n    if (p->write == NULL || p->read == NULL) {\n        printf(\"%s: not implemented\\n\", p->name);\n        return;\n    }\n    int rc = p->write(slot, value);\n\n    printf(\"%s: write %d -> %s, read back %d\\n\", p->name, slot, rc == 0 ? \"ok\" : \"error\", p->read(slot));\n}\n\nint main(void)\n{\n    char name[8];\n    int slot, value;\n\n    while (scanf(\"%7s %d %d\", name, &slot, &value) == 3) {\n        app_save(strcmp(name, \"ram\") == 0 ? &ram_platform : &log_platform, slot, value);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\ntypedef struct {\n    const char *name;\n    int (*write)(int slot, int value);\n    int (*read)(int slot);\n} platform_t;\n\n/* ---- variant 1: memory */\nstatic int ram_cells[4];\n\nstatic int ram_write(int slot, int value)\n{\n    if (slot < 0 || slot >= 4) {\n        return -1;\n    }\n    ram_cells[slot] = value;\n    return 0;\n}\n\nstatic int ram_read(int slot)\n{\n    return (slot >= 0 && slot < 4) ? ram_cells[slot] : -1;\n}\n\n/* ---- variant 2: only a log */\nstatic int log_write(int slot, int value)\n{\n    printf(\"  log: slot %d = %d\\n\", slot, value);\n    return 0;\n}\n\nstatic int log_read(int slot)\n{\n    (void)slot;\n    return -1;\n}\n\nstatic const platform_t ram_platform = { \"ram\", ram_write, ram_read };\nstatic const platform_t log_platform = { \"log\", log_write, log_read };\n\n/* ---- the application: knows only platform_t */\nstatic void app_save(const platform_t *p, int slot, int value)\n{\n    if (p->write == NULL || p->read == NULL) {\n        printf(\"%s: not implemented\\n\", p->name);\n        return;\n    }\n    int rc = p->write(slot, value);\n\n    printf(\"%s: write %d -> %s, read back %d\\n\", p->name, slot, rc == 0 ? \"ok\" : \"error\", p->read(slot));\n}\n\nint main(void)\n{\n    char name[8];\n    int slot, value;\n\n    while (scanf(\"%7s %d %d\", name, &slot, &value) == 3) {\n        app_save(strcmp(name, \"ram\") == 0 ? &ram_platform : &log_platform, slot, value);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "ram 1 50 log 1 60 ram 1 70 ram 9 1 log 2 5\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "ram: write 1 -> ok, read back 50\n  log: slot 1 = 60\nlog: write 1 -> ok, read back -1\nram: write 1 -> ok, read back 70\nram: write 9 -> error, read back -1\n  log: slot 2 = 5\nlog: write 2 -> ok, read back -1\n"
+      }
+     ],
+     "hints": [
+      "Для каждой платформы — две `static` функции и таблица с их адресами. Номер ячейки проверяйте до записи в массив."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "#\\s*(if|ifdef|ifndef|elif)\\b",
+       "text": "Варианты выбираются таблицей, без условной компиляции."
+      }
+     ]
+    },
+    {
+     "type": "task",
+     "id": "des-ex-3-4",
+     "title": "Упражнение D3-4. Одно условие на функцию",
+     "text": "Функция `frame_finish` собрана из вложенных `#ifdef`: контрольная сумма бывает простой суммой или CRC-8, а отладочная печать включается отдельно. Перепишите так, чтобы:\n\n- `#if` встречалось **ровно два раза**: одно выбирает функцию `frame_check` (CRC-8 при `USE_CRC == 1`, иначе сумма), другое — макрос `TRACE`;\n- `frame_finish` не содержала условий: она вызывает `frame_check` и `TRACE`.\n\nCRC-8: многочлен 0x07, начальное значение 0, старший бит первым. Настройки заданы в начале файла и не меняются.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\n#define USE_CRC  1\n#define TRACE_ON 1\n\n/* Rewrite this function: two #if in the whole file, none inside frame_finish. */\nstatic uint8_t frame_finish(const uint8_t *data, int len)\n{\n    uint8_t check = 0;\n#if TRACE_ON\n    printf(\"  trace: %d bytes\\n\", len);\n#endif\n    for (int i = 0; i < len; i++) {\n#if USE_CRC == 1\n        check ^= data[i];\n        for (int b = 0; b < 8; b++) {\n#if TRACE_ON\n            if (b == 0 && i == 0) {\n                printf(\"  trace: crc\\n\");\n            }\n#endif\n            check = (check & 0x80u) ? (uint8_t)((check << 1) ^ 0x07u) : (uint8_t)(check << 1);\n        }\n#else\n        check = (uint8_t)(check + data[i]);\n#endif\n    }\n#if TRACE_ON\n    printf(\"  trace: check %02X\\n\", (unsigned)check);\n#endif\n    return check;\n}\n\nint main(void)\n{\n    uint8_t data[32];\n    unsigned b;\n    int n = 0;\n\n    while (n < 32 && scanf(\"%x\", &b) == 1) {\n        data[n++] = (uint8_t)b;\n    }\n    printf(\"check: %02X\\n\", (unsigned)frame_finish(data, n));\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\n#define USE_CRC  1\n#define TRACE_ON 1\n\n/* One condition: the debug channel. */\n#if TRACE_ON\n#define TRACE(...) printf(\"  trace: \" __VA_ARGS__)\n#else\n#define TRACE(...) ((void)0)\n#endif\n\n/* One condition: which check the product uses. */\n#if USE_CRC == 1\nstatic uint8_t frame_check(const uint8_t *data, int len)\n{\n    uint8_t crc = 0;\n\n    TRACE(\"crc\\n\");\n    for (int i = 0; i < len; i++) {\n        crc ^= data[i];\n        for (int b = 0; b < 8; b++) {\n            crc = (crc & 0x80u) ? (uint8_t)((crc << 1) ^ 0x07u) : (uint8_t)(crc << 1);\n        }\n    }\n    return crc;\n}\n#else\nstatic uint8_t frame_check(const uint8_t *data, int len)\n{\n    uint8_t sum = 0;\n\n    for (int i = 0; i < len; i++) {\n        sum = (uint8_t)(sum + data[i]);\n    }\n    return sum;\n}\n#endif\n\n/* No conditions here any more. */\nstatic uint8_t frame_finish(const uint8_t *data, int len)\n{\n    TRACE(\"%d bytes\\n\", len);\n    uint8_t check = frame_check(data, len);\n\n    TRACE(\"check %02X\\n\", (unsigned)check);\n    return check;\n}\n\nint main(void)\n{\n    uint8_t data[32];\n    unsigned b;\n    int n = 0;\n\n    while (n < 32 && scanf(\"%x\", &b) == 1) {\n        data[n++] = (uint8_t)b;\n    }\n    printf(\"check: %02X\\n\", (unsigned)frame_finish(data, n));\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "31 32 33 34 35 36 37 38 39\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "  trace: 9 bytes\n  trace: crc\n  trace: check F4\ncheck: F4\n"
+      },
+      {
+       "stdin": "00 FF\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "  trace: 2 bytes\n  trace: crc\n  trace: check F3\ncheck: F3\n"
+      }
+     ],
+     "hints": [
+      "Отладочная печать — макрос `TRACE(...)`: при включённой печати он раскрывается в `printf`, иначе в `((void)0)`. Проверка — две версии `frame_check` в ветвях одного `#if`."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "#\\s*if[\\s\\S]*#\\s*if[\\s\\S]*#\\s*if",
+       "text": "Условий #if (и #ifdef) должно быть ровно два."
+      },
+      {
+       "kind": "require",
+       "re": "#\\s*if[\\s\\S]*#\\s*if",
+       "text": "Оставьте два условия: выбор проверки и отладочная печать."
+      },
+      {
+       "kind": "forbid",
+       "re": "frame_finish[^{]*\\{[^}]*#",
+       "text": "Внутри frame_finish условий нет."
+      }
+     ]
+    }
+   ],
+   "files": {}
+  },
+  "des-3-3": {
+   "id": "des-3-3",
+   "title": "Модульные тесты",
+   "summary": "Что такое модульный тест, маленький тестовый каркас на макросах, проверки с ожидаемым и полученным значением, структура «подготовить — выполнить — проверить», имена тестов, что проверять, цикл разработки через тесты «красный — зелёный — улучшить», тесты прошивки на компьютере.",
+   "sources": "Grenning J. «Test Driven Development for Embedded C» (2011), гл. 1–3 («Test-Driven Development», «Test-Driving Tools and Conventions», «Starting a C Module»), прил. «Unity Quick Reference»; Preschern C. «Fluent C» (2022), гл. 12",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Зачем\n\nМодульный тест — маленькая программа, которая вызывает функции **одного** модуля и сверяет результат с ожидаемым. Тестов много, они быстрые и запускаются после каждого изменения. Их польза:\n\n- ошибка находится через секунды после того, как её сделали, а не на испытаниях через месяц;\n- модуль можно смело переделывать: тесты скажут, если что-то сломалось;\n- тест — точное описание того, что модуль обещает, которое не устаревает.\n\nДля Си есть готовые каркасы — Unity, CppUTest, Check, cmocka. Устроены они просто, и маленький каркас можно написать самому.\n\n## Каркас из трёх макросов\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <string.h>\n\n/* ---- a tiny test framework */\nstatic int tests_run, tests_failed, current_failed;\nstatic const char *current_test;\n\n#define CHECK_EQ_INT(expected, actual) do {                                          \\\n        long e_ = (long)(expected), a_ = (long)(actual);                              \\\n        if (e_ != a_) {                                                               \\\n            printf(\"FAIL %s: %s is %ld, expected %ld\\n\", current_test, #actual, a_, e_); \\\n            current_failed = 1;                                                       \\\n        }                                                                             \\\n    } while (0)\n\n#define RUN_TEST(fn) do {                                                             \\\n        current_test = #fn;                                                           \\\n        current_failed = 0;                                                           \\\n        fn();                                                                         \\\n        tests_run++;                                                                  \\\n        tests_failed += current_failed;                                               \\\n    } while (0)\n\n/* ---- the code under test (with a bug) */\nstatic int clamp(int v, int lo, int hi)\n{\n    if (v < lo) {\n        return lo;\n    }\n    if (v >= hi) {\n        return hi - 1;                  /* the bug: hi is allowed */\n    }\n    return v;\n}\n\n/* ---- the tests */\nstatic void test_value_inside_is_unchanged(void)\n{\n    CHECK_EQ_INT(5, clamp(5, 0, 10));\n}\n\nstatic void test_value_below_becomes_lo(void)\n{\n    CHECK_EQ_INT(0, clamp(-3, 0, 10));\n}\n\nstatic void test_value_above_becomes_hi(void)\n{\n    CHECK_EQ_INT(10, clamp(42, 0, 10));\n}\n\nstatic void test_hi_itself_is_allowed(void)\n{\n    CHECK_EQ_INT(10, clamp(10, 0, 10));\n}\n\nint main(void)\n{\n    RUN_TEST(test_value_inside_is_unchanged);\n    RUN_TEST(test_value_below_becomes_lo);\n    RUN_TEST(test_value_above_becomes_hi);\n    RUN_TEST(test_hi_itself_is_allowed);\n    printf(\"%d tests, %d failed\\n\", tests_run, tests_failed);\n    return tests_failed != 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nЧто здесь важно:\n\n- `#actual` превращает выражение в строку (урок [Операции # и ##](#/l/macro-tricks)): в сообщении видно, **что** проверялось;\n- значения вычисляются **один раз** в локальные переменные — проверка не вызывает функцию дважды;\n- `do { … } while (0)` делает макрос одной инструкцией, его можно ставить после `if`;\n- проверка не останавливает тест, но тест отмечается проваленным; код завершения ненулевой, если провален хоть один — так тесты встраивают в сборку.\n\n## Как устроен хороший тест\n\nКаждый тест — три части (*arrange, act, assert*):\n\n1. **Подготовить**: создать объект, задать начальное состояние.\n2. **Выполнить**: одно действие, которое проверяется.\n3. **Проверить**: результат и состояние.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "static void test_full_ring_loses_the_oldest(void)\n{\n    ring_t r;                           /* arrange */\n    ring_init(&r);\n    for (int i = 1; i <= 4; i++) {\n        ring_put(&r, i);\n    }\n\n    ring_put(&r, 5);                    /* act */\n\n    CHECK_EQ_INT(4, ring_count(&r));    /* assert */\n    CHECK_EQ_INT(2, ring_get(&r, 0));\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПравила:\n\n- один тест — **одно поведение**; имя говорит, какое: `test_full_ring_loses_the_oldest`, а не `test_ring_3`;\n- тесты **независимы**: каждый готовит своё состояние и не рассчитывает на порядок запуска;\n- тест не печатает ничего, пока всё хорошо, — внимание достаётся только провалам;\n- проверяют **поведение** через интерфейс модуля, а не его внутренние поля: иначе любая переделка ломает тесты.\n\n## Что проверять\n\n- обычный случай;\n- **границы**: пусто, один элемент, ровно полный, на единицу больше (урок [Испытания](#/l/emb-3-6));\n- ошибки: каждый код ошибки, который модуль обещает вернуть;\n- то, что уже ломалось: найденная ошибка сначала превращается в тест, который падает, и только потом исправляется.\n\n## Сначала тест\n\nРазработка через тесты (*test-driven development*, TDD) переворачивает порядок. Короткий цикл в несколько минут:\n\n1. **Красный**: написать маленький тест на поведение, которого ещё нет. Убедиться, что он **падает** — значит, тест действительно что-то проверяет.\n2. **Зелёный**: написать самый простой код, с которым тест проходит. Даже если он пока наивный.\n3. **Улучшить**: убрать повторы, дать хорошие имена — тесты охраняют от поломок.\n\nЧто даёт такой порядок: у каждой строки модуля есть причина — тест; интерфейс сразу проектируется удобным для вызова, потому что первым его вызывает тест; модуль получается проверяемым — без глобального состояния и зависимостей от железа.\n\n## Прошивка на компьютере\n\nКод прошивки тоже тестируют на компьютере, а не на плате: там тесты идут за секунды, их легко отлаживать. Для этого логику отделяют от регистров (урок [Драйверы и HAL](#/l/drivers-hal)), а то, что трогает железо, подменяют **двойниками** — это тема следующего урока. На плате остаются только испытания взаимодействия с настоящим оборудованием.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Зачем в CHECK_EQ_INT значения кладут в локальные переменные?",
+       "code": "",
+       "options": [
+        {
+         "text": "чтобы проверяемое выражение вычислялось один раз",
+         "ok": true
+        },
+        {
+         "text": "так быстрее печать",
+         "ok": false
+        },
+        {
+         "text": "иначе макрос не скомпилируется",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что делают на «красном» шаге TDD?",
+       "code": "",
+       "options": [
+        {
+         "text": "пишут тест на новое поведение и убеждаются, что он падает",
+         "ok": true
+        },
+        {
+         "text": "исправляют все предупреждения",
+         "ok": false
+        },
+        {
+         "text": "пишут код модуля целиком",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Найдена ошибка в модуле. Что делают сначала по правилам TDD?",
+       "code": "",
+       "options": [
+        {
+         "text": "пишут тест, который её показывает и падает",
+         "ok": true
+        },
+        {
+         "text": "исправляют и запускают программу",
+         "ok": false
+        },
+        {
+         "text": "удаляют старые тесты",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему тест проверяет поведение через интерфейс, а не поля структуры?",
+       "code": "",
+       "options": [
+        {
+         "text": "иначе любая переделка внутри сломает тесты",
+         "ok": true
+        },
+        {
+         "text": "поля нельзя читать в тестах",
+         "ok": false
+        },
+        {
+         "text": "так тест короче",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-3-5",
+     "title": "Упражнение D3-5. Свой каркас",
+     "text": "Допишите тестовый каркас — три макроса и итог:\n\n- `CHECK(cond)` — если условие ложно: `  FAIL имя_теста: текст_условия`;\n- `CHECK_EQ_STR(expected, actual)` — строки (`NULL` допустим с обеих сторон, равны два `NULL`): `  FAIL имя_теста: текст_actual is \"…\", expected \"…\"` (`NULL` печатать как `NULL` без кавычек);\n- `RUN_TEST(fn)` — выполнить, считать тесты и проваленные (тест провален, если провалилась хоть одна проверка);\n- в конце `main` печатает итог: `N tests, M failed`.\n\nПроверяемая функция `skip_spaces` и тесты готовы; одна проверка в тестах намеренно неверна.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n#include <ctype.h>\n\nstatic int tests_run, tests_failed, current_failed;\nstatic const char *current_test;\n\n#define CHECK(cond) ((void)0)\n#define CHECK_EQ_STR(expected, actual) ((void)0)\n#define RUN_TEST(fn) ((void)0)\n\n/* ---- the code under test */\nstatic const char *skip_spaces(const char *s)\n{\n    if (s == NULL) {\n        return NULL;\n    }\n    while (isspace((unsigned char)*s)) {\n        s++;\n    }\n    return s;\n}\n\n/* ---- the tests */\nstatic void test_no_spaces(void)        { CHECK_EQ_STR(\"abc\", skip_spaces(\"abc\")); }\nstatic void test_leading_spaces(void)   { CHECK_EQ_STR(\"abc \", skip_spaces(\"  \\tabc \")); }\nstatic void test_only_spaces(void)      { CHECK_EQ_STR(\"\", skip_spaces(\"   \")); CHECK(*skip_spaces(\"   \") == '\\0'); }\nstatic void test_null(void)             { CHECK_EQ_STR(NULL, skip_spaces(NULL)); }\nstatic void test_wrong_on_purpose(void) { CHECK_EQ_STR(\"x\", skip_spaces(\" y\")); CHECK(skip_spaces(NULL) != NULL); }\n\nint main(void)\n{\n    RUN_TEST(test_no_spaces);\n    RUN_TEST(test_leading_spaces);\n    RUN_TEST(test_only_spaces);\n    RUN_TEST(test_null);\n    RUN_TEST(test_wrong_on_purpose);\n    printf(\"%d tests, %d failed\\n\", tests_run, tests_failed);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n#include <ctype.h>\n\nstatic int tests_run, tests_failed, current_failed;\nstatic const char *current_test;\n\n#define CHECK(cond) do {                                                     \\\n        if (!(cond)) {                                                       \\\n            printf(\"  FAIL %s: %s\\n\", current_test, #cond);                  \\\n            current_failed = 1;                                              \\\n        }                                                                    \\\n    } while (0)\n\n/* Prints a string in quotes, or NULL without them. */\nstatic void print_str(const char *s)\n{\n    if (s == NULL) {\n        printf(\"NULL\");\n    } else {\n        printf(\"\\\"%s\\\"\", s);\n    }\n}\n\n#define CHECK_EQ_STR(expected, actual) do {                                  \\\n        const char *e_ = (expected), *a_ = (actual);                         \\\n        if (!((e_ == NULL && a_ == NULL) ||                                  \\\n              (e_ != NULL && a_ != NULL && strcmp(e_, a_) == 0))) {          \\\n            printf(\"  FAIL %s: %s is \", current_test, #actual);              \\\n            print_str(a_);                                                   \\\n            printf(\", expected \");                                           \\\n            print_str(e_);                                                   \\\n            printf(\"\\n\");                                                    \\\n            current_failed = 1;                                              \\\n        }                                                                    \\\n    } while (0)\n\n#define RUN_TEST(fn) do {                                                    \\\n        current_test = #fn;                                                  \\\n        current_failed = 0;                                                  \\\n        fn();                                                                \\\n        tests_run++;                                                         \\\n        tests_failed += current_failed;                                      \\\n    } while (0)\n\n/* ---- the code under test */\nstatic const char *skip_spaces(const char *s)\n{\n    if (s == NULL) {\n        return NULL;\n    }\n    while (isspace((unsigned char)*s)) {\n        s++;\n    }\n    return s;\n}\n\n/* ---- the tests */\nstatic void test_no_spaces(void)        { CHECK_EQ_STR(\"abc\", skip_spaces(\"abc\")); }\nstatic void test_leading_spaces(void)   { CHECK_EQ_STR(\"abc \", skip_spaces(\"  \\tabc \")); }\nstatic void test_only_spaces(void)      { CHECK_EQ_STR(\"\", skip_spaces(\"   \")); CHECK(*skip_spaces(\"   \") == '\\0'); }\nstatic void test_null(void)             { CHECK_EQ_STR(NULL, skip_spaces(NULL)); }\nstatic void test_wrong_on_purpose(void) { CHECK_EQ_STR(\"x\", skip_spaces(\" y\")); CHECK(skip_spaces(NULL) != NULL); }\n\nint main(void)\n{\n    RUN_TEST(test_no_spaces);\n    RUN_TEST(test_leading_spaces);\n    RUN_TEST(test_only_spaces);\n    RUN_TEST(test_null);\n    RUN_TEST(test_wrong_on_purpose);\n    printf(\"%d tests, %d failed\\n\", tests_run, tests_failed);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "",
+       "args": [],
+       "argv0": "",
+       "stdout": "  FAIL test_wrong_on_purpose: skip_spaces(\" y\") is \"y\", expected \"x\"\n  FAIL test_wrong_on_purpose: skip_spaces(NULL) != NULL\n5 tests, 1 failed\n"
+      }
+     ],
+     "hints": [
+      "Каждый макрос — `do { … } while (0)`. Имя теста и текст условия даёт операция `#`. Для печати строки или `NULL` удобна маленькая вспомогательная функция."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "des-ex-3-6",
+     "title": "Упражнение D3-6. Код по готовым тестам",
+     "text": "Тесты написаны раньше модуля — как в TDD. Напишите модуль **множества маленьких чисел** (0…63) на двух 32-битных словах — так он работает на любом процессоре и без `long long`:\n\n- `void set_clear(set_t *s)`, `bool set_add(set_t *s, int v)` (`false`, если `v` вне 0…63), `bool set_has(const set_t *s, int v)` (`false` вне диапазона), `void set_remove(set_t *s, int v)`, `int set_count(const set_t *s)`, `int set_min(const set_t *s)` (−1 для пустого).\n\nТесты в `main` не меняйте; когда всё готово, они печатают только итог.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n#include <stdbool.h>\n\ntypedef struct {\n    uint32_t word[2];\n} set_t;\n\nvoid set_clear(set_t *s) { (void)s; }\nbool set_add(set_t *s, int v) { (void)s; (void)v; return false; }\nbool set_has(const set_t *s, int v) { (void)s; (void)v; return false; }\nvoid set_remove(set_t *s, int v) { (void)s; (void)v; }\nint set_count(const set_t *s) { (void)s; return 0; }\nint set_min(const set_t *s) { (void)s; return 0; }\n\n/* ---- the tests: do not change */\nstatic int run, failed, cur;\nstatic const char *name;\n#define CHECK(c) do { if (!(c)) { printf(\"  FAIL %s: %s\\n\", name, #c); cur = 1; } } while (0)\n#define RUN(t) do { name = #t; cur = 0; t(); run++; failed += cur; } while (0)\n\nstatic void test_new_set_is_empty(void) { set_t s; set_clear(&s); CHECK(set_count(&s) == 0); CHECK(set_min(&s) == -1); CHECK(!set_has(&s, 0)); }\nstatic void test_add_and_has(void) { set_t s; set_clear(&s); CHECK(set_add(&s, 5)); CHECK(set_has(&s, 5)); CHECK(!set_has(&s, 4)); }\nstatic void test_both_words(void) { set_t s; set_clear(&s); set_add(&s, 31); set_add(&s, 32); set_add(&s, 63); CHECK(set_has(&s, 31)); CHECK(set_has(&s, 32)); CHECK(set_has(&s, 63)); CHECK(set_count(&s) == 3); }\nstatic void test_add_twice_counts_once(void) { set_t s; set_clear(&s); set_add(&s, 7); set_add(&s, 7); CHECK(set_count(&s) == 1); }\nstatic void test_out_of_range(void) { set_t s; set_clear(&s); CHECK(!set_add(&s, 64)); CHECK(!set_add(&s, -1)); CHECK(!set_has(&s, 64)); CHECK(!set_has(&s, -1)); CHECK(set_count(&s) == 0); }\nstatic void test_remove(void) { set_t s; set_clear(&s); set_add(&s, 40); set_add(&s, 2); set_remove(&s, 40); set_remove(&s, 41); CHECK(!set_has(&s, 40)); CHECK(set_count(&s) == 1); }\nstatic void test_min(void) { set_t s; set_clear(&s); set_add(&s, 50); set_add(&s, 33); CHECK(set_min(&s) == 33); set_add(&s, 0); CHECK(set_min(&s) == 0); }\n\nint main(void)\n{\n    RUN(test_new_set_is_empty);\n    RUN(test_add_and_has);\n    RUN(test_both_words);\n    RUN(test_add_twice_counts_once);\n    RUN(test_out_of_range);\n    RUN(test_remove);\n    RUN(test_min);\n    printf(\"%d tests, %d failed\\n\", run, failed);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n#include <stdbool.h>\n\ntypedef struct {\n    uint32_t word[2];\n} set_t;\n\n/* The word and the bit of value v; v must be in 0..63. */\n#define WORD(v) ((v) / 32)\n#define BIT(v)  (1u << ((v) % 32))\n\nvoid set_clear(set_t *s)\n{\n    s->word[0] = 0u;\n    s->word[1] = 0u;\n}\n\nbool set_add(set_t *s, int v)\n{\n    if (v < 0 || v > 63) {\n        return false;\n    }\n    s->word[WORD(v)] |= BIT(v);\n    return true;\n}\n\nbool set_has(const set_t *s, int v)\n{\n    return v >= 0 && v <= 63 && (s->word[WORD(v)] & BIT(v)) != 0u;\n}\n\nvoid set_remove(set_t *s, int v)\n{\n    if (v >= 0 && v <= 63) {\n        s->word[WORD(v)] &= ~BIT(v);\n    }\n}\n\nint set_count(const set_t *s)\n{\n    int n = 0;\n\n    for (int w = 0; w < 2; w++) {\n        for (uint32_t x = s->word[w]; x != 0u; x &= x - 1u) {\n            n++;                        /* x & (x - 1) clears the lowest set bit */\n        }\n    }\n    return n;\n}\n\nint set_min(const set_t *s)\n{\n    for (int v = 0; v < 64; v++) {\n        if (set_has(s, v)) {\n            return v;\n        }\n    }\n    return -1;\n}\n\n/* ---- the tests: do not change */\nstatic int run, failed, cur;\nstatic const char *name;\n#define CHECK(c) do { if (!(c)) { printf(\"  FAIL %s: %s\\n\", name, #c); cur = 1; } } while (0)\n#define RUN(t) do { name = #t; cur = 0; t(); run++; failed += cur; } while (0)\n\nstatic void test_new_set_is_empty(void) { set_t s; set_clear(&s); CHECK(set_count(&s) == 0); CHECK(set_min(&s) == -1); CHECK(!set_has(&s, 0)); }\nstatic void test_add_and_has(void) { set_t s; set_clear(&s); CHECK(set_add(&s, 5)); CHECK(set_has(&s, 5)); CHECK(!set_has(&s, 4)); }\nstatic void test_both_words(void) { set_t s; set_clear(&s); set_add(&s, 31); set_add(&s, 32); set_add(&s, 63); CHECK(set_has(&s, 31)); CHECK(set_has(&s, 32)); CHECK(set_has(&s, 63)); CHECK(set_count(&s) == 3); }\nstatic void test_add_twice_counts_once(void) { set_t s; set_clear(&s); set_add(&s, 7); set_add(&s, 7); CHECK(set_count(&s) == 1); }\nstatic void test_out_of_range(void) { set_t s; set_clear(&s); CHECK(!set_add(&s, 64)); CHECK(!set_add(&s, -1)); CHECK(!set_has(&s, 64)); CHECK(!set_has(&s, -1)); CHECK(set_count(&s) == 0); }\nstatic void test_remove(void) { set_t s; set_clear(&s); set_add(&s, 40); set_add(&s, 2); set_remove(&s, 40); set_remove(&s, 41); CHECK(!set_has(&s, 40)); CHECK(set_count(&s) == 1); }\nstatic void test_min(void) { set_t s; set_clear(&s); set_add(&s, 50); set_add(&s, 33); CHECK(set_min(&s) == 33); set_add(&s, 0); CHECK(set_min(&s) == 0); }\n\nint main(void)\n{\n    RUN(test_new_set_is_empty);\n    RUN(test_add_and_has);\n    RUN(test_both_words);\n    RUN(test_add_twice_counts_once);\n    RUN(test_out_of_range);\n    RUN(test_remove);\n    RUN(test_min);\n    printf(\"%d tests, %d failed\\n\", run, failed);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "",
+       "args": [],
+       "argv0": "",
+       "stdout": "7 tests, 0 failed\n"
+      }
+     ],
+     "hints": [
+      "Число `v` живёт в слове `v / 32`, бит `v % 32`. Сначала добейтесь, чтобы прошёл первый тест, потом следующий — как в цикле TDD."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "des-3-4": {
+   "id": "des-3-4",
+   "title": "Двойники в тестах",
+   "summary": "Модуль и его соседи, подмена при компоновке и через указатели на функции, заглушка, подделка, шпион и мок и чем они отличаются, поддельные часы, мок с ожиданиями и проверкой в конце, когда двойников слишком много.",
+   "sources": "Grenning J. «Test Driven Development for Embedded C» (2011), гл. 7–10 («Introducing Test Doubles», «Spying on the Production Code», «Runtime-Bound Test Doubles», «The Mock Object»); «Design Patterns for Embedded Systems in C», гл. 3.2 («Hardware Proxy Pattern»)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Соседи мешают\n\nМодуль редко работает один: регулятор читает датчик, драйвер пишет в шину, планировщик смотрит на часы. В тесте настоящих соседей нет — нет платы, нет шины, а настоящие часы идут сами и делают тест непредсказуемым. Поэтому соседа заменяют **двойником** (*test double*): кодом с тем же интерфейсом, которым управляет тест.\n\n## Как подменить\n\n**При компоновке.** Модуль вызывает функции из `hal.h`. В прошивку собирают настоящий `hal.c`, в тест — `fake_hal.c` с теми же функциями. Код модуля не меняется вовсе:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "//// test_light.c\n#include <stdio.h>\n#include \"light.h\"\n#include \"fake_hal.h\"\n\nint main(void)\n{\n    fake_hal_set_sensor(500);           /* bright */\n    light_update();\n    printf(\"bright: led %d\\n\", fake_hal_led());\n    fake_hal_set_sensor(40);            /* dark */\n    light_update();\n    printf(\"dark: led %d\\n\", fake_hal_led());\n    printf(\"led writes: %d\\n\", fake_hal_led_writes());\n    return 0;\n}\n//// light.h\n#ifndef LIGHT_H\n#define LIGHT_H\n\nvoid light_update(void);                /* turns the lamp on when it is dark */\n\n#endif\n//// light.c\n#include \"light.h\"\n#include \"hal.h\"\n\n#define DARK 100\n\nvoid light_update(void)\n{\n    hal_led(hal_light_sensor() < DARK);\n}\n//// hal.h\n#ifndef HAL_H\n#define HAL_H\n\nint hal_light_sensor(void);             /* 0..1023 */\nvoid hal_led(int on);\n\n#endif\n//// fake_hal.h\n#ifndef FAKE_HAL_H\n#define FAKE_HAL_H\n\nvoid fake_hal_set_sensor(int value);\nint fake_hal_led(void);\nint fake_hal_led_writes(void);\n\n#endif\n//// fake_hal.c\n#include \"hal.h\"\n#include \"fake_hal.h\"\n\n/* The test double: the same functions as the real hal.c, controlled by the test. */\nstatic int sensor, led, writes;\n\nint hal_light_sensor(void) { return sensor; }\nvoid hal_led(int on)       { led = on; writes++; }\n\nvoid fake_hal_set_sensor(int value) { sensor = value; }\nint fake_hal_led(void)              { return led; }\nint fake_hal_led_writes(void)       { return writes; }\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПлюс: в рабочем коде нет ни строчки для тестов. Минус: одна программа — один вариант соседа.\n\n**При выполнении.** Модуль получает соседа указателем на функцию или таблицей (урок [Гибкий интерфейс](#/l/des-2-1)), тест передаёт двойника. Гибче — в одном тесте можно сменить двойника, — но интерфейс модуля усложняется.\n\n**Препроцессором** (`#define hal_led fake_led`) подменять тоже можно, но это последний вариант: такой код трудно читать.\n\n## Виды двойников\n\n| Двойник | Что делает | Пример |\n|---|---|---|\n| заглушка (*stub*) | возвращает заданное тестом | датчик всегда отвечает 500 |\n| подделка (*fake*) | упрощённая, но работающая реализация | флеш-память в массиве ОЗУ, часы, которые идут по команде теста |\n| шпион (*spy*) | запоминает, как его вызывали | записывает каждое включение светодиода со временем |\n| мок (*mock*) | заранее знает, каких вызовов ждать, и сам сообщает о несовпадении | драйвер дисплея должен записать три регистра именно в таком порядке |\n\nШпион и мок проверяют **вызовы**: что модуль сделал с соседом. Разница в том, кто сравнивает: со шпионом — тест после действия, мок — сам, во время вызова.\n\n## Поддельные часы\n\nВремя — самый частый сосед, и самый неудобный: тест с `sleep` медленный и ненадёжный. Модуль берёт время только через функцию (`hal_now()`), а подделка возвращает переменную, которую двигает тест. Пять секунд работы проверяются за микросекунду, и всегда одинаково.\n\n## Мок с ожиданиями\n\nМок нужен, когда важен **порядок** и **точные аргументы** вызовов: последовательность команд инициализации, протокол обмена. Тест сначала записывает ожидания, потом вызывает модуль, потом спрашивает мок, все ли ожидания исполнены:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "mock_expect_write(0x3C, 0x00, 0xAE);    /* display off */\nmock_expect_write(0x3C, 0x81, 0x7F);    /* contrast */\nmock_expect_write(0x3C, 0x00, 0xAF);    /* display on */\n\ndisplay_init();\n\nCHECK(mock_verify());                   /* every expected call happened, nothing else */\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Когда двойников слишком много\n\nЕсли для теста одного модуля нужно пять двойников, это сигнал о дизайне: модуль знает слишком много соседей. Его делят, а связи заменяют обратными вызовами. Ещё одна ловушка — тест, который проверяет каждый вызов моком: он ломается при любой переделке, даже правильной. Моки берут для протоколов, а для остального проверяют **результат** через подделки.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Чем шпион отличается от мока?",
+       "code": "",
+       "options": [
+        {
+         "text": "шпион записывает вызовы, а сравнивает тест; мок сравнивает сам во время вызова",
+         "ok": true
+        },
+        {
+         "text": "шпион возвращает данные, мок нет",
+         "ok": false
+        },
+        {
+         "text": "ничем",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Флеш-память в тесте реализована массивом в ОЗУ. Какой это двойник?",
+       "code": "",
+       "options": [
+        {
+         "text": "подделка (fake)",
+         "ok": true
+        },
+        {
+         "text": "шпион",
+         "ok": false
+        },
+        {
+         "text": "заглушка",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Как подменить соседа, не меняя рабочий код и не добавляя в него указателей?",
+       "code": "",
+       "options": [
+        {
+         "text": "собрать тест с другим файлом, где те же функции",
+         "ok": true
+        },
+        {
+         "text": "изменить заголовок модуля",
+         "ok": false
+        },
+        {
+         "text": "никак",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Для теста модуля нужны пять двойников. Что это значит?",
+       "code": "",
+       "options": [
+        {
+         "text": "модуль, вероятно, знает слишком много соседей",
+         "ok": true
+        },
+        {
+         "text": "тест написан правильно",
+         "ok": false
+        },
+        {
+         "text": "нужно больше моков",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-3-7",
+     "title": "Упражнение D3-7. Шпион и поддельные часы",
+     "text": "Рабочий модуль `blink` готов: он мигает светодиодом через `hal_led(int on)` и берёт время у `hal_now()`. Напишите двойников:\n\n- **поддельные часы**: `hal_now()` возвращает время, которое ставит тест функцией `fake_time_set(ms)`;\n- **шпион**: `hal_led(on)` запоминает до 16 вызовов — время и состояние; `spy_count()`, `spy_time(i)`, `spy_state(i)`, `spy_reset()`.\n\nТест в `main` готов: он двигает часы и печатает, что записал шпион.",
+     "starter": "#include <stdio.h>\n#include <stdbool.h>\n\n/* ---- the neighbours the production code needs */\nunsigned hal_now(void);\nvoid hal_led(int on);\n\n/* ---- production code: do not change */\nstatic unsigned period, last;\nstatic int state;\n\nstatic void blink_start(unsigned ms)\n{\n    period = ms;\n    last = hal_now();\n    state = 1;\n    hal_led(state);\n}\n\nstatic void blink_stop(void)\n{\n    period = 0;\n    if (state) {\n        state = 0;\n        hal_led(state);\n    }\n}\n\nstatic void blink_tick(void)\n{\n    if (period != 0 && hal_now() - last >= period) {\n        last += period;\n        state = !state;\n        hal_led(state);\n    }\n}\n\n/* ---- your doubles */\nvoid fake_time_set(unsigned ms) { (void)ms; }\nunsigned hal_now(void) { return 0; }\nvoid hal_led(int on) { (void)on; }\nint spy_count(void) { return 0; }\nunsigned spy_time(int i) { (void)i; return 0; }\nint spy_state(int i) { (void)i; return 0; }\nvoid spy_reset(void) { }\n\n/* ---- the test: do not change */\nint main(void)\n{\n    unsigned ms, stop_at;\n\n    if (scanf(\"%u %u\", &ms, &stop_at) != 2) {\n        return 1;\n    }\n    spy_reset();\n    fake_time_set(1000);\n    blink_start(ms);\n    for (unsigned t = 1000; t <= 1000 + stop_at; t += 10) {\n        fake_time_set(t);\n        blink_tick();\n    }\n    blink_stop();\n    printf(\"%d calls:\", spy_count());\n    for (int i = 0; i < spy_count(); i++) {\n        printf(\" %u:%s\", spy_time(i), spy_state(i) ? \"on\" : \"off\");\n    }\n    printf(\"\\n\");\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdbool.h>\n\n/* ---- the neighbours the production code needs */\nunsigned hal_now(void);\nvoid hal_led(int on);\n\n/* ---- production code: do not change */\nstatic unsigned period, last;\nstatic int state;\n\nstatic void blink_start(unsigned ms)\n{\n    period = ms;\n    last = hal_now();\n    state = 1;\n    hal_led(state);\n}\n\nstatic void blink_stop(void)\n{\n    period = 0;\n    if (state) {\n        state = 0;\n        hal_led(state);\n    }\n}\n\nstatic void blink_tick(void)\n{\n    if (period != 0 && hal_now() - last >= period) {\n        last += period;\n        state = !state;\n        hal_led(state);\n    }\n}\n\n/* ---- your doubles */\n#define SPY_SIZE 16\n\nstatic unsigned fake_now;               /* the fake clock: moves only when the test says so */\nstatic unsigned spy_times[SPY_SIZE];\nstatic int spy_states[SPY_SIZE];\nstatic int spy_calls;\n\nvoid fake_time_set(unsigned ms) { fake_now = ms; }\nunsigned hal_now(void) { return fake_now; }\n\n/* The spy: remembers how it was called. */\nvoid hal_led(int on)\n{\n    if (spy_calls < SPY_SIZE) {\n        spy_times[spy_calls] = fake_now;\n        spy_states[spy_calls] = on;\n        spy_calls++;\n    }\n}\n\nint spy_count(void) { return spy_calls; }\nunsigned spy_time(int i) { return (i >= 0 && i < spy_calls) ? spy_times[i] : 0; }\nint spy_state(int i) { return (i >= 0 && i < spy_calls) ? spy_states[i] : 0; }\nvoid spy_reset(void) { spy_calls = 0; }\n\n/* ---- the test: do not change */\nint main(void)\n{\n    unsigned ms, stop_at;\n\n    if (scanf(\"%u %u\", &ms, &stop_at) != 2) {\n        return 1;\n    }\n    spy_reset();\n    fake_time_set(1000);\n    blink_start(ms);\n    for (unsigned t = 1000; t <= 1000 + stop_at; t += 10) {\n        fake_time_set(t);\n        blink_tick();\n    }\n    blink_stop();\n    printf(\"%d calls:\", spy_count());\n    for (int i = 0; i < spy_count(); i++) {\n        printf(\" %u:%s\", spy_time(i), spy_state(i) ? \"on\" : \"off\");\n    }\n    printf(\"\\n\");\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "50 200\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "6 calls: 1000:on 1050:off 1100:on 1150:off 1200:on 1200:off\n"
+      },
+      {
+       "stdin": "300 250\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "2 calls: 1000:on 1250:off\n"
+      },
+      {
+       "stdin": "15 60\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "6 calls: 1000:on 1020:off 1030:on 1050:off 1060:on 1060:off\n"
+      }
+     ],
+     "hints": [
+      "Часы — одна переменная, которую ставит `fake_time_set` и читает `hal_now`. Шпион записывает в массивы время (из тех же поддельных часов) и состояние, пока есть место."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "des-ex-3-8",
+     "title": "Упражнение D3-8. Мок шины",
+     "text": "Драйвер дисплея готов: `display_init()` пишет три регистра, `display_contrast(v)` пишет регистр контраста, только если значение изменилось. Напишите мок функции `i2c_write(addr, reg, value)`:\n\n- `mock_reset()` — забыть ожидания и вызовы;\n- `mock_expect(addr, reg, value)` — добавить ожидание (до 8);\n- `i2c_write(...)` — сравнить со следующим ожиданием. Совпало — дальше. Не совпало — `  mock: call N: got AA/RR/VV, expected AA/RR/VV` (N с 1). Ожиданий больше нет — `  mock: unexpected AA/RR/VV`. Всегда вернуть 0;\n- `bool mock_verify()` — для каждого неисполненного ожидания `  mock: missing AA/RR/VV`; вернуть `true`, если ошибок не было вовсе.\n\nЧисла — две шестнадцатеричные цифры. Тесты в `main` готовы.",
+     "starter": "#include <stdio.h>\n#include <stdbool.h>\n\nint i2c_write(int addr, int reg, int value);\n\n/* ---- production: do not change */\n#define DISPLAY 0x3C\n\nstatic int contrast = -1;\n\nstatic void display_init(void)\n{\n    i2c_write(DISPLAY, 0x00, 0xAE);     /* off */\n    i2c_write(DISPLAY, 0x00, 0xA8);     /* multiplex */\n    i2c_write(DISPLAY, 0x00, 0xAF);     /* on */\n    contrast = -1;\n}\n\nstatic void display_contrast(int v)\n{\n    if (v != contrast) {\n        i2c_write(DISPLAY, 0x81, v);\n        contrast = v;\n    }\n}\n\n/* ---- your mock */\nvoid mock_reset(void) { }\nvoid mock_expect(int addr, int reg, int value) { (void)addr; (void)reg; (void)value; }\nint i2c_write(int addr, int reg, int value) { (void)addr; (void)reg; (void)value; return 0; }\nbool mock_verify(void) { return false; }\n\n/* ---- the tests: do not change */\nint main(void)\n{\n    printf(\"init:\\n\");\n    mock_reset();\n    mock_expect(0x3C, 0x00, 0xAE);\n    mock_expect(0x3C, 0x00, 0xA8);\n    mock_expect(0x3C, 0x00, 0xAF);\n    display_init();\n    printf(\"  %s\\n\", mock_verify() ? \"pass\" : \"fail\");\n\n    printf(\"contrast twice:\\n\");\n    mock_reset();\n    mock_expect(0x3C, 0x81, 0x40);\n    display_contrast(0x40);\n    display_contrast(0x40);\n    printf(\"  %s\\n\", mock_verify() ? \"pass\" : \"fail\");\n\n    printf(\"wrong expectations:\\n\");\n    mock_reset();\n    mock_expect(0x3C, 0x81, 0x7F);\n    mock_expect(0x3C, 0x81, 0x10);\n    display_contrast(0x20);\n    printf(\"  %s\\n\", mock_verify() ? \"pass\" : \"fail\");\n\n    printf(\"nothing expected:\\n\");\n    mock_reset();\n    display_contrast(0x30);\n    printf(\"  %s\\n\", mock_verify() ? \"pass\" : \"fail\");\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdbool.h>\n\nint i2c_write(int addr, int reg, int value);\n\n/* ---- production: do not change */\n#define DISPLAY 0x3C\n\nstatic int contrast = -1;\n\nstatic void display_init(void)\n{\n    i2c_write(DISPLAY, 0x00, 0xAE);     /* off */\n    i2c_write(DISPLAY, 0x00, 0xA8);     /* multiplex */\n    i2c_write(DISPLAY, 0x00, 0xAF);     /* on */\n    contrast = -1;\n}\n\nstatic void display_contrast(int v)\n{\n    if (v != contrast) {\n        i2c_write(DISPLAY, 0x81, v);\n        contrast = v;\n    }\n}\n\n/* ---- your mock */\n#define MOCK_MAX 8\n\ntypedef struct {\n    int addr, reg, value;\n} call_t;\n\nstatic call_t expected[MOCK_MAX];\nstatic int expected_count, next_call, errors;\n\nvoid mock_reset(void)\n{\n    expected_count = 0;\n    next_call = 0;\n    errors = 0;\n}\n\nvoid mock_expect(int addr, int reg, int value)\n{\n    if (expected_count < MOCK_MAX) {\n        call_t c = { addr, reg, value };\n\n        expected[expected_count++] = c;\n    }\n}\n\nint i2c_write(int addr, int reg, int value)\n{\n    if (next_call >= expected_count) {\n        printf(\"  mock: unexpected %02X/%02X/%02X\\n\", addr, reg, value);\n        errors++;\n        return 0;\n    }\n    const call_t *e = &expected[next_call];\n\n    if (e->addr != addr || e->reg != reg || e->value != value) {\n        printf(\"  mock: call %d: got %02X/%02X/%02X, expected %02X/%02X/%02X\\n\",\n               next_call + 1, addr, reg, value, e->addr, e->reg, e->value);\n        errors++;\n    }\n    next_call++;                        /* the expectation is used up either way */\n    return 0;\n}\n\nbool mock_verify(void)\n{\n    for (int i = next_call; i < expected_count; i++) {\n        printf(\"  mock: missing %02X/%02X/%02X\\n\", expected[i].addr, expected[i].reg, expected[i].value);\n        errors++;\n    }\n    return errors == 0;\n}\n\n/* ---- the tests: do not change */\nint main(void)\n{\n    printf(\"init:\\n\");\n    mock_reset();\n    mock_expect(0x3C, 0x00, 0xAE);\n    mock_expect(0x3C, 0x00, 0xA8);\n    mock_expect(0x3C, 0x00, 0xAF);\n    display_init();\n    printf(\"  %s\\n\", mock_verify() ? \"pass\" : \"fail\");\n\n    printf(\"contrast twice:\\n\");\n    mock_reset();\n    mock_expect(0x3C, 0x81, 0x40);\n    display_contrast(0x40);\n    display_contrast(0x40);\n    printf(\"  %s\\n\", mock_verify() ? \"pass\" : \"fail\");\n\n    printf(\"wrong expectations:\\n\");\n    mock_reset();\n    mock_expect(0x3C, 0x81, 0x7F);\n    mock_expect(0x3C, 0x81, 0x10);\n    display_contrast(0x20);\n    printf(\"  %s\\n\", mock_verify() ? \"pass\" : \"fail\");\n\n    printf(\"nothing expected:\\n\");\n    mock_reset();\n    display_contrast(0x30);\n    printf(\"  %s\\n\", mock_verify() ? \"pass\" : \"fail\");\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "",
+       "args": [],
+       "argv0": "",
+       "stdout": "init:\n  pass\ncontrast twice:\n  pass\nwrong expectations:\n  mock: call 1: got 3C/81/20, expected 3C/81/7F\n  mock: missing 3C/81/10\n  fail\nnothing expected:\n  mock: unexpected 3C/81/30\n  fail\n"
+      }
+     ],
+     "hints": [
+      "Мок хранит массив ожиданий и номер следующего вызова. Несовпавший вызов тоже «съедает» ожидание. Считайте ошибки: и несовпадения, и лишние вызовы, и пропущенные ожидания."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "des-3-5": {
+   "id": "des-3-5",
+   "title": "Проект целиком",
+   "summary": "Как приёмы трека складываются в модуль — журнал от одной функции до уровней, получателей и буфера, порядок решений при проектировании модуля, сводная таблица приёмов. Три итоговые задачи — журнал, учётные записи и модуль по готовым тестам.",
+   "sources": "Preschern C. «Fluent C» (2022), гл. 10 («Implementing Logging Functionality») и гл. 11 («Building a User Management System»); Grenning J. «Test Driven Development for Embedded C» (2011), гл. 11 («SOLID, Flexible, and Testable Designs»)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n## Журнал шаг за шагом\n\nКнига «Fluent C» заканчивается двумя историями, в которых модуль вырастает из нескольких строк, а на каждом шаге применяется один приём. Пройдём похожий путь для журнала.\n\n1. **Одна функция.** `log_write(const char *text)` печатает строку. Модуль без состояния — проще не бывает.\n2. **Уровни.** Не всё надо печатать всегда: появляется уровень сообщения и порог. Одна функция с параметром-уровнем (*function control*) лучше, чем `log_debug`, `log_info`, `log_error` — уровней может стать больше. Порог — глобальное состояние модуля: журнал в программе один.\n3. **Формат.** Вызывающему удобно писать как в `printf`: функция с переменным числом аргументов (урок [Переменное число аргументов](#/l/varargs)) форматирует в **свой буфер** фиксированного размера через `vsnprintf` — без кучи и без переполнения.\n4. **Куда писать.** Сегодня в консоль, завтра ещё и в файл, на плате — в UART. Модуль хранит список **получателей** — пар «функция и контекст» (*dynamic interface*, урок [Гибкий интерфейс](#/l/des-2-1)), у каждого свой порог.\n5. **Ошибки самого журнала.** Журнал не должен ронять программу: длинное сообщение обрезается, полный список получателей — отказ в подписке. Возвращать коды ошибок из `log_write` бессмысленно: вызывающий ничего с ними не сделает (*return relevant errors*).\n6. **Тесты.** Получатель-шпион в тесте записывает, что пришло, — и весь модуль проверяется без консоли.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdarg.h>\n\ntypedef enum { LOG_DEBUG, LOG_INFO, LOG_WARN, LOG_ERROR } log_level_t;\n\nstatic const char *const level_names[] = { \"DEBUG\", \"INFO\", \"WARN\", \"ERROR\" };\nstatic log_level_t threshold = LOG_INFO;\n\nstatic void log_set_level(log_level_t level)\n{\n    threshold = level;\n}\n\nstatic void log_write(log_level_t level, const char *tag, const char *fmt, ...)\n{\n    char text[40];                      /* a fixed buffer: long messages are cut, never overflow */\n    va_list args;\n\n    if (level < threshold) {\n        return;\n    }\n    va_start(args, fmt);\n    vsnprintf(text, sizeof text, fmt, args);\n    va_end(args);\n    printf(\"[%-5s] %s: %s\\n\", level_names[level], tag, text);\n}\n\nint main(void)\n{\n    log_write(LOG_DEBUG, \"adc\", \"raw %d\", 512);         /* below the threshold */\n    log_write(LOG_INFO, \"net\", \"connected to %s:%d\", \"10.0.0.7\", 502);\n    log_set_level(LOG_DEBUG);\n    log_write(LOG_DEBUG, \"adc\", \"raw %d\", 513);\n    log_write(LOG_ERROR, \"flash\", \"verify failed at 0x%04X, retry %d of %d, giving up\", 0x1F00, 3, 3);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПоследнее сообщение не поместилось в 40 символов и обрезано — это решение, а не ошибка: журнал не имеет права выйти за буфер.\n\n## Порядок решений\n\nКогда проектируете модуль, полезно пройти вопросы по порядку — каждый из них был уроком этого трека:\n\n1. **Что модуль обещает?** Заголовок с договором, минимум публичного (урок [Гибкий интерфейс](#/l/des-2-1)).\n2. **Есть ли состояние, и сколько экземпляров?** Без состояния, одно на программу или экземпляры у вызывающего (урок [Время жизни и владение](#/l/des-1-5)).\n3. **Где лежит память и кто её освобождает?** Стек, статическая, куча, пул; у каждого блока — владелец (урок [Где держать данные](#/l/des-1-3)).\n4. **Как вернуть результат?** Значение, структура, буфер вызывающего (урок [Как вернуть данные](#/l/des-1-4)).\n5. **Какие ошибки нужны вызывающему, а какие — журналу?** (уроки [Ошибки внутри функции](#/l/des-1-1) и [Как сообщить об ошибке](#/l/des-1-2)).\n6. **Как пройти по элементам?** Курсор или обратный вызов (урок [Итераторы](#/l/des-2-4)).\n7. **От кого модуль зависит и как подменить соседей в тесте?** (уроки [Варианты без #ifdef](#/l/des-3-2) и [Двойники](#/l/des-3-4)).\n\n## Все приёмы трека\n\n| Задача | Приём |\n|---|---|\n| функция длинная и делает много | разделить; сторожевые проверки в начале |\n| несколько ресурсов в функции | очистка через `goto`; запись об очистке; создать/уничтожить |\n| ошибка программиста | `assert`, остановка |\n| ожидаемая ошибка | код состояния; только нужные вызывающему коды; подробности — в журнал |\n| данные функции | сначала стек; статическая память для постоянного; куча с назначенным владельцем |\n| много одинаковых блоков | пул |\n| несколько результатов | структура или выходные параметры |\n| текст переменной длины | буфер вызывающего с длиной как у `snprintf` |\n| состояние модуля | экземпляр вызывающего; общий экземпляр со счётчиком ссылок |\n| скрыть устройство | ручка (непрозрачный тип) |\n| вызывать чужой код | указатель на функцию с контекстом |\n| разные виды одного | таблица функций (полиморфизм) |\n| обход контейнера | курсор; обратный вызов с остановкой |\n| много потребителей события | наблюдатель |\n| платформы и варианты | стандартная функция; примитив; слой абстракции; файл на вариант |\n| уверенность в модуле | модульные тесты; двойники соседей |\n\nНи один приём не бесплатен: каждый решает одну проблему и приносит свои. Хороший код — не тот, где применены все приёмы, а тот, где каждый применён **по делу**.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Почему журнал форматирует сообщение в буфер фиксированного размера?",
+       "code": "",
+       "options": [
+        {
+         "text": "чтобы не зависеть от кучи и никогда не выйти за буфер",
+         "ok": true
+        },
+        {
+         "text": "так быстрее печать",
+         "ok": false
+        },
+        {
+         "text": "vsnprintf не умеет иначе",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему log_write не возвращает код ошибки?",
+       "code": "",
+       "options": [
+        {
+         "text": "вызывающий всё равно ничего не сделает с ошибкой журнала",
+         "ok": true
+        },
+        {
+         "text": "функции с ... не могут возвращать значение",
+         "ok": false
+        },
+        {
+         "text": "так требует стандарт",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Как проверить модуль журнала без консоли?",
+       "code": "",
+       "options": [
+        {
+         "text": "подключить получателя-шпиона, который запоминает сообщения",
+         "ok": true
+        },
+        {
+         "text": "перенаправить stdout в файл",
+         "ok": false
+        },
+        {
+         "text": "никак",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Итоговые задачи\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-3-9",
+     "title": "Упражнение D3-9. Журнал с получателями",
+     "text": "Напишите модуль журнала:\n\n- `void log_set_level(int level)` — общий порог (уровни 0 DEBUG, 1 INFO, 2 WARN, 3 ERROR; в начале — 1);\n- `bool log_attach(log_sink_fn fn, void *ctx, int min_level)` — до 3 получателей, у каждого свой порог; `false`, если места нет;\n- `void log_write(int level, const char *tag, const char *fmt, ...)` — если уровень ниже общего порога, ничего; иначе сформировать строку `LEVEL tag: текст` в буфере на **32** байта (длинное обрезается) и отдать каждому получателю, чей порог не выше уровня.\n\nПолучатели и сценарий — в `main`; ввод: `level N` или `msg уровень тег слово число`.",
+     "starter": "#include <stdio.h>\n#include <stdarg.h>\n#include <stdbool.h>\n#include <string.h>\n\ntypedef void (*log_sink_fn)(void *ctx, const char *line);\n\nvoid log_set_level(int level) { (void)level; }\nbool log_attach(log_sink_fn fn, void *ctx, int min_level) { (void)fn; (void)ctx; (void)min_level; return false; }\nvoid log_write(int level, const char *tag, const char *fmt, ...) { (void)level; (void)tag; (void)fmt; }\n\n/* ---- the scenario */\nstatic void console(void *ctx, const char *line)\n{\n    printf(\"%s| %s\\n\", (const char *)ctx, line);\n}\n\nstatic void count_lines(void *ctx, const char *line)\n{\n    (void)line;\n    ++*(int *)ctx;\n}\n\nint main(void)\n{\n    int errors = 0, n, level;\n    char cmd[8], tag[16], word[64];\n\n    /* One call per statement: the order of evaluating function arguments is unspecified. */\n    bool a1 = log_attach(console, \"con\", 0);\n    bool a2 = log_attach(console, \"uart\", 2);\n    bool a3 = log_attach(count_lines, &errors, 3);\n    bool a4 = log_attach(console, \"extra\", 0);\n\n    printf(\"attach: %d %d %d %d\\n\", a1, a2, a3, a4);\n    while (scanf(\"%7s\", cmd) == 1) {\n        if (strcmp(cmd, \"level\") == 0 && scanf(\"%d\", &level) == 1) {\n            log_set_level(level);\n        } else if (scanf(\"%d %15s %63s %d\", &level, tag, word, &n) == 4) {\n            log_write(level, tag, \"%s %d\", word, n);\n        }\n    }\n    printf(\"errors counted: %d\\n\", errors);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdarg.h>\n#include <stdbool.h>\n#include <string.h>\n\ntypedef void (*log_sink_fn)(void *ctx, const char *line);\n\n#define MAX_SINKS 3\n#define LINE_SIZE 32\n\nstatic const char *const level_names[] = { \"DEBUG\", \"INFO\", \"WARN\", \"ERROR\" };\n\nstatic int threshold = 1;\nstatic log_sink_fn sink_fn[MAX_SINKS];\nstatic void *sink_ctx[MAX_SINKS];\nstatic int sink_level[MAX_SINKS];\nstatic int sinks;\n\nvoid log_set_level(int level)\n{\n    threshold = level;\n}\n\nbool log_attach(log_sink_fn fn, void *ctx, int min_level)\n{\n    if (sinks == MAX_SINKS || fn == NULL) {\n        return false;\n    }\n    sink_fn[sinks] = fn;\n    sink_ctx[sinks] = ctx;\n    sink_level[sinks] = min_level;\n    sinks++;\n    return true;\n}\n\nvoid log_write(int level, const char *tag, const char *fmt, ...)\n{\n    char line[LINE_SIZE];\n    va_list args;\n    int used;\n\n    if (level < threshold || level < 0 || level > 3) {\n        return;\n    }\n    used = snprintf(line, sizeof line, \"%s %s: \", level_names[level], tag);\n    if (used >= 0 && used < (int)sizeof line) {\n        va_start(args, fmt);\n        vsnprintf(line + used, sizeof line - (size_t)used, fmt, args);    /* cut, never overflow */\n        va_end(args);\n    }\n    for (int i = 0; i < sinks; i++) {\n        if (level >= sink_level[i]) {\n            sink_fn[i](sink_ctx[i], line);\n        }\n    }\n}\n\n/* ---- the scenario */\nstatic void console(void *ctx, const char *line)\n{\n    printf(\"%s| %s\\n\", (const char *)ctx, line);\n}\n\nstatic void count_lines(void *ctx, const char *line)\n{\n    (void)line;\n    ++*(int *)ctx;\n}\n\nint main(void)\n{\n    int errors = 0, n, level;\n    char cmd[8], tag[16], word[64];\n\n    /* One call per statement: the order of evaluating function arguments is unspecified. */\n    bool a1 = log_attach(console, \"con\", 0);\n    bool a2 = log_attach(console, \"uart\", 2);\n    bool a3 = log_attach(count_lines, &errors, 3);\n    bool a4 = log_attach(console, \"extra\", 0);\n\n    printf(\"attach: %d %d %d %d\\n\", a1, a2, a3, a4);\n    while (scanf(\"%7s\", cmd) == 1) {\n        if (strcmp(cmd, \"level\") == 0 && scanf(\"%d\", &level) == 1) {\n            log_set_level(level);\n        } else if (scanf(\"%d %15s %63s %d\", &level, tag, word, &n) == 4) {\n            log_write(level, tag, \"%s %d\", word, n);\n        }\n    }\n    printf(\"errors counted: %d\\n\", errors);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "msg 0 adc raw 512\nmsg 1 net up 1\nmsg 2 pump dry 3\nmsg 3 flash verify_failed_at_block 7\nlevel 0\nmsg 0 adc raw 513\nlevel 3\nmsg 2 pump dry 4\nmsg 3 net down 2\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "attach: 1 1 1 0\ncon| INFO net: up 1\ncon| WARN pump: dry 3\nuart| WARN pump: dry 3\ncon| ERROR flash: verify_failed_at_b\nuart| ERROR flash: verify_failed_at_b\ncon| DEBUG adc: raw 513\ncon| ERROR net: down 2\nuart| ERROR net: down 2\nerrors counted: 2\n"
+      }
+     ],
+     "hints": [
+      "Сначала напечатайте в буфер `LEVEL tag: `, потом допишите текст с `vsnprintf` в остаток буфера. Аргументы функции с `...` достаются через `va_list`, `va_start` и `va_end`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "des-ex-3-10",
+     "title": "Упражнение D3-10. Учётные записи",
+     "text": "Модуль хранит до 5 пользователей **в алфавитном порядке**. Напишите:\n\n- `user_status_t users_add(const char *name, bool admin)` — имя: 3…12 символов, латинские буквы и цифры, первая — буква; иначе `USER_BAD_NAME`. Такое имя есть — `USER_EXISTS`; мест нет — `USER_FULL`;\n- `user_status_t users_remove(const char *name)` — `USER_NOT_FOUND`, если нет;\n- `const user_t *users_find(const char *name)` — указатель или `NULL`;\n- `void users_for_each(user_fn fn, void *ctx)` — по алфавиту, пока `fn` возвращает `true`.\n\nКоманды и печать — в `main`.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n#include <ctype.h>\n#include <stdbool.h>\n\ntypedef enum { USER_OK, USER_BAD_NAME, USER_EXISTS, USER_FULL, USER_NOT_FOUND } user_status_t;\n\ntypedef struct {\n    char name[13];\n    bool admin;\n} user_t;\n\ntypedef bool (*user_fn)(void *ctx, const user_t *u);\n\nuser_status_t users_add(const char *name, bool admin) { (void)name; (void)admin; return USER_FULL; }\nuser_status_t users_remove(const char *name) { (void)name; return USER_NOT_FOUND; }\nconst user_t *users_find(const char *name) { (void)name; return NULL; }\nvoid users_for_each(user_fn fn, void *ctx) { (void)fn; (void)ctx; }\n\n/* ---- the program */\nstatic bool print_user(void *ctx, const user_t *u)\n{\n    (void)ctx;\n    printf(\" %s%s\", u->name, u->admin ? \"*\" : \"\");\n    return true;\n}\n\nstatic bool first_admin(void *ctx, const user_t *u)\n{\n    if (u->admin) {\n        *(const user_t **)ctx = u;\n        return false;                   /* found: stop */\n    }\n    return true;\n}\n\nint main(void)\n{\n    static const char *const names[] = { \"ok\", \"bad name\", \"exists\", \"full\", \"not found\" };\n    char cmd[8], name[64];\n    int admin;\n\n    while (scanf(\"%7s\", cmd) == 1) {\n        if (strcmp(cmd, \"add\") == 0 && scanf(\"%63s %d\", name, &admin) == 2) {\n            printf(\"add %s: %s\\n\", name, names[users_add(name, admin != 0)]);\n        } else if (strcmp(cmd, \"del\") == 0 && scanf(\"%63s\", name) == 1) {\n            printf(\"del %s: %s\\n\", name, names[users_remove(name)]);\n        } else if (strcmp(cmd, \"find\") == 0 && scanf(\"%63s\", name) == 1) {\n            const user_t *u = users_find(name);\n\n            printf(\"find %s: %s\\n\", name, u == NULL ? \"no\" : (u->admin ? \"admin\" : \"user\"));\n        } else if (strcmp(cmd, \"list\") == 0) {\n            const user_t *a = NULL;\n\n            printf(\"list:\");\n            users_for_each(print_user, NULL);\n            users_for_each(first_admin, &a);\n            printf(\" | first admin: %s\\n\", a == NULL ? \"-\" : a->name);\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n#include <ctype.h>\n#include <stdbool.h>\n\ntypedef enum { USER_OK, USER_BAD_NAME, USER_EXISTS, USER_FULL, USER_NOT_FOUND } user_status_t;\n\ntypedef struct {\n    char name[13];\n    bool admin;\n} user_t;\n\ntypedef bool (*user_fn)(void *ctx, const user_t *u);\n\n#define MAX_USERS 5\n\nstatic user_t users[MAX_USERS];         /* sorted by name, no holes */\nstatic int count;\n\nstatic bool name_ok(const char *name)\n{\n    size_t len = strlen(name);\n\n    if (len < 3 || len > 12 || !isalpha((unsigned char)name[0])) {\n        return false;\n    }\n    for (size_t i = 0; i < len; i++) {\n        if (!isalnum((unsigned char)name[i])) {\n            return false;\n        }\n    }\n    return true;\n}\n\n/* The index of the user or -1. */\nstatic int index_of(const char *name)\n{\n    for (int i = 0; i < count; i++) {\n        if (strcmp(users[i].name, name) == 0) {\n            return i;\n        }\n    }\n    return -1;\n}\n\nuser_status_t users_add(const char *name, bool admin)\n{\n    if (!name_ok(name)) {\n        return USER_BAD_NAME;\n    }\n    if (index_of(name) >= 0) {\n        return USER_EXISTS;\n    }\n    if (count == MAX_USERS) {\n        return USER_FULL;\n    }\n    int at = count;\n\n    while (at > 0 && strcmp(users[at - 1].name, name) > 0) {\n        users[at] = users[at - 1];      /* shift to keep the order */\n        at--;\n    }\n    strcpy(users[at].name, name);\n    users[at].admin = admin;\n    count++;\n    return USER_OK;\n}\n\nuser_status_t users_remove(const char *name)\n{\n    int i = index_of(name);\n\n    if (i < 0) {\n        return USER_NOT_FOUND;\n    }\n    for (; i + 1 < count; i++) {\n        users[i] = users[i + 1];\n    }\n    count--;\n    return USER_OK;\n}\n\nconst user_t *users_find(const char *name)\n{\n    int i = index_of(name);\n\n    return (i < 0) ? NULL : &users[i];\n}\n\nvoid users_for_each(user_fn fn, void *ctx)\n{\n    for (int i = 0; i < count && fn(ctx, &users[i]); i++) {\n        /* fn does the work */\n    }\n}\n\n/* ---- the program */\nstatic bool print_user(void *ctx, const user_t *u)\n{\n    (void)ctx;\n    printf(\" %s%s\", u->name, u->admin ? \"*\" : \"\");\n    return true;\n}\n\nstatic bool first_admin(void *ctx, const user_t *u)\n{\n    if (u->admin) {\n        *(const user_t **)ctx = u;\n        return false;                   /* found: stop */\n    }\n    return true;\n}\n\nint main(void)\n{\n    static const char *const names[] = { \"ok\", \"bad name\", \"exists\", \"full\", \"not found\" };\n    char cmd[8], name[64];\n    int admin;\n\n    while (scanf(\"%7s\", cmd) == 1) {\n        if (strcmp(cmd, \"add\") == 0 && scanf(\"%63s %d\", name, &admin) == 2) {\n            printf(\"add %s: %s\\n\", name, names[users_add(name, admin != 0)]);\n        } else if (strcmp(cmd, \"del\") == 0 && scanf(\"%63s\", name) == 1) {\n            printf(\"del %s: %s\\n\", name, names[users_remove(name)]);\n        } else if (strcmp(cmd, \"find\") == 0 && scanf(\"%63s\", name) == 1) {\n            const user_t *u = users_find(name);\n\n            printf(\"find %s: %s\\n\", name, u == NULL ? \"no\" : (u->admin ? \"admin\" : \"user\"));\n        } else if (strcmp(cmd, \"list\") == 0) {\n            const user_t *a = NULL;\n\n            printf(\"list:\");\n            users_for_each(print_user, NULL);\n            users_for_each(first_admin, &a);\n            printf(\" | first admin: %s\\n\", a == NULL ? \"-\" : a->name);\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "add maria 0 add bob 1 add al 0 add 7up 0 add zed_1 0 add carl 1 add bob 0 list find carl find dan add dan 0 add eve 0 add fred 0 list del bob del bob list\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "add maria: ok\nadd bob: ok\nadd al: bad name\nadd 7up: bad name\nadd zed_1: bad name\nadd carl: ok\nadd bob: exists\nlist: bob* carl* maria | first admin: bob\nfind carl: admin\nfind dan: no\nadd dan: ok\nadd eve: ok\nadd fred: full\nlist: bob* carl* dan eve maria | first admin: bob\ndel bob: ok\ndel bob: not found\nlist: carl* dan eve maria | first admin: carl\n"
+      }
+     ],
+     "hints": [
+      "Держите массив упорядоченным при вставке: сдвигайте вправо всех, кто больше нового имени, — как в сортировке вставками. Обход с обратным вызовом останавливается, когда функция вернула `false`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "des-ex-3-11",
+     "title": "Упражнение D3-11. Модуль по готовым тестам",
+     "text": "Тесты написаны раньше модуля. Напишите хранилище настроек «ключ — число», экземпляр вызывающего на 4 ключа:\n\n- ключ — от 1 до 15 символов, только строчные латинские буквы и `_`;\n- `store_init`, `store_set` (новое или замена; `STORE_BAD_KEY`, `STORE_FULL`), `store_get` (`STORE_NO_KEY`, значение при этом не меняется), `store_remove` (`STORE_NO_KEY`), `store_count`;\n- `store_each(s, fn, ctx)` — обойти в порядке **добавления** (замена значения порядок не меняет, удаление сдвигает остальных).\n\nТесты в `main` не меняйте; когда всё готово, они печатают только итог.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n#include <stdbool.h>\n\ntypedef enum { STORE_OK, STORE_BAD_KEY, STORE_FULL, STORE_NO_KEY } store_status_t;\n\ntypedef struct {\n    int dummy;                          /* replace with your fields */\n} store_t;\n\ntypedef void (*store_fn)(void *ctx, const char *key, int value);\n\nvoid store_init(store_t *s) { (void)s; }\nstore_status_t store_set(store_t *s, const char *key, int value) { (void)s; (void)key; (void)value; return STORE_FULL; }\nstore_status_t store_get(const store_t *s, const char *key, int *value) { (void)s; (void)key; (void)value; return STORE_NO_KEY; }\nstore_status_t store_remove(store_t *s, const char *key) { (void)s; (void)key; return STORE_NO_KEY; }\nint store_count(const store_t *s) { (void)s; return 0; }\nvoid store_each(const store_t *s, store_fn fn, void *ctx) { (void)s; (void)fn; (void)ctx; }\n\n/* ---- the tests: do not change */\nstatic int run, failed, cur;\nstatic const char *name;\n#define CHECK(c) do { if (!(c)) { printf(\"  FAIL %s: %s\\n\", name, #c); cur = 1; } } while (0)\n#define RUN(t) do { name = #t; cur = 0; t(); run++; failed += cur; } while (0)\n\nstatic void join(void *ctx, const char *key, int value)\n{\n    char *out = ctx;\n\n    sprintf(out + strlen(out), \"%s=%d;\", key, value);\n}\n\nstatic void test_empty(void) { store_t s; int v = 7; store_init(&s); CHECK(store_count(&s) == 0); CHECK(store_get(&s, \"a\", &v) == STORE_NO_KEY); CHECK(v == 7); }\nstatic void test_set_get(void) { store_t s; int v = 0; store_init(&s); CHECK(store_set(&s, \"speed\", 40) == STORE_OK); CHECK(store_get(&s, \"speed\", &v) == STORE_OK); CHECK(v == 40); }\nstatic void test_replace_keeps_count(void) { store_t s; int v = 0; store_init(&s); store_set(&s, \"speed\", 40); CHECK(store_set(&s, \"speed\", 55) == STORE_OK); CHECK(store_count(&s) == 1); store_get(&s, \"speed\", &v); CHECK(v == 55); }\nstatic void test_bad_keys(void) { store_t s; store_init(&s); CHECK(store_set(&s, \"\", 1) == STORE_BAD_KEY); CHECK(store_set(&s, \"Speed\", 1) == STORE_BAD_KEY); CHECK(store_set(&s, \"max-temp\", 1) == STORE_BAD_KEY); CHECK(store_set(&s, \"a_very_long_key_x\", 1) == STORE_BAD_KEY); CHECK(store_set(&s, \"max_temp\", 1) == STORE_OK); CHECK(store_count(&s) == 1); }\nstatic void test_full(void) { store_t s; store_init(&s); store_set(&s, \"a\", 1); store_set(&s, \"b\", 2); store_set(&s, \"c\", 3); store_set(&s, \"d\", 4); CHECK(store_set(&s, \"e\", 5) == STORE_FULL); CHECK(store_set(&s, \"a\", 9) == STORE_OK); }\nstatic void test_remove(void) { store_t s; int v = 0; store_init(&s); store_set(&s, \"a\", 1); store_set(&s, \"b\", 2); CHECK(store_remove(&s, \"a\") == STORE_OK); CHECK(store_remove(&s, \"a\") == STORE_NO_KEY); CHECK(store_count(&s) == 1); CHECK(store_get(&s, \"b\", &v) == STORE_OK && v == 2); }\nstatic void test_each_in_order(void) { store_t s; char out[64] = \"\"; store_init(&s); store_set(&s, \"z\", 1); store_set(&s, \"m\", 2); store_set(&s, \"a\", 3); store_set(&s, \"z\", 4); store_remove(&s, \"m\"); store_each(&s, join, out); CHECK(strcmp(out, \"z=4;a=3;\") == 0); }\nstatic void test_two_stores(void) { store_t a, b; int v = 0; store_init(&a); store_init(&b); store_set(&a, \"k\", 1); CHECK(store_get(&b, \"k\", &v) == STORE_NO_KEY); }\n\nint main(void)\n{\n    RUN(test_empty);\n    RUN(test_set_get);\n    RUN(test_replace_keeps_count);\n    RUN(test_bad_keys);\n    RUN(test_full);\n    RUN(test_remove);\n    RUN(test_each_in_order);\n    RUN(test_two_stores);\n    printf(\"%d tests, %d failed\\n\", run, failed);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n#include <stdbool.h>\n\ntypedef enum { STORE_OK, STORE_BAD_KEY, STORE_FULL, STORE_NO_KEY } store_status_t;\n\n#define STORE_KEYS 4\n#define KEY_MAX    15\n\ntypedef struct {\n    char key[STORE_KEYS][KEY_MAX + 1];  /* in the order of adding, no holes */\n    int value[STORE_KEYS];\n    int count;\n} store_t;\n\ntypedef void (*store_fn)(void *ctx, const char *key, int value);\n\nstatic bool key_ok(const char *key)\n{\n    size_t len = strlen(key);\n\n    if (len < 1 || len > KEY_MAX) {\n        return false;\n    }\n    for (size_t i = 0; i < len; i++) {\n        if (!((key[i] >= 'a' && key[i] <= 'z') || key[i] == '_')) {\n            return false;\n        }\n    }\n    return true;\n}\n\nstatic int store_find(const store_t *s, const char *key)\n{\n    for (int i = 0; i < s->count; i++) {\n        if (strcmp(s->key[i], key) == 0) {\n            return i;\n        }\n    }\n    return -1;\n}\n\nvoid store_init(store_t *s)\n{\n    s->count = 0;\n}\n\nstore_status_t store_set(store_t *s, const char *key, int value)\n{\n    if (!key_ok(key)) {\n        return STORE_BAD_KEY;\n    }\n    int i = store_find(s, key);\n\n    if (i < 0) {\n        if (s->count == STORE_KEYS) {\n            return STORE_FULL;\n        }\n        i = s->count++;\n        strcpy(s->key[i], key);\n    }\n    s->value[i] = value;\n    return STORE_OK;\n}\n\nstore_status_t store_get(const store_t *s, const char *key, int *value)\n{\n    int i = store_find(s, key);\n\n    if (i < 0) {\n        return STORE_NO_KEY;\n    }\n    *value = s->value[i];\n    return STORE_OK;\n}\n\nstore_status_t store_remove(store_t *s, const char *key)\n{\n    int i = store_find(s, key);\n\n    if (i < 0) {\n        return STORE_NO_KEY;\n    }\n    for (; i + 1 < s->count; i++) {\n        strcpy(s->key[i], s->key[i + 1]);\n        s->value[i] = s->value[i + 1];\n    }\n    s->count--;\n    return STORE_OK;\n}\n\nint store_count(const store_t *s)\n{\n    return s->count;\n}\n\nvoid store_each(const store_t *s, store_fn fn, void *ctx)\n{\n    for (int i = 0; i < s->count; i++) {\n        fn(ctx, s->key[i], s->value[i]);\n    }\n}\n\n/* ---- the tests: do not change */\nstatic int run, failed, cur;\nstatic const char *name;\n#define CHECK(c) do { if (!(c)) { printf(\"  FAIL %s: %s\\n\", name, #c); cur = 1; } } while (0)\n#define RUN(t) do { name = #t; cur = 0; t(); run++; failed += cur; } while (0)\n\nstatic void join(void *ctx, const char *key, int value)\n{\n    char *out = ctx;\n\n    sprintf(out + strlen(out), \"%s=%d;\", key, value);\n}\n\nstatic void test_empty(void) { store_t s; int v = 7; store_init(&s); CHECK(store_count(&s) == 0); CHECK(store_get(&s, \"a\", &v) == STORE_NO_KEY); CHECK(v == 7); }\nstatic void test_set_get(void) { store_t s; int v = 0; store_init(&s); CHECK(store_set(&s, \"speed\", 40) == STORE_OK); CHECK(store_get(&s, \"speed\", &v) == STORE_OK); CHECK(v == 40); }\nstatic void test_replace_keeps_count(void) { store_t s; int v = 0; store_init(&s); store_set(&s, \"speed\", 40); CHECK(store_set(&s, \"speed\", 55) == STORE_OK); CHECK(store_count(&s) == 1); store_get(&s, \"speed\", &v); CHECK(v == 55); }\nstatic void test_bad_keys(void) { store_t s; store_init(&s); CHECK(store_set(&s, \"\", 1) == STORE_BAD_KEY); CHECK(store_set(&s, \"Speed\", 1) == STORE_BAD_KEY); CHECK(store_set(&s, \"max-temp\", 1) == STORE_BAD_KEY); CHECK(store_set(&s, \"a_very_long_key_x\", 1) == STORE_BAD_KEY); CHECK(store_set(&s, \"max_temp\", 1) == STORE_OK); CHECK(store_count(&s) == 1); }\nstatic void test_full(void) { store_t s; store_init(&s); store_set(&s, \"a\", 1); store_set(&s, \"b\", 2); store_set(&s, \"c\", 3); store_set(&s, \"d\", 4); CHECK(store_set(&s, \"e\", 5) == STORE_FULL); CHECK(store_set(&s, \"a\", 9) == STORE_OK); }\nstatic void test_remove(void) { store_t s; int v = 0; store_init(&s); store_set(&s, \"a\", 1); store_set(&s, \"b\", 2); CHECK(store_remove(&s, \"a\") == STORE_OK); CHECK(store_remove(&s, \"a\") == STORE_NO_KEY); CHECK(store_count(&s) == 1); CHECK(store_get(&s, \"b\", &v) == STORE_OK && v == 2); }\nstatic void test_each_in_order(void) { store_t s; char out[64] = \"\"; store_init(&s); store_set(&s, \"z\", 1); store_set(&s, \"m\", 2); store_set(&s, \"a\", 3); store_set(&s, \"z\", 4); store_remove(&s, \"m\"); store_each(&s, join, out); CHECK(strcmp(out, \"z=4;a=3;\") == 0); }\nstatic void test_two_stores(void) { store_t a, b; int v = 0; store_init(&a); store_init(&b); store_set(&a, \"k\", 1); CHECK(store_get(&b, \"k\", &v) == STORE_NO_KEY); }\n\nint main(void)\n{\n    RUN(test_empty);\n    RUN(test_set_get);\n    RUN(test_replace_keeps_count);\n    RUN(test_bad_keys);\n    RUN(test_full);\n    RUN(test_remove);\n    RUN(test_each_in_order);\n    RUN(test_two_stores);\n    printf(\"%d tests, %d failed\\n\", run, failed);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "",
+       "args": [],
+       "argv0": "",
+       "stdout": "8 tests, 0 failed\n"
+      }
+     ],
+     "hints": [
+      "Структура: массив ключей, массив значений и число записей, без дыр. Порядок добавления сохраняется сам, если новые записи идут в конец, а удаление сдвигает хвост."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "(^|\\n)static\\s+store_t\\b",
+       "text": "Хранилище — экземпляр вызывающего, а не глобальная переменная."
+      }
+     ]
     }
    ],
    "files": {}

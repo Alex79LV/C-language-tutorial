@@ -396,6 +396,48 @@
       ]
     },
     {
+      "id": "des",
+      "title": "Проектирование программ",
+      "tab": "Design",
+      "prefix": "D",
+      "description": "Отдельный трек о том, как строить программы на Си, которые легко читать, менять и проверять: обработка ошибок и владение памятью, интерфейсы и объекты, итераторы и обратные вызовы, модули без #ifdef, модульные тесты и двойники. По книгам «Fluent C», Extreme C, Schreiner и «Test Driven Development for Embedded C». Нужен основной курс до части 8.",
+      "parts": [
+        {
+          "title": "Часть 1. Ошибки и ресурсы",
+          "description": "Обработка ошибок внутри функции, коды и журнал, где держать данные, как вернуть результат, время жизни и владение.",
+          "lessons": [
+            "des/01-error-handling.md",
+            "des/02-error-info.md",
+            "des/03-memory.md",
+            "des/04-returning-data.md",
+            "des/05-ownership.md"
+          ]
+        },
+        {
+          "title": "Часть 2. Интерфейсы и объекты",
+          "description": "Гибкий интерфейс и ручки, объекты, наследование и полиморфизм, итераторы, обратные вызовы и наблюдатель.",
+          "lessons": [
+            "des/06-flexible-api.md",
+            "des/07-objects.md",
+            "des/08-inheritance.md",
+            "des/09-iterators.md",
+            "des/10-observer.md"
+          ]
+        },
+        {
+          "title": "Часть 3. Модули, варианты и тесты",
+          "description": "Файлы большого проекта, варианты без #ifdef, модульные тесты, двойники, проект целиком и итоговые задачи.",
+          "lessons": [
+            "des/11-modular-files.md",
+            "des/12-variants.md",
+            "des/13-unit-tests.md",
+            "des/14-test-doubles.md",
+            "des/15-project.md"
+          ]
+        }
+      ]
+    },
+    {
       "id": "emb",
       "title": "Встраиваемые системы",
       "tab": "Embedded",
