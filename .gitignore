@@ -1,0 +1,18 @@
+# Кэш Python
+__pycache__/
+*.pyc
+
+# Временные файлы сборки и запуска программ
+*.exe
+*.o
+*.tmp
+*.log
+
+# Файлы редакторов и системы
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# web/content.js, web/board.js и web/tests/lesson-cases.json создаёт build.py,
+# но они хранятся в репозитории намеренно: сайт открывается без пересборки.

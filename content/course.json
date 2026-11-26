@@ -1,0 +1,498 @@
+{
+  "title": "Язык Си: интерактивный учебник",
+  "subtitle": "От первой программы до встраиваемых систем. Каждый пример можно запустить, изменить и пройти по шагам, наблюдая за памятью. Основа курса — книги Праты, Шилдта и Кочана; классика K&R вынесена в отдельный трек.",
+  "tracks": [
+    {
+      "id": "main",
+      "title": "Основной курс",
+      "prefix": "",
+      "description": "Последовательный курс с нуля: каждая часть опирается на предыдущие.",
+      "parts": [
+        {
+          "title": "Часть 1. Введение",
+          "description": "Что такое Си, первая программа, как читать сообщения компилятора.",
+          "lessons": [
+            "part01/01-what-is-c.md",
+            "part01/02-first-program.md",
+            "part01/03-errors.md"
+          ]
+        },
+        {
+          "title": "Часть 2. Данные и ввод-вывод",
+          "description": "Переменные, типы, printf и scanf, константы, операции.",
+          "lessons": [
+            "part02/01-variables.md",
+            "part02/02-integers.md",
+            "part02/03-floating.md",
+            "part02/04-chars.md",
+            "part02/05-printf.md",
+            "part02/06-scanf.md",
+            "part02/07-constants.md",
+            "part02/08-operators.md"
+          ]
+        },
+        {
+          "title": "Часть 3. Управление ходом программы",
+          "description": "if, логические операции, switch, циклы while, for и do-while, break и continue, обработка текста, практикум.",
+          "lessons": [
+            "part03/01-if.md",
+            "part03/02-logic.md",
+            "part03/03-else-if.md",
+            "part03/04-switch.md",
+            "part03/05-while.md",
+            "part03/06-for.md",
+            "part03/07-do-while.md",
+            "part03/08-break-continue.md",
+            "part03/09-nested-loops.md",
+            "part03/10-char-loops.md",
+            "part03/11-practice.md"
+          ]
+        },
+        {
+          "title": "Часть 4. Функции",
+          "description": "Параметры и результат, прототипы, стек вызовов, области видимости, библиотека, разбиение программы, рекурсия.",
+          "lessons": [
+            "part04/01-function-basics.md",
+            "part04/02-parameters-return.md",
+            "part04/03-prototypes.md",
+            "part04/04-call-stack.md",
+            "part04/05-scope-lifetime.md",
+            "part04/06-library-functions.md",
+            "part04/07-decomposition.md",
+            "part04/08-recursion.md",
+            "part04/09-practice.md"
+          ]
+        },
+        {
+          "title": "Часть 5. Массивы и указатели",
+          "description": "Массивы и алгоритмы, поиск и сортировка, указатели, адресная арифметика, двумерные массивы, кольцевой буфер.",
+          "lessons": [
+            "part05/01-arrays.md",
+            "part05/02-array-algorithms.md",
+            "part05/03-arrays-functions.md",
+            "part05/04-search-sort.md",
+            "part05/05-pointers.md",
+            "part05/06-pointer-params.md",
+            "part05/07-pointers-arrays.md",
+            "part05/08-arrays-2d.md",
+            "part05/09-practice.md"
+          ]
+        },
+        {
+          "title": "Часть 6. Строки",
+          "description": "Строки как массивы char, безопасный ввод, string.h, обработка и разбор текста, массивы строк, преобразование чисел.",
+          "lessons": [
+            "part06/01-strings.md",
+            "part06/02-string-input.md",
+            "part06/03-string-functions.md",
+            "part06/04-string-processing.md",
+            "part06/05-string-pointers.md",
+            "part06/06-string-arrays.md",
+            "part06/07-string-numbers.md",
+            "part06/08-text-parsing.md",
+            "part06/09-practice.md"
+          ]
+        },
+        {
+          "title": "Часть 7. Структуры и динамическая память",
+          "description": "Структуры и функции, указатели на структуры, массивы структур, typedef и enum, объединения, malloc и free, растущий массив, связный список, стек, очередь и дерево.",
+          "lessons": [
+            "part07/01-structs.md",
+            "part07/02-structs-functions.md",
+            "part07/03-struct-pointers.md",
+            "part07/04-struct-arrays.md",
+            "part07/05-typedef-enum.md",
+            "part07/06-unions.md",
+            "part07/07-malloc.md",
+            "part07/08-dynamic-array.md",
+            "part07/09-linked-list.md",
+            "part07/10-stack-queue-tree.md",
+            "part07/11-practice.md"
+          ]
+        },
+        {
+          "title": "Часть 8. Препроцессор и программы из нескольких файлов",
+          "description": "Директивы и макросы, условная компиляция, операции # и ##, assert, свои заголовки, extern и static, модули и непрозрачный тип, сборка и make, практикум.",
+          "lessons": [
+            "part08/01-preprocessor.md",
+            "part08/02-function-macros.md",
+            "part08/03-conditional.md",
+            "part08/04-macro-tricks.md",
+            "part08/05-separate-files.md",
+            "part08/06-linkage.md",
+            "part08/07-modules.md",
+            "part08/08-building.md",
+            "part08/09-practice.md"
+          ]
+        },
+        {
+          "title": "Часть 9. Файлы",
+          "description": "Потоки и fopen, чтение и запись текста, буфер, обработка ошибок, CSV и настройки, двоичные файлы, произвольный доступ, практикум.",
+          "lessons": [
+            "part09/01-streams.md",
+            "part09/02-read-text.md",
+            "part09/03-write-text.md",
+            "part09/04-errors.md",
+            "part09/05-text-data.md",
+            "part09/06-binary.md",
+            "part09/07-random-access.md",
+            "part09/08-practice.md"
+          ]
+        },
+        {
+          "title": "Часть 10. Работа с битами",
+          "description": "Двоичные числа, битовые операции и сдвиги, маски и флаги, упаковка значений, битовые поля, практикум. Продолжение — на вкладке Bits.",
+          "lessons": [
+            "part10/01-binary.md",
+            "part10/02-operators.md",
+            "part10/03-shifts.md",
+            "part10/04-masks.md",
+            "part10/05-packing.md",
+            "part10/06-bit-fields.md",
+            "part10/07-practice.md"
+          ]
+        },
+        {
+          "title": "Часть 11. Современный Си",
+          "description": "Стандарты от C89 до C23, инициализация по именам, гибкий массив, точные объявления, безопасные целые, переменное число аргументов, _Generic, неопределённое поведение, обзор C23, практикум.",
+          "lessons": [
+            "part11/01-standards.md",
+            "part11/02-initializers.md",
+            "part11/03-flexible-arrays.md",
+            "part11/04-qualifiers.md",
+            "part11/05-safe-integers.md",
+            "part11/06-varargs.md",
+            "part11/07-generic.md",
+            "part11/08-undefined-behavior.md",
+            "part11/09-c23.md",
+            "part11/10-practice.md"
+          ]
+        },
+        {
+          "title": "Часть 12. Си для встраиваемых систем",
+          "description": "Прошивка на учебной плате: регистры и выводы, время без задержек, прерывания, автоматы, последовательный порт, датчики, драйверы, надёжность, итоговый проект. MISRA C, запуск и память — на вкладке Embedded.",
+          "lessons": [
+            "part12/01-embedded-intro.md",
+            "part12/02-gpio.md",
+            "part12/03-time.md",
+            "part12/04-interrupts.md",
+            "part12/05-state-machines.md",
+            "part12/06-uart.md",
+            "part12/07-sensors.md",
+            "part12/08-drivers.md",
+            "part12/09-reliability.md",
+            "part12/10-project.md"
+          ]
+        }
+      ],
+      "tab": "Course"
+    },
+    {
+      "id": "kr",
+      "title": "Трек K&R",
+      "prefix": "K",
+      "description": "Чтение классической книги Кернигана и Ритчи «Язык программирования Си» с упражнениями и пометками о том, что изменилось в современном Си.",
+      "parts": [
+        {
+          "title": "Глава 1. Вводный урок",
+          "lessons": [
+            "kr/ch01/01-getting-started.md",
+            "kr/ch01/02-variables-for.md",
+            "kr/ch01/03-char-io.md",
+            "kr/ch01/04-arrays-functions.md",
+            "kr/ch01/05-char-arrays-extern.md"
+          ],
+          "description": "Экскурсия по всему языку: таблица температур, символьный ввод-вывод, массивы, функции, строки. 24 упражнения."
+        },
+        {
+          "title": "Глава 2. Типы, операции и выражения",
+          "lessons": [
+            "kr/ch02/01-types-constants.md",
+            "kr/ch02/02-operators-conversions.md",
+            "kr/ch02/03-incdec-bits.md",
+            "kr/ch02/04-assignment-precedence.md"
+          ],
+          "description": "Типы и константы, все операции языка, преобразования, работа с битами, приоритеты. 10 упражнений."
+        },
+        {
+          "title": "Глава 3. Управление",
+          "lessons": [
+            "kr/ch03/01-if-else.md",
+            "kr/ch03/02-switch.md",
+            "kr/ch03/03-loops.md",
+            "kr/ch03/04-break-continue-goto.md"
+          ],
+          "description": "if-else и else-if, switch, циклы while/for/do, break, continue и goto. 6 упражнений."
+        },
+        {
+          "title": "Глава 4. Функции и структура программы",
+          "lessons": [
+            "kr/ch04/01-function-basics.md",
+            "kr/ch04/02-calculator.md",
+            "kr/ch04/03-scope-files-static.md",
+            "kr/ch04/04-recursion-preprocessor.md"
+          ],
+          "description": "Функции и прототипы, калькулятор на внешних переменных, файлы и static, рекурсия, препроцессор. 14 упражнений."
+        },
+        {
+          "title": "Глава 5. Указатели и массивы",
+          "lessons": [
+            "kr/ch05/01-pointers-addresses.md",
+            "kr/ch05/02-arrays-arithmetic.md",
+            "kr/ch05/03-char-pointers.md",
+            "kr/ch05/04-pointer-arrays.md",
+            "kr/ch05/05-command-line.md",
+            "kr/ch05/06-function-pointers-declarations.md"
+          ],
+          "description": "Адреса и разыменование, адресная арифметика, строки, массивы указателей, аргументы командной строки, указатели на функции. 20 упражнений."
+        },
+        {
+          "title": "Глава 6. Структуры",
+          "lessons": [
+            "kr/ch06/01-structure-basics.md",
+            "kr/ch06/02-arrays-of-structures.md",
+            "kr/ch06/03-trees.md",
+            "kr/ch06/04-hash-typedef.md",
+            "kr/ch06/05-unions-bitfields.md"
+          ],
+          "description": "Структуры и функции, массивы структур, деревья, хеш-таблицы, typedef, объединения, битовые поля. 6 упражнений."
+        },
+        {
+          "title": "Глава 7. Ввод и вывод",
+          "lessons": [
+            "kr/ch07/01-stdio-printf.md",
+            "kr/ch07/02-varargs.md",
+            "kr/ch07/03-scanf.md",
+            "kr/ch07/04-files-errors.md",
+            "kr/ch07/05-lines-misc.md"
+          ],
+          "description": "printf и scanf до конца, функции с переменным числом аргументов, файлы, stderr и exit, обзор стандартной библиотеки. 9 упражнений."
+        },
+        {
+          "title": "Глава 8. Интерфейс с системой UNIX",
+          "lessons": [
+            "kr/ch08/01-low-level-io.md",
+            "kr/ch08/02-lseek-fopen.md",
+            "kr/ch08/03-directories.md",
+            "kr/ch08/04-storage-allocator.md"
+          ],
+          "description": "Дескрипторы и системные вызовы, своя fopen и getc, обход каталогов, свой malloc и free. 8 упражнений."
+        }
+      ],
+      "tab": "K&R"
+    },
+    {
+      "id": "ptr",
+      "title": "Указатели",
+      "tab": "Pointers",
+      "prefix": "P",
+      "description": "Отдельный углублённый трек об указателях: память и адреса, адресная арифметика, массивы и строки, указатели на указатели, void *, указатели на функции, динамическая память и типичные ошибки. По книгам Reek «Pointers on C», Mailund «Pointers in C Programming», K&R и «Deep C Dives».",
+      "parts": [
+        {
+          "title": "Часть 1. Адреса и указатели",
+          "description": "Память и объекты, операции & и *, NULL, передача по ссылке, const.",
+          "lessons": [
+            "ptr/01-memory-addresses.md",
+            "ptr/02-pointer-basics.md",
+            "ptr/03-by-reference-const.md"
+          ]
+        },
+        {
+          "title": "Часть 2. Указатели и массивы",
+          "description": "Адресная арифметика, массивы как параметры, многомерные массивы, строки.",
+          "lessons": [
+            "ptr/04-pointer-arithmetic.md",
+            "ptr/05-arrays-multidim.md",
+            "ptr/06-strings-pointers.md"
+          ]
+        },
+        {
+          "title": "Часть 3. Продвинутые указатели",
+          "description": "Указатели на указатели, void * и приведение типов, указатели на функции, сложные объявления, динамическая память.",
+          "lessons": [
+            "ptr/07-pointer-to-pointer.md",
+            "ptr/08-void-casts.md",
+            "ptr/09-function-pointers.md",
+            "ptr/10-dynamic-memory.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bits",
+      "title": "Работа с битами",
+      "tab": "Bits",
+      "prefix": "B",
+      "description": "Отдельный трек о битовых операциях: двоичная запись, операции & | ^ ~ << >>, маски, битовые поля в числах, классические приёмы, флаги и битовые множества, порядок байтов, регистры микроконтроллеров. По шпаргалкам «Bit Manipulation Cheat Sheet» и «C Microcontroller Bit Manipulations Explained», «Deep C Dives», K&R и Barr Group.",
+      "parts": [
+        {
+          "title": "Часть 1. Основы",
+          "description": "Двоичная и шестнадцатеричная запись, битовые операции и сдвиги, маски.",
+          "lessons": [
+            "bits/01-binary-hex.md",
+            "bits/02-bitwise-operators.md",
+            "bits/03-masks.md"
+          ]
+        },
+        {
+          "title": "Часть 2. Приёмы",
+          "description": "Классические трюки, флаги и битовые множества, порядок байтов и упаковка данных.",
+          "lessons": [
+            "bits/04-bit-tricks.md",
+            "bits/05-flags-bitsets.md",
+            "bits/06-endianness-packing.md"
+          ]
+        },
+        {
+          "title": "Часть 3. Биты в железе",
+          "description": "Регистры периферии, volatile, чтение-модификация-запись, битовые поля против масок.",
+          "lessons": [
+            "bits/07-hardware-registers.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "alg",
+      "title": "Алгоритмы и структуры данных",
+      "tab": "Algorithms",
+      "prefix": "G",
+      "description": "Отдельный трек об алгоритмах: сколько стоит программа и как сделать её быстрее, сортировки и поиск, списки, хеш-таблицы, кучи и деревья, перебор, динамическое программирование, графы, поиск в строке. Всё выполняется и отлаживается прямо в уроке. Нужен основной курс до части 7.",
+      "parts": [
+        {
+          "title": "Часть 1. Сложность и сортировки",
+          "description": "Запись O(…), вставки и сортировка Шелла, слияние, быстрая сортировка, сортировка без сравнений, двоичный поиск.",
+          "lessons": [
+            "alg/01-complexity.md",
+            "alg/02-simple-sorts.md",
+            "alg/03-merge-sort.md",
+            "alg/04-quick-sort.md",
+            "alg/05-counting-search.md"
+          ]
+        },
+        {
+          "title": "Часть 2. Структуры данных",
+          "description": "Двусвязные списки, хеш-таблицы, куча, деревья поиска с балансировкой, префиксное дерево, непересекающиеся множества.",
+          "lessons": [
+            "alg/06-lists.md",
+            "alg/07-hash-tables.md",
+            "alg/08-heap.md",
+            "alg/09-search-trees.md",
+            "alg/10-trie-dsu.md"
+          ]
+        },
+        {
+          "title": "Часть 3. Методы",
+          "description": "Перебор с возвратом, динамическое программирование, жадные алгоритмы и сжатие, графы, кратчайшие пути, поиск в строке.",
+          "lessons": [
+            "alg/11-backtracking.md",
+            "alg/12-dynamic.md",
+            "alg/13-greedy-huffman.md",
+            "alg/14-graphs.md",
+            "alg/15-shortest-paths.md",
+            "alg/16-string-search.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emb",
+      "title": "Встраиваемые системы",
+      "tab": "Embedded",
+      "prefix": "E",
+      "description": "Отдельный трек о надёжном коде для микроконтроллеров: правила MISRA C, запуск и память, прерывания и общие данные, эффективный код, самоконтроль, периферия и многозадачность. По руководствам IAR (MISRA C:2004, C-STAT с правилами MISRA C:2012, C/C++ Compiler Guide), Barr Group и книге «Design Patterns for Embedded Systems in C». Нужны основной курс до части 6 и трек «Работа с битами».",
+      "parts": [
+        {
+          "title": "Часть 1. MISRA C",
+          "description": "Зачем ограничивать язык, категории правил и отступления; типы, управление, функции и указатели, препроцессор и библиотека.",
+          "lessons": [
+            "emb/01-misra-intro.md",
+            "emb/02-misra-types.md",
+            "emb/03-misra-control.md",
+            "emb/04-misra-functions-pointers.md",
+            "emb/05-misra-preprocessor-library.md",
+            "emb/06-misra-practice.md"
+          ]
+        },
+        {
+          "title": "Часть 2. Программа и микроконтроллер",
+          "description": "Запуск до main, стек и память, прерывания, общие данные и критические секции, эффективный код, время и главный цикл.",
+          "lessons": [
+            "emb/07-startup.md",
+            "emb/08-stack-heap.md",
+            "emb/09-interrupts.md",
+            "emb/10-shared-data.md",
+            "emb/11-efficient-code.md",
+            "emb/12-time-superloop.md"
+          ]
+        },
+        {
+          "title": "Часть 3. Надёжность",
+          "description": "Отказы и безопасное состояние, защита данных, сторожевой таймер, самопроверка, резервирование каналов, испытания и покрытие.",
+          "lessons": [
+            "emb/13-faults.md",
+            "emb/14-data-protection.md",
+            "emb/15-watchdog.md",
+            "emb/16-self-test.md",
+            "emb/17-channels.md",
+            "emb/18-verification.md"
+          ]
+        },
+        {
+          "title": "Часть 4. Периферия и задачи",
+          "description": "ШИМ, шины I2C и SPI, EEPROM и флеш, сон и энергопотребление, ПИД-регулятор, задачи и ОСРВ, загрузчик и обновление прошивки.",
+          "lessons": [
+            "emb/19-pwm.md",
+            "emb/20-buses.md",
+            "emb/21-eeprom-flash.md",
+            "emb/22-low-power.md",
+            "emb/23-pid.md",
+            "emb/24-rtos.md",
+            "emb/25-bootloader.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "asm",
+      "title": "Ассемблер",
+      "tab": "Assembly",
+      "prefix": "A",
+      "description": "Отдельный трек об ассемблере x86 для тех, кто пишет на Си: регистры, память, переходы, стек; во что компилятор переводит Си и что делает оптимизатор; функции на ассемблере в программе на Си; процессор 8086 и прерывания. Программы выполняются и отлаживаются прямо в уроке. Нужны основной курс до части 8 и трек «Работа с битами».",
+      "parts": [
+        {
+          "title": "Часть 1. Основы",
+          "description": "Регистры, память, флаги и переходы, циклы, арифметика, стек и подпрограммы.",
+          "lessons": [
+            "asm/01-registers.md",
+            "asm/02-memory.md",
+            "asm/03-branches.md",
+            "asm/04-loops.md",
+            "asm/05-arithmetic.md",
+            "asm/06-stack.md"
+          ]
+        },
+        {
+          "title": "Часть 2. Си и ассемблер",
+          "description": "Код компилятора для выражений, функций, циклов и структур, оптимизатор, смешанные программы.",
+          "lessons": [
+            "asm/07-c-expressions.md",
+            "asm/08-c-functions.md",
+            "asm/09-c-control.md",
+            "asm/10-optimizer.md",
+            "asm/11-mixing.md"
+          ]
+        },
+        {
+          "title": "Часть 3. 8086 и практикум",
+          "description": "16-битный процессор, DOS и BIOS, свои обработчики прерываний, итоговые задачи.",
+          "lessons": [
+            "asm/12-dos8086.md",
+            "asm/13-interrupts.md",
+            "asm/14-practice.md"
+          ]
+        }
+      ]
+    }
+  ]
+}

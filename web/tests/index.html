@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CVM vs gcc</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 16px; background: #fff; color: #111; }
+  .case { border: 1px solid #ccc; border-radius: 6px; margin: 8px 0; padding: 8px; }
+  .pass { border-color: #3a3; } .fail { border-color: #c33; background: #fff4f4; }
+  pre { margin: 4px 0; white-space: pre-wrap; font-size: 12px; background: #f6f6f6; padding: 4px; }
+  h1 { font-size: 18px; } #summary { font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>CVM vs gcc</h1>
+<div id="summary">running…</div>
+<div id="out"></div>
+<script src="../js/cvm/core.js"></script>
+<script src="../js/cvm/parser.js"></script>
+<script src="../js/cvm/interp.js"></script>
+<script src="../js/cvm/libc.js"></script>
+<script src="../board.js"></script>
+<script src="../js/emu/cpu.js"></script>
+<script src="../js/emu/asm.js"></script>
+<script src="../js/emu/lib.js"></script>
+<script src="../js/emu/cc.js"></script>
+<script src="../js/emu/run.js"></script>
+<script src="cases.js"></script>
+<script>
+(async () => {
+  const out = document.getElementById('out');
+  const esc = (s) => String(s).replace(/[&<]/g, c => c === '&' ? '&amp;' : '&lt;');
+  let pass = 0, fail = 0;
+  const failures = [];
+  let cases = window.CVM_CASES.slice();
+  // Optional extra cases from lessons (written by build.py).
+  try { const r = await fetch('lesson-cases.json'); if (r.ok) cases = cases.concat(await r.json()); } catch (e) {}
+  const only = new URLSearchParams(location.search).get('only');
+  if (only) cases = cases.filter(c => c.name.includes(only));
+  for (const c of cases) {
+    const vm = c.lang ? Emu.runSync(c) : CVM.runSync(c.code, c.stdin || '', { args: c.args || [], files: c.files || {}, argv0: c.argv0 || '', std: c.std });
+    let ok, detail = '';
+    if (c.expectError) {
+      ok = vm.error && vm.error.kind === c.expectError;
+      detail = vm.error ? `${vm.error.kind} line ${vm.error.line}: ${vm.error.message}\n  ${vm.error.hint}` : 'no error';
+    } else if (c.cpu === '8086') {       // gcc для 8086 нет: сверяем с ожидаемым выводом, если он задан
+      const trim = (s) => s.replace(/[ \t]+$/gm, '').replace(/\n+$/, '');
+      ok = !vm.error && (c.expect == null || trim(vm.stdout) === trim(c.expect));
+      detail = (vm.error ? `line ${vm.error.line}: ${vm.error.message}\n` : '') + `emulator:\n${vm.stdout}` + (c.expect != null ? `expected:\n${c.expect}` : '');
+    } else if (c.std) {            // C23: gcc 6 его не знает, сверяем с ожидаемым выводом, если он задан
+      ok = !vm.error && (c.expect == null || vm.stdout === c.expect);
+      detail = vm.error ? `line ${vm.error.line}: ${vm.error.message}` : `cvm (${c.std}):\n${vm.stdout}` + (c.expect != null ? `expected:\n${c.expect}` : '');
+    } else {
+      const g = await fetch('/api/run', { method: 'POST', body: JSON.stringify({ code: c.code, stdin: c.stdin || '', args: c.args || [], files: c.files || {}, argv0: c.argv0 || '', lang: c.lang || '' }) }).then(r => r.json());
+      const gout = g.ok ? g.stdout.replace(/\r\n/g, '\n') : `[gcc ${g.stage}] ${g.compiler || g.error}`;
+      const vout = vm.error ? `[cvm ${vm.error.kind}] line ${vm.error.line}: ${vm.error.message}` : vm.stdout;
+      const codeOk = !g.ok || !c.checkExit || g.exitCode === vm.exitCode;
+      ok = g.ok && !vm.error && gout === vout && (c.lang ? (g.exitCode | 0) === (vm.exitCode | 0) : g.exitCode === vm.exitCode) && codeOk;
+      const hex = (b) => [...b].map(x => x.toString(16).padStart(2, '0')).join(' ');
+      const gf = Object.entries(g.files || {}).map(([n, b]) => n + ': ' + hex(Uint8Array.from(atob(b), x => x.charCodeAt(0)))).sort().join('\n');
+      const vf = (vm.files || []).map(f => f.name + ': ' + hex(f.bytes.slice(0, 65536))).sort().join('\n');
+      ok = ok && gf === vf;
+      if (c.ub) ok = g.ok && !vm.error;   // undefined behavior: only check that both run
+      detail = `gcc (exit ${g.exitCode}):\n${gout}\ncvm (exit ${vm.exitCode}):\n${vout}`;
+      if (gf !== vf) detail += `\ngcc files:\n${gf}\ncvm files:\n${vf}`;
+      const ws = (vm.warnings || []).concat(vm.runtimeWarnings || []);
+      if (ws.length) detail += '\ncvm warnings:\n' + ws.map(w => `  ${w.line}: ${w.msg.replace(/\n/g, ' | ')}`).join('\n');
+      if (g.compiler) detail += '\ngcc diagnostics:\n' + g.compiler;
+    }
+    ok ? pass++ : (fail++, failures.push(c.name));
+    const div = document.createElement('div');
+    div.className = 'case ' + (ok ? 'pass' : 'fail');
+    div.innerHTML = `<b>${ok ? 'PASS' : 'FAIL'}</b> ${esc(c.name)}<pre>${esc(detail)}</pre>`;
+    out.appendChild(div);
+  }
+  document.getElementById('summary').textContent = `${pass} passed, ${fail} failed` + (failures.length ? ': ' + failures.join(', ') : '');
+  window.TEST_DONE = { pass, fail, failures };
+})();
+</script>
+</body>
+</html>

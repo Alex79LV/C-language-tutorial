@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C Interactive Tutorial</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%233554d1'/%3E%3Ctext x='16' y='23' font-family='monospace' font-size='20' font-weight='700' text-anchor='middle' fill='white'%3EC%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="vendor/codemirror/codemirror.min.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="topbar">
+  <button class="icon-btn" id="menuBtn" aria-label="Toggle navigation" title="Navigation">
+    <svg viewBox="0 0 24 24" width="20" height="20"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
+  <a class="brand" href="#/"><span class="brand-mark">C</span><span class="brand-text">Interactive C Tutorial</span></a>
+  <nav class="topnav" aria-label="Language maps">
+    <a href="#/flow" data-view="flow" title="Flowcharts of C statements">
+      <svg viewBox="0 0 24 24" width="17" height="17"><path d="M9 3h6v4H9zM12 7v3M12 10l5 4-5 4-5-4zM12 18v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>Flowcharts</span></a>
+    <a href="#/deps" data-view="deps" title="Dependency map of C concepts">
+      <svg viewBox="0 0 24 24" width="17" height="17"><circle cx="5" cy="6" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="5" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="19" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.5 6.5C12 7 13 11 16.5 11.6M7.5 17.5C12 17 13 13 16.5 12.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Dependencies</span></a>
+    <a href="#/emu" data-view="emu" title="8086 and 486 emulator: C, assembly, registers and memory">
+      <svg viewBox="0 0 24 24" width="17" height="17"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 6V3M12 6V3M15 6V3M9 21v-3M12 21v-3M15 21v-3M6 9H3M6 12H3M6 15H3M21 9h-3M21 12h-3M21 15h-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Emulator</span></a>
+  </nav>
+  <div class="topbar-right">
+    <span class="engine-pill" id="enginePill" title="Code engine">Browser VM</span>
+    <button class="icon-btn" id="themeBtn" aria-label="Toggle theme" title="Light / dark theme">
+      <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z" fill="currentColor"/></svg>
+    </button>
+  </div>
+</header>
+<div class="layout">
+  <nav id="sidebar" aria-label="Course contents"></nav>
+  <main id="main" tabindex="-1"></main>
+</div>
+<div id="scrim"></div>
+
+<script src="vendor/codemirror/codemirror.min.js"></script>
+<script src="vendor/codemirror/clike.min.js"></script>
+<script src="vendor/codemirror/matchbrackets.min.js"></script>
+<script src="vendor/codemirror/closebrackets.min.js"></script>
+<script src="vendor/marked.min.js"></script>
+<script src="js/cvm/core.js"></script>
+<script src="js/cvm/parser.js"></script>
+<script src="js/cvm/interp.js"></script>
+<script src="js/cvm/libc.js"></script>
+<script src="board.js"></script>
+<script src="content.js"></script>
+<script src="js/emu/cpu.js"></script>
+<script src="js/emu/asm.js"></script>
+<script src="js/emu/lib.js"></script>
+<script src="js/emu/cc.js"></script>
+<script src="js/emu/run.js"></script>
+<script src="js/runner.js"></script>
+<script src="js/memviz.js"></script>
+<script src="js/widgets.js"></script>
+<script src="js/maps.js"></script>
+<script src="js/emu/examples.js"></script>
+<script src="js/emu/ui.js"></script>
+<script src="js/emu/step.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

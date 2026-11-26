@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Emulator tests</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; }
+  h2 { font-size: 16px; margin: 18px 0 4px; }
+  .fail { color: #b42318; white-space: pre-wrap; font: 12.5px/1.4 Consolas, monospace; }
+  .ok { color: #1f7a43; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Emulator tests</h1>
+<p id="summary">Running…</p>
+<div id="out"></div>
+<script src="../js/cvm/core.js"></script>
+<script src="../js/cvm/parser.js"></script>
+<script src="../js/cvm/interp.js"></script>
+<script src="../js/cvm/libc.js"></script>
+<script src="../board.js"></script>
+<script src="../js/emu/cpu.js"></script>
+<script src="../js/emu/asm.js"></script>
+<script src="../js/emu/lib.js"></script>
+<script src="../js/emu/cc.js"></script>
+<script src="../js/emu/examples.js"></script>
+<script>
+/* Проверки эмулятора 8086 и 486:
+   1. коды команд — против GNU as (нужен сервер);
+   2. программы учебника: встроенный компилятор + 486 против проверенной машины Си;
+   3. примеры вкладки на обоих процессорах: без ошибок, и шаг назад возвращает исходное состояние;
+   4. код gcc -S в эмуляторе против машины Си (нужен сервер; выборка, ?gcc=all — все программы). */
+'use strict';
+const $ = (id) => document.getElementById(id);
+const results = [];
+/** Показывает итог группы: сколько прошло и какие случаи не прошли. */
+function report(title, ok, bad, note) {
+  results.push({ title, ok, bad: bad.length });
+  const d = document.createElement('div');
+  d.innerHTML = `<h2>${title}</h2><div class="${bad.length ? '' : 'ok'}">${ok} passed, ${bad.length} failed${note ? ' — ' + note : ''}</div>`;
+  const p = document.createElement('div');
+  p.className = 'fail';
+  p.textContent = bad.slice(0, 40).join('\n');
+  d.appendChild(p);
+  $('out').appendChild(d);
+}
+const pause = () => new Promise(r => setTimeout(r, 0));
+const post = (url, body) => fetch(url, { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
+
+/* ---- 1. коды команд */
+function instructions(bits) {
+  const I = [], { R8, R16, R32, CC } = Emu, A = ['add', 'or', 'adc', 'sbb', 'and', 'sub', 'xor', 'cmp'];
+  const regs = bits === 16 ? [[R8, 1], [R16, 2]] : [[R8, 1], [R16, 2], [R32, 4]];
+  const P = { 1: 'BYTE PTR ', 2: 'WORD PTR ', 4: 'DWORD PTR ' };
+  const mems = bits === 16
+    ? ['[bx+si]', '[bx+di]', '[bp+si]', '[bp+di]', '[si]', '[di]', '[bx]', '[bp+0]', '[bp-2]', '[bx+si+5]', '[bp+di-300]', '[si+200]', '[bx+127]', '[bx-129]', 'ds:[0x1234]', 'es:[bx]']
+    : ['[eax]', '[ecx]', '[ebx]', '[esp]', '[ebp+0]', '[ebp-4]', '[esi+8]', '[esp+12]', '[eax+ebx]', '[eax+ecx*4]', '[ebp+edx*8-40]', '[ecx*4+4660]', '[esp+esi*2+300]', '[edi+200]', 'ds:0x1234', '[eax+ebp]'];
+  const ims = { 1: [1, -1, 127, 200, 0x41], 2: [1, -1, 127, 128, 300, -129, 0x7FFF], 4: [1, -1, 127, 128, 300, -129, 0x7FFFFFFF] };
+  for (const [R, s] of regs) {
+    const p = P[s];
+    for (const a of A) {
+      I.push(`${a} ${R[3]}, ${R[1]}`, `${a} ${R[0]}, ${R[7]}`, `${a} ${p}${mems[2]}, ${R[2]}`, `${a} ${R[6]}, ${p}${mems[9]}`);
+      for (const k of ims[s]) I.push(`${a} ${R[0]}, ${k}`, `${a} ${R[3]}, ${k}`, `${a} ${p}${mems[8]}, ${k}`);
+    }
+    for (const m of mems) {
+      I.push(`mov ${R[3]}, ${p}${m}`, `mov ${p}${m}, ${R[2]}`, `mov ${R[0]}, ${p}${m}`, `mov ${p}${m}, ${R[0]}`, `mov ${p}${m}, 5`, `inc ${p}${m}`, `dec ${p}${m}`,
+        `not ${p}${m}`, `neg ${p}${m}`, `mul ${p}${m}`, `imul ${p}${m}`, `div ${p}${m}`, `idiv ${p}${m}`, `test ${p}${m}, ${R[1]}`, `test ${p}${m}, 7`, `sar ${p}${m}, cl`, `xchg ${p}${m}, ${R[1]}`);
+    }
+    for (const r of R) I.push(`mov ${r}, 7`, `inc ${r}`, `dec ${r}`, `mov ${r}, ${R[2]}`, `test ${r}, 1`, `test ${r}, ${R[0]}`);
+    for (const sh of ['rol', 'ror', 'rcl', 'rcr', 'shl', 'shr', 'sar']) { I.push(`${sh} ${R[5]}, cl`); if (bits === 16) I.push(`${sh} ${R[2]}, 1`); else I.push(`${sh} ${R[2]}, 5`); }
+    if (s > 1) {
+      for (const r of R) I.push(`push ${r}`, `pop ${r}`, `xchg ${r}, ${R[0]}`);
+      for (const m of mems) I.push(`push ${p}${m}`, `pop ${p}${m}`, `lea ${R[1]}, ${m}`);
+      if (bits === 32) I.push(`imul ${R[1]}, ${R[2]}`, `imul ${R[1]}, ${p}${mems[3]}`, `imul ${R[1]}, ${R[2]}, 5`, `imul ${R[1]}, ${p}${mems[3]}, 500`, `bsf ${R[1]}, ${R[2]}`, `bsr ${R[1]}, ${R[2]}`,
+        `bt ${R[1]}, ${R[2]}`, `bts ${R[1]}, 3`, `shld ${R[1]}, ${R[2]}, 4`, `shrd ${R[1]}, ${R[2]}, cl`, `movzx ${R[1]}, bl`, `movsx ${R[1]}, BYTE PTR ${mems[4]}`);
+    }
+    if (bits === 32) I.push(`xadd ${R[1]}, ${R[2]}`, `cmpxchg ${p}${mems[3]}, ${R[2]}`);
+  }
+  const w = bits === 16 ? 'WORD' : 'DWORD';
+  I.push('cbw', 'cwd', 'daa', 'das', 'aaa', 'aas', 'aam', 'aad', 'nop', 'pushf', 'popf', 'sahf', 'lahf', 'int3', 'int 0x21', 'into', 'iret', 'xlat', 'hlt', 'cmc', 'clc', 'stc', 'cli', 'sti', 'cld', 'std',
+    'ret', 'ret 4', 'retf', 'retf 8', 'movsb', 'movsw', 'cmpsb', 'cmpsw', 'stosb', 'stosw', 'lodsb', 'lodsw', 'scasb', 'scasw', 'rep movsb', 'rep stosw', 'repe cmpsb', 'repne scasb',
+    'in al, 5', 'in ax, dx', 'out 7, al', 'out dx, ax', 'in al, dx', 'out dx, al', 'mov ds, ax', 'mov es, dx', 'mov ax, ds', 'push ds', 'push es', 'pop es', 'push cs', 'push ss',
+    bits === 16 ? 'call bx' : 'call ebx', bits === 16 ? 'jmp si' : 'jmp esi', `call ${w} PTR ${mems[4]}`, `jmp ${w} PTR ${mems[9]}`);
+  if (bits === 16) I.push('lds si, [bx]', 'les di, [bp+4]', 'mov WORD PTR es:[di], 5', 'mov al, BYTE PTR cs:[bx+1]');
+  else I.push('cwde', 'cdq', 'leave', 'pusha', 'popa', 'push 5', 'push 500', 'push -1', 'enter 16, 0', 'bswap edx', 'movsd', 'stosd', 'rep movsd', 'rep stosd', 'movzx eax, WORD PTR [ebx]',
+    'movsx ecx, WORD PTR [eax*2+8]', 'movzx ecx, ax', 'in eax, dx', 'out dx, eax', ...CC.map(c => 'set' + c + ' dl'), 'sete BYTE PTR [ebp-1]');
+  return [...new Set(I)];
+}
+async function encoding(bits) {
+  const list = instructions(bits), model = bits === 16 ? '8086' : '486', bad = [];
+  const toHex = (b) => Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+  // Разделитель — байты, которые не встречаются подряд в машинном коде этих команд.
+  const r = await post('/api/as', { bits, text: list.map(x => x + '\n.byte 0xD6,0xF1,0xD6,0xF1,0xD6').join('\n') });
+  if (!r.ok) { report(`Encoding, ${bits}-bit`, 0, [r.error]); return; }
+  const parts = r.hex.split('d6f1d6f1d6');
+  let ok = 0;
+  list.forEach((x, i) => {
+    let mine, again;
+    try {
+      const row = Emu.assemble(x, { model }).rows[0];
+      mine = toHex(row.bytes);
+      again = toHex(Emu.assemble(Emu.format(row.ins), { model }).rows[0].bytes);     // разбор и печать обратимы
+    } catch (e) { mine = mine || 'error: ' + e.message; again = again || 'error: ' + e.message; }
+    if (mine !== parts[i]) bad.push(`${x}: ours ${mine}, GNU as ${parts[i]}`);
+    else if (again !== mine && x !== 'xchg ax, ax') bad.push(`${x}: decoded back as ${again}`);
+    else ok++;
+  });
+  report(`Encoding, ${bits}-bit, against GNU as`, ok, bad);
+}
+
+/* ---- 2 и 4. программы учебника */
+function runAsm(asm, model, stdin) {
+  const m = new Emu.Machine(asm, { model, stdin: stdin || '' });
+  m.feedEof();
+  let n = 0;
+  while (m.step(false) && n < 4000000) n++;
+  return { out: m.text(), code: m.exitCode, why: m.state + (m.fault ? ': ' + m.fault.message : ''), steps: n };
+}
+function same(c, r, bad, tag) {
+  const v = CVM.runSync(c.code, c.stdin || '', {});
+  if (v.error) return null;
+  if (v.stdout === r.out && v.exitCode === r.code) return true;
+  bad.push(`${c.name}${tag || ''}: ${r.why}, exit ${r.code} (expected ${v.exitCode})\n  got      ${JSON.stringify(r.out.slice(0, 150))}\n  expected ${JSON.stringify(v.stdout.slice(0, 150))}`);
+  return false;
+}
+async function corpus(cases) {
+  const bad = [];
+  let ok = 0, skipped = 0, t = performance.now();
+  for (const c of cases) {
+    let r;
+    try { r = runAsm(Emu.compileC(c.code, '486').asm, '486', c.stdin); }
+    catch (e) {
+      if (e instanceof CVM.CError) { skipped++; continue; }       // компилятор этого не умеет и так и говорит
+      bad.push(`${c.name}: ${e.message}`);
+      continue;
+    }
+    const s = same(c, r, bad);
+    if (s) ok++; else if (s === null) skipped++;
+    if (performance.now() - t > 200) { $('summary').textContent = `Programs: ${ok} passed…`; await pause(); t = performance.now(); }
+  }
+  report('Tutorial programs: built-in compiler and 486 against the C machine', ok, bad, `${skipped} use features the compiler does not have`);
+}
+async function gccCode(cases) {
+  const all = new URLSearchParams(location.search).get('gcc') === 'all';
+  const pick = cases.filter((c, i) => (all || i % 25 === 0) && !/double|float|long long|int64|errno|strtod|qsort|ungetc/.test(c.code));
+  const bad = [];
+  let ok = 0, skipped = 0;
+  for (const c of pick) {
+    for (const opt of ['0', '2']) {
+      const a = await post('/api/asm', { code: c.code, opt });
+      if (!a.ok) { skipped++; continue; }
+      let r;
+      try { r = runAsm(Emu.GCC_START + a.asm, '486', c.stdin); }
+      catch (e) { if (/undefined symbol|floating-point/.test(e.message)) skipped++; else bad.push(`${c.name} -O${opt}: ${e.message}`); continue; }
+      const s = same(c, r, bad, ' -O' + opt);
+      if (s) ok++; else if (s === null) skipped++;
+    }
+    $('summary').textContent = `gcc code: ${ok} passed…`;
+  }
+  report('gcc -S code in the emulator against the C machine', ok, bad, `${skipped} skipped; ?gcc=all runs every program`);
+}
+
+/* ---- 3. примеры */
+function examples() {
+  const bad = [];
+  let ok = 0;
+  for (const x of Emu.EXAMPLES) {
+    for (const model of x.cpu ? [x.cpu] : ['486', '8086']) {
+      try {
+        const asm = x.lang === 'asm' ? x.code : Emu.compileC(x.code, model).asm;
+        const m = new Emu.Machine(asm, { model, stdin: (x.stdin || '') + 'ab\n' });
+        m.feedEof();
+        const before = JSON.stringify(m.cpu.save()), mem = m.cpu.mem.slice();
+        let n = 0;
+        while (m.step(true) && n < 15000) n++;
+        const want = x.id === 'asm-div' ? 'fault' : 'done';
+        if (m.state !== want) { bad.push(`${x.id} ${model}: ${m.state} ${m.fault ? m.fault.message : ''}`); continue; }
+        while (m.back());
+        if (JSON.stringify(m.cpu.save()) !== before || m.cpu.mem.some((v, i) => v !== mem[i]) || m.output.length) { bad.push(`${x.id} ${model}: stepping back does not restore the state`); continue; }
+        ok++;
+      } catch (e) { bad.push(`${x.id} ${model}: ${e.message} (line ${e.line})`); }
+    }
+  }
+  report('Examples on both CPUs, forward and back', ok, bad);
+}
+
+(async () => {
+  examples();
+  await pause();
+  let cases = [];
+  try { cases = (await (await fetch('lesson-cases.json')).json()).filter(c => !(c.args && c.args.length) && !(c.files && Object.keys(c.files).length) && !c.expectError && !c.ub && !c.std && !CVM.usesBoard(c.code) && !c.lang); } catch (e) { report('lesson-cases.json', 0, ['run python build.py --check first']); }
+  await corpus(cases);
+  try {
+    await encoding(32);
+    await encoding(16);
+    await gccCode(cases);
+  } catch (e) { report('Server checks', 0, ['the server does not answer: ' + e.message]); }
+  const bad = results.reduce((n, r) => n + r.bad, 0), ok = results.reduce((n, r) => n + r.ok, 0);
+  $('summary').textContent = `${ok} passed, ${bad} failed`;
+  window.EMU_DONE = { ok, bad, results };
+})();
+</script>
+</body>
+</html>
