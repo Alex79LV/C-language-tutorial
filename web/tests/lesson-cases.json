@@ -17546,5 +17546,851 @@
   "files": {},
   "argv0": "",
   "lang": "mix"
+ },
+ {
+  "name": "ref-stdio/printf#2",
+  "code": "#include <stdio.h>\n\nint main(void) {\n    char buf[8];\n    int n = printf(\"%s has %d items\\n\", \"cart\", 3);\n    printf(\"printf returned %d\\n\", n);\n\n    int need = snprintf(buf, sizeof buf, \"%d-%d\", 12345, 678);\n    printf(\"buf=\\\"%s\\\" need=%d fits=%s\\n\", buf, need, need < (int)sizeof buf ? \"yes\" : \"no\");\n\n    fprintf(stderr, \"this goes to stderr\\n\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/printf-format#1",
+  "code": "#include <stdio.h>\n\nint main(void) {\n    printf(\"[%5d] [%-5d] [%05d] [%+d]\\n\", 42, 42, 42, 42);\n    printf(\"[%x] [%X] [%#x] [%o]\\n\", 255, 255, 255, 8);\n    printf(\"[%.2f] [%8.3f] [%e] [%g] [%g]\\n\", 3.14159, 2.5, 1234.5, 0.0001, 100000000.0);\n    printf(\"[%s] [%.3s] [%10s] [%-10s]\\n\", \"text\", \"abcdef\", \"right\", \"left\");\n    printf(\"[%*d] [%.*f]\\n\", 6, 7, 1, 2.25);\n    printf(\"[%c%c] [%%] [%ld]\\n\", 'O', 'K', 123456789L);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/vprintf#2",
+  "code": "#include <stdarg.h>\n#include <stdio.h>\n\n/* Prints \"[level] message\" using printf-style arguments. */\nstatic void log_msg(const char *level, const char *fmt, ...) {\n    va_list ap;\n    printf(\"[%s] \", level);\n    va_start(ap, fmt);\n    vprintf(fmt, ap);\n    va_end(ap);\n    printf(\"\\n\");\n}\n\nint main(void) {\n    log_msg(\"info\", \"started, %d workers\", 4);\n    log_msg(\"warn\", \"disk %s is %.1f%% full\", \"C:\", 93.5);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/scanf#2",
+  "code": "#include <stdio.h>\n\nint main(void) {\n    int n, y, m, d;\n    double price;\n    char word[16];\n\n    int got = scanf(\"%d %lf %15s\", &n, &price, word);\n    printf(\"got %d: n=%d price=%.2f word=%s\\n\", got, n, price, word);\n\n    if (scanf(\"%d-%d-%d\", &y, &m, &d) == 3)\n        printf(\"date: %02d.%02d.%d\\n\", d, m, y);\n\n    got = sscanf(\"x=10 y=oops\", \"x=%d y=%d\", &n, &m);\n    printf(\"sscanf got %d, n=%d\\n\", got, n);\n    return 0;\n}\n",
+  "stdin": "12 3.5 apple\n2026-11-26\n",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/putchar#2",
+  "code": "#include <stdio.h>\n\nint main(void) {\n    for (char c = 'a'; c <= 'e'; c++)\n        putchar(c);\n    putchar('\\n');\n    fputc('!', stdout);\n    putc('\\n', stdout);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/getchar#2",
+  "code": "#include <ctype.h>\n#include <stdio.h>\n\nint main(void) {\n    int c, letters = 0, digits = 0, lines = 0;\n    while ((c = getchar()) != EOF) {\n        if (isalpha(c)) letters++;\n        else if (isdigit(c)) digits++;\n        else if (c == '\\n') lines++;\n    }\n    printf(\"letters=%d digits=%d lines=%d\\n\", letters, digits, lines);\n    return 0;\n}\n",
+  "stdin": "Hello, World 42\n",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/ungetc#2",
+  "code": "#include <ctype.h>\n#include <stdio.h>\n\nint main(void) {\n    int c;\n    while ((c = getchar()) == ' ')\n        ;                           /* skip spaces */\n    if (isdigit(c)) {\n        int value;\n        ungetc(c, stdin);           /* give the digit back to scanf */\n        scanf(\"%d\", &value);\n        printf(\"number %d, next char '%c'\\n\", value, getchar());\n    }\n    return 0;\n}\n",
+  "stdin": "  123abc",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/puts#2",
+  "code": "#include <stdio.h>\n\nint main(void) {\n    puts(\"first line\");\n    fputs(\"no newline, \", stdout);\n    fputs(\"so this continues it\\n\", stdout);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/fgets#2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char line[12];\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        size_t len = strlen(line);\n        int whole = len > 0 && line[len - 1] == '\\n';\n        line[strcspn(line, \"\\n\")] = '\\0';      /* cut the newline off */\n        printf(\"[%s]%s\\n\", line, whole ? \"\" : \" (continues)\");\n    }\n    return 0;\n}\n",
+  "stdin": "short\na rather long line of text\n",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/fopen#2",
+  "code": "#include <stdio.h>\n\nint main(void) {\n    FILE *f = fopen(\"notes.txt\", \"w\");\n    if (f == NULL) {\n        perror(\"notes.txt\");\n        return 1;\n    }\n    fprintf(f, \"line %d\\n\", 1);\n    fprintf(f, \"line %d\\n\", 2);\n    fclose(f);\n\n    f = fopen(\"notes.txt\", \"r\");\n    if (f == NULL) { perror(\"notes.txt\"); return 1; }\n    char buf[32];\n    while (fgets(buf, sizeof buf, f))\n        printf(\"read: %s\", buf);\n    fclose(f);\n\n    if (fopen(\"no-such-file.txt\", \"r\") == NULL)\n        printf(\"no-such-file.txt: cannot open\\n\");\n    remove(\"notes.txt\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/fflush#2",
+  "code": "#include <stdio.h>\n\nint main(void) {\n    char name[20];\n    printf(\"Your name: \");\n    fflush(stdout);                 /* show the prompt before waiting for input */\n    if (scanf(\"%19s\", name) == 1)\n        printf(\"Hello, %s!\\n\", name);\n    return 0;\n}\n",
+  "stdin": "Ann\n",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/feof#2",
+  "code": "#include <stdio.h>\n\nint main(void) {\n    int x, sum = 0;\n    while (scanf(\"%d\", &x) == 1)\n        sum += x;\n    printf(\"sum=%d\\n\", sum);\n    if (feof(stdin)) printf(\"stopped: end of input\\n\");\n    else if (ferror(stdin)) printf(\"stopped: read error\\n\");\n    else printf(\"stopped: not a number\\n\");\n    return 0;\n}\n",
+  "stdin": "10 20 30",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/perror#2",
+  "code": "#include <errno.h>\n#include <stdio.h>\n\nint main(void) {\n    FILE *f = fopen(\"missing.txt\", \"r\");\n    if (f == NULL) {\n        perror(\"missing.txt\");                 /* to stderr */\n        printf(\"errno is ENOENT: %s\\n\", errno == ENOENT ? \"yes\" : \"no\");\n    }\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/fread#2",
+  "code": "#include <stdio.h>\n\nstruct point { int x, y; };\n\nint main(void) {\n    struct point out[3] = { {1, 2}, {3, 4}, {5, 6} }, in[5];\n    FILE *f = fopen(\"points.bin\", \"wb\");\n    if (!f) { perror(\"points.bin\"); return 1; }\n    size_t w = fwrite(out, sizeof out[0], 3, f);\n    fclose(f);\n\n    f = fopen(\"points.bin\", \"rb\");\n    if (!f) { perror(\"points.bin\"); return 1; }\n    size_t r = fread(in, sizeof in[0], 5, f);   /* ask for 5, only 3 are there */\n    fclose(f);\n    printf(\"wrote %u, read %u\\n\", (unsigned)w, (unsigned)r);\n    for (size_t i = 0; i < r; i++)\n        printf(\"(%d, %d)\\n\", in[i].x, in[i].y);\n    remove(\"points.bin\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/fseek#2",
+  "code": "#include <stdio.h>\n\nint main(void) {\n    FILE *f = fopen(\"abc.bin\", \"w+b\");\n    if (!f) { perror(\"abc.bin\"); return 1; }\n    fputs(\"ABCDEFGHIJ\", f);\n\n    fseek(f, 0, SEEK_END);\n    printf(\"size: %ld bytes\\n\", ftell(f));\n\n    fseek(f, 3, SEEK_SET);\n    printf(\"at 3: %c\\n\", fgetc(f));\n    fseek(f, -2, SEEK_END);\n    printf(\"2 from end: %c\\n\", fgetc(f));\n\n    rewind(f);\n    int first = fgetc(f);        /* separate statements: argument order is unspecified */\n    printf(\"after rewind: %c, position %ld\\n\", first, ftell(f));\n    fclose(f);\n    remove(\"abc.bin\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/fgetpos#2",
+  "code": "#include <stdio.h>\n\nint main(void) {\n    FILE *f = fopen(\"pos.txt\", \"w+\");\n    if (!f) { perror(\"pos.txt\"); return 1; }\n    fputs(\"first\\nsecond\\n\", f);\n    rewind(f);\n\n    char line[16];\n    fgets(line, sizeof line, f);\n    fpos_t mark;\n    fgetpos(f, &mark);                 /* remember the start of line 2 */\n    fgets(line, sizeof line, f);\n    printf(\"read: %s\", line);\n    fsetpos(f, &mark);                 /* go back */\n    fgets(line, sizeof line, f);\n    printf(\"again: %s\", line);\n    fclose(f);\n    remove(\"pos.txt\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/setvbuf#2",
+  "code": "#include <stdio.h>\n\nint main(void) {\n    setvbuf(stdout, NULL, _IONBF, 0);  /* every character goes out at once */\n    printf(\"unbuffered \");\n    printf(\"output\\n\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/remove#2",
+  "code": "#include <stdio.h>\n\nint main(void) {\n    FILE *f = fopen(\"draft.txt\", \"w\");\n    if (!f) { perror(\"draft.txt\"); return 1; }\n    fputs(\"text\\n\", f);\n    fclose(f);\n\n    printf(\"rename: %d\\n\", rename(\"draft.txt\", \"final.txt\"));\n    printf(\"open draft: %s\\n\", fopen(\"draft.txt\", \"r\") ? \"ok\" : \"NULL\");\n    printf(\"remove final: %d\\n\", remove(\"final.txt\"));\n    printf(\"remove again: %s\\n\", remove(\"final.txt\") == 0 ? \"0\" : \"error\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/tmpfile#2",
+  "code": "#include <stdio.h>\n\nint main(void) {\n    FILE *t = tmpfile();\n    if (!t) { perror(\"tmpfile\"); return 1; }\n    for (int i = 1; i <= 3; i++)\n        fprintf(t, \"%d \", i * i);\n    rewind(t);\n    int x, sum = 0;\n    while (fscanf(t, \"%d\", &x) == 1)\n        sum += x;\n    printf(\"sum of squares: %d\\n\", sum);\n    fclose(t);                          /* the file disappears */\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdio/streams#2",
+  "code": "#include <stdio.h>\n\nint main(void) {\n    fprintf(stdout, \"normal output\\n\");\n    fprintf(stderr, \"error output\\n\");\n    printf(\"EOF = %d\\n\", EOF);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-string/strlen#2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char word[20] = \"hello\";\n    printf(\"strlen=%u sizeof=%u\\n\", (unsigned)strlen(word), (unsigned)sizeof word);\n    printf(\"empty: %u\\n\", (unsigned)strlen(\"\"));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-string/strcpy#2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char a[16], b[6];\n    strcpy(a, \"copy me\");\n    printf(\"a=%s\\n\", a);\n\n    strncpy(b, \"truncated\", sizeof b - 1);\n    b[sizeof b - 1] = '\\0';                /* strncpy did not add it */\n    printf(\"b=%s\\n\", b);\n\n    snprintf(b, sizeof b, \"%s\", \"also truncated\");\n    printf(\"b=%s\\n\", b);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-string/strcat#2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char path[32] = \"C:\\\\data\";\n    strcat(path, \"\\\\\");\n    strcat(path, \"report.txt\");\n    printf(\"%s\\n\", path);\n\n    char s[10] = \"abc\";\n    strncat(s, \"defghijklmnop\", sizeof s - strlen(s) - 1);   /* fill up the rest */\n    printf(\"%s (%u chars)\\n\", s, (unsigned)strlen(s));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-string/strcmp#2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    printf(\"%d\\n\", strcmp(\"apple\", \"apple\") == 0);\n    printf(\"%d\\n\", strcmp(\"apple\", \"apricot\") < 0);\n    printf(\"%d\\n\", strcmp(\"Zebra\", \"apple\") < 0);      /* 'Z' (90) < 'a' (97) */\n    printf(\"%d\\n\", strncmp(\"prefix_name\", \"prefix\", 6) == 0);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-string/strcoll#2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char key[32];\n    printf(\"strcoll: %d\\n\", strcoll(\"abc\", \"abd\") < 0);\n    size_t n = strxfrm(key, \"abc\", sizeof key);\n    printf(\"strxfrm length: %u\\n\", (unsigned)n);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-string/strchr#2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    const char *path = \"dir/sub/file.tar.gz\";\n    const char *slash = strrchr(path, '/');\n    const char *dot = strchr(slash, '.');\n    printf(\"file name: %s\\n\", slash + 1);\n    printf(\"extension: %s\\n\", dot);\n    printf(\"first '/' at %d\\n\", (int)(strchr(path, '/') - path));\n    printf(\"has '#': %s\\n\", strchr(path, '#') ? \"yes\" : \"no\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-string/strstr#2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    const char *text = \"the cat sat on the mat\";\n    int count = 0;\n    for (const char *p = text; (p = strstr(p, \"at\")) != NULL; p++)\n        count++;\n    printf(\"\\\"at\\\" occurs %d times\\n\", count);\n    printf(\"from \\\"on\\\": %s\\n\", strstr(text, \"on\"));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-string/strspn#2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char line[] = \"12345abc\\n\";\n    printf(\"digits at start: %u\\n\", (unsigned)strspn(line, \"0123456789\"));\n    line[strcspn(line, \"\\n\")] = '\\0';\n    printf(\"line: [%s]\\n\", line);\n    const char *expr = \"width*height+2\";\n    printf(\"first operator: %s\\n\", strpbrk(expr, \"+-*/\"));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-string/strtok#2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char csv[] = \"red, green,,blue\";\n    int n = 0;\n    for (char *tok = strtok(csv, \", \"); tok != NULL; tok = strtok(NULL, \", \"))\n        printf(\"%d: %s\\n\", ++n, tok);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-string/memset#2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    int a[4];\n    char line[11];\n    memset(a, 0, sizeof a);\n    memset(line, '-', 10);\n    line[10] = '\\0';\n    printf(\"%d %d %d %d\\n\", a[0], a[1], a[2], a[3]);\n    printf(\"%s\\n\", line);\n    memset(a, 1, sizeof a);\n    printf(\"0x%08x\\n\", (unsigned)a[0]);      /* bytes, not ints */\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-string/memcpy#2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    int src[5] = {1, 2, 3, 4, 5}, dst[5];\n    memcpy(dst, src, sizeof src);\n    printf(\"%d %d %d %d %d\\n\", dst[0], dst[1], dst[2], dst[3], dst[4]);\n\n    /* Insert 0 at index 1: shift the tail right, the regions overlap. */\n    memmove(&dst[2], &dst[1], 3 * sizeof dst[0]);\n    dst[1] = 0;\n    printf(\"%d %d %d %d %d\\n\", dst[0], dst[1], dst[2], dst[3], dst[4]);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-string/memcmp#2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    unsigned char a[] = {1, 2, 3, 4}, b[] = {1, 2, 9, 4};\n    printf(\"first 2 equal: %d\\n\", memcmp(a, b, 2) == 0);\n    printf(\"a < b: %d\\n\", memcmp(a, b, 4) < 0);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-string/memchr#2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char data[] = {'a', 0, 'b', 'c', 0, 'x'};\n    char *p = memchr(data, 'x', sizeof data);\n    printf(\"x at index %d\\n\", p ? (int)(p - data) : -1);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-string/strerror#2",
+  "code": "#include <errno.h>\n#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    FILE *f = fopen(\"absent.txt\", \"r\");\n    if (f == NULL) {\n        int err = errno;                    /* save it before other calls */\n        printf(\"cannot open: error %s\\n\", err == ENOENT ? \"ENOENT\" : \"other\");\n        fprintf(stderr, \"absent.txt: %s\\n\", strerror(err));\n    }\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-string/strdup#2",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n/* Portable strdup: a copy of s in the heap, or NULL. */\nstatic char *dup_string(const char *s) {\n    size_t n = strlen(s) + 1;\n    char *p = malloc(n);\n    return p ? memcpy(p, s, n) : NULL;\n}\n\nint main(void) {\n    char *copy = dup_string(\"heap copy\");\n    if (!copy) return 1;\n    copy[0] = 'H';\n    printf(\"%s\\n\", copy);\n    free(copy);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-ctype/classes#2",
+  "code": "#include <ctype.h>\n#include <stdio.h>\n\nint main(void) {\n    const char *s = \"Hi, C99!\";\n    printf(\"char alpha digit space punct upper\\n\");\n    for (const char *p = s; *p; p++) {\n        unsigned char c = (unsigned char)*p;          /* never pass a negative char */\n        printf(\"'%c' %5d %5d %5d %5d %5d\\n\", c,\n               !!isalpha(c), !!isdigit(c), !!isspace(c), !!ispunct(c), !!isupper(c));\n    }\n    printf(\"tab: space %d, blank %d, cntrl %d, print %d\\n\",\n           !!isspace('\\t'), !!isblank('\\t'), !!iscntrl('\\t'), !!isprint('\\t'));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-ctype/toupper#2",
+  "code": "#include <ctype.h>\n#include <stdio.h>\n\n/* Converts a string to upper case in place. */\nstatic void upcase(char *s) {\n    for (; *s; s++)\n        *s = (char)toupper((unsigned char)*s);\n}\n\nint main(void) {\n    char text[] = \"Hello, world 42\";\n    upcase(text);\n    printf(\"%s\\n\", text);\n    printf(\"%c %c %c\\n\", tolower('Q'), tolower('q'), toupper('7'));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-ctype/nocase#1",
+  "code": "#include <ctype.h>\n#include <stdio.h>\n\n/* Like strcmp, but 'A' and 'a' are equal. */\nstatic int compare_nocase(const char *a, const char *b) {\n    for (;; a++, b++) {\n        int x = tolower((unsigned char)*a), y = tolower((unsigned char)*b);\n        if (x != y || x == 0) return (x > y) - (x < y);\n    }\n}\n\nint main(void) {\n    printf(\"%d %d %d\\n\", compare_nocase(\"Hello\", \"hELLO\"), compare_nocase(\"abc\", \"ABD\"), compare_nocase(\"b\", \"A\"));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdlib/malloc#2",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    size_t cap = 2, len = 0;\n    int *a = malloc(cap * sizeof *a);\n    if (a == NULL) return 1;\n\n    for (int v = 10; v <= 60; v += 10) {\n        if (len == cap) {                             /* grow twice */\n            int *bigger = realloc(a, 2 * cap * sizeof *a);\n            if (bigger == NULL) { free(a); return 1; }\n            a = bigger;\n            cap *= 2;\n            printf(\"grown to %u\\n\", (unsigned)cap);\n        }\n        a[len++] = v;\n    }\n    for (size_t i = 0; i < len; i++) printf(\"%d \", a[i]);\n    printf(\"\\n\");\n    free(a);\n\n    double *z = calloc(3, sizeof *z);\n    if (z == NULL) return 1;\n    printf(\"calloc: %g %g %g\\n\", z[0], z[1], z[2]);\n    free(z);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdlib/exit#2",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n\nstatic int parse_or_die(const char *s) {\n    char *end;\n    long v = strtol(s, &end, 10);\n    if (*end != '\\0') {\n        printf(\"bad number: %s\\n\", s);\n        exit(EXIT_FAILURE);\n    }\n    return (int)v;\n}\n\nint main(void) {\n    printf(\"%d\\n\", parse_or_die(\"42\"));\n    printf(\"%d\\n\", parse_or_die(\"4x2\"));\n    printf(\"never printed\\n\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdlib/atexit#2",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n\nstatic void close_log(void) { printf(\"log closed\\n\"); }\nstatic void save_state(void) { printf(\"state saved\\n\"); }\n\nint main(void) {\n    atexit(close_log);\n    atexit(save_state);       /* runs first */\n    printf(\"working\\n\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdlib/abs#2",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    printf(\"%d %d %ld\\n\", abs(-7), abs(7), labs(-100000L));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdlib/div#2",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    div_t r = div(17, 5);\n    printf(\"17 = 5*%d + %d\\n\", r.quot, r.rem);\n    r = div(-17, 5);\n    printf(\"-17 = 5*%d + %d\\n\", r.quot, r.rem);\n    int seconds = 3725;\n    div_t hm = div(seconds / 60, 60);\n    printf(\"%d:%02d:%02d\\n\", hm.quot, hm.rem, seconds % 60);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdlib/atoi#2",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    printf(\"%d %d %d\\n\", atoi(\"  42\"), atoi(\"12abc\"), atoi(\"abc\"));\n    printf(\"%g\\n\", atof(\"3.5e2\"));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdlib/strtol#2",
+  "code": "#include <errno.h>\n#include <stdio.h>\n#include <stdlib.h>\n\n/* Parses a whole string as a decimal long. Returns 1 on success. */\nstatic int parse_long(const char *s, long *out) {\n    char *end;\n    errno = 0;\n    long v = strtol(s, &end, 10);\n    if (end == s) return 0;              /* no digits */\n    if (*end != '\\0') return 0;          /* garbage after the number */\n    if (errno == ERANGE) return 0;       /* out of range */\n    *out = v;\n    return 1;\n}\n\nint main(void) {\n    const char *tests[] = {\"123\", \"-45\", \"12ab\", \"\", \"99999999999999999999\"};\n    for (int i = 0; i < 5; i++) {\n        long v;\n        if (parse_long(tests[i], &v)) printf(\"\\\"%s\\\" -> %ld\\n\", tests[i], v);\n        else printf(\"\\\"%s\\\" -> error\\n\", tests[i]);\n    }\n    printf(\"hex %ld, octal %ld, binary %ld\\n\", strtol(\"0x1F\", NULL, 0), strtol(\"017\", NULL, 0), strtol(\"1011\", NULL, 2));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdlib/strtod#2",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    const char *s = \"3.75 kg\";\n    char *end;\n    double v = strtod(s, &end);\n    printf(\"value %.2f, rest \\\"%s\\\"\\n\", v, end);\n\n    /* Read all numbers from one string. */\n    const char *list = \"1.5 2.25 -4e-1\";\n    double sum = 0;\n    for (const char *p = list; ; p = end) {\n        double x = strtod(p, &end);\n        if (end == p) break;\n        sum += x;\n    }\n    printf(\"sum %.2f\\n\", sum);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdlib/rand#2",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int counts[6] = {0};\n    srand(2026);\n    for (int i = 0; i < 6000; i++)\n        counts[rand() % 6]++;              /* a die: 0..5 */\n    int ok = 1;\n    for (int i = 0; i < 6; i++)\n        if (counts[i] < 800 || counts[i] > 1200) ok = 0;\n    printf(\"each face about 1000 times: %s\\n\", ok ? \"yes\" : \"no\");\n\n    srand(7);\n    int a = rand();\n    srand(7);\n    printf(\"same seed, same number: %s\\n\", rand() == a ? \"yes\" : \"no\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdlib/qsort#2",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstruct person { const char *name; int age; };\n\nstatic int by_int(const void *a, const void *b) {\n    int x = *(const int *)a, y = *(const int *)b;\n    return (x > y) - (x < y);\n}\n\nstatic int by_age_then_name(const void *a, const void *b) {\n    const struct person *p = a, *q = b;\n    if (p->age != q->age) return (p->age > q->age) - (p->age < q->age);\n    return strcmp(p->name, q->name);\n}\n\nint main(void) {\n    int v[] = {42, -7, 15, 0, 99, -7};\n    size_t n = sizeof v / sizeof v[0];\n    qsort(v, n, sizeof v[0], by_int);\n    for (size_t i = 0; i < n; i++) printf(\"%d \", v[i]);\n    printf(\"\\n\");\n\n    struct person ps[] = {{\"Olga\", 30}, {\"Ivan\", 25}, {\"Anna\", 30}};\n    qsort(ps, 3, sizeof ps[0], by_age_then_name);\n    for (int i = 0; i < 3; i++) printf(\"%s %d\\n\", ps[i].name, ps[i].age);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdlib/bsearch#2",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstruct entry { const char *word; int code; };\n\n/* The key is a string, the element is a struct entry. */\nstatic int cmp_key(const void *key, const void *elem) {\n    return strcmp(key, ((const struct entry *)elem)->word);\n}\n\nint main(void) {\n    static const struct entry table[] = {     /* sorted by word */\n        {\"break\", 1}, {\"case\", 2}, {\"for\", 3}, {\"if\", 4}, {\"while\", 5},\n    };\n    const char *look[] = {\"for\", \"goto\", \"while\"};\n    for (int i = 0; i < 3; i++) {\n        const struct entry *e = bsearch(look[i], table, 5, sizeof table[0], cmp_key);\n        printf(\"%s: %d\\n\", look[i], e ? e->code : -1);\n    }\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdlib/getenv#2",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    const char *path = getenv(\"PATH\");\n    printf(\"PATH is %s\\n\", path ? \"set\" : \"not set\");\n    const char *v = getenv(\"SURELY_NOT_DEFINED_42\");\n    printf(\"SURELY_NOT_DEFINED_42: %s\\n\", v ? v : \"(null)\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": true,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdlib/mblen#2",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    wchar_t w[16];\n    size_t n = mbstowcs(w, \"hello\", 16);\n    printf(\"%u wide chars, first is '%c'\\n\", (unsigned)n, (char)w[0]);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-math/fabs#2",
+  "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"%g %g %g\\n\", fabs(-2.7), fabs(3.0), fabs(-0.0));\n    /* Comparing doubles: \"almost equal\", not ==. */\n    double a = 0.1 + 0.2, b = 0.3;\n    printf(\"a == b: %d, close: %d\\n\", a == b, fabs(a - b) < 1e-9);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-math/sqrt#2",
+  "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"sqrt(2) = %.6f\\n\", sqrt(2.0));\n    printf(\"cbrt(-27) = %g\\n\", cbrt(-27.0));\n    printf(\"hypot(3, 4) = %g\\n\", hypot(3.0, 4.0));\n    printf(\"hypot(1e200, 1e200) = %g\\n\", hypot(1e200, 1e200));   /* x*x would overflow */\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-math/pow#2",
+  "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"pow(2, 10) = %g\\n\", pow(2, 10));\n    printf(\"pow(9, 0.5) = %g\\n\", pow(9, 0.5));\n    printf(\"pow(-8, 1.0/3) is nan: %d\\n\", isnan(pow(-8, 1.0 / 3)) != 0);\n    printf(\"exp(1) = %.6f\\n\", exp(1));\n    printf(\"exp2(0.5) = %.6f\\n\", exp2(0.5));\n    /* Compound interest: 1000 at 5% for 10 years. */\n    printf(\"%.2f\\n\", 1000 * pow(1.05, 10));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-math/log#2",
+  "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"log(e) = %g\\n\", log(exp(1.0)));\n    printf(\"log10(1000) = %g\\n\", log10(1000));\n    printf(\"log2(1024) = %g\\n\", log2(1024));\n    printf(\"log base 3 of 81 = %g\\n\", log(81) / log(3));\n    printf(\"digits in 12345: %d\\n\", (int)log10(12345) + 1);\n    printf(\"log(0) = %g\\n\", log(0));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-math/sin#2",
+  "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    const double PI = acos(-1.0);\n    for (int deg = 0; deg <= 90; deg += 30) {\n        double r = deg * PI / 180;\n        printf(\"%2d deg: sin=%.4f cos=%.4f\\n\", deg, sin(r), cos(r));\n    }\n    printf(\"tan(45 deg) = %.4f\\n\", tan(PI / 4));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-math/asin#2",
+  "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    const double DEG = 180 / acos(-1.0);\n    printf(\"asin(0.5) = %.1f deg\\n\", asin(0.5) * DEG);\n    printf(\"atan2(1, 1)   = %6.1f deg\\n\", atan2(1, 1) * DEG);\n    printf(\"atan2(-1, -1) = %6.1f deg\\n\", atan2(-1, -1) * DEG);\n    printf(\"atan2(1, 0)   = %6.1f deg\\n\", atan2(1, 0) * DEG);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-math/sinh#2",
+  "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"sinh(1)=%.4f cosh(1)=%.4f tanh(1)=%.4f\\n\", sinh(1), cosh(1), tanh(1));\n    printf(\"cosh^2 - sinh^2 = %.4f\\n\", cosh(2) * cosh(2) - sinh(2) * sinh(2));\n    printf(\"asinh(sinh(0.7)) = %.4f\\n\", asinh(sinh(0.7)));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-math/floor#2",
+  "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    double v[] = {2.5, 2.4, -2.5, -2.6};\n    printf(\"   x   floor  ceil round trunc (int)\\n\");\n    for (int i = 0; i < 4; i++)\n        printf(\"%5.1f %5g %5g %5g %5g %5d\\n\", v[i], floor(v[i]), ceil(v[i]), round(v[i]), trunc(v[i]), (int)v[i]);\n    printf(\"round to 2 places: %.2f\\n\", round(3.14159 * 100) / 100);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-math/lround#2",
+  "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    for (double x = 0.5; x < 4; x += 1)\n        printf(\"x=%.1f lround=%ld rint=%g\\n\", x, lround(x), rint(x));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-math/fmod#2",
+  "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"fmod(7.5, 2) = %g\\n\", fmod(7.5, 2));\n    printf(\"fmod(-7.5, 2) = %g\\n\", fmod(-7.5, 2));\n    printf(\"remainder(7.5, 2) = %g\\n\", remainder(7.5, 2));\n    double angle = fmod(-30.0, 360.0);\n    if (angle < 0) angle += 360;\n    printf(\"normalized angle: %g\\n\", angle);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-math/modf#2",
+  "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    double ip;\n    double fp = modf(-3.75, &ip);\n    printf(\"modf(-3.75): int %g, frac %g\\n\", ip, fp);\n\n    int e;\n    double m = frexp(48.0, &e);\n    printf(\"48 = %g * 2^%d\\n\", m, e);\n    printf(\"ldexp(0.75, 6) = %g\\n\", ldexp(0.75, 6));\n    printf(\"ilogb(48) = %d, logb(0.1) = %g\\n\", ilogb(48.0), logb(0.1));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-math/fmin#2",
+  "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"fmin=%g fmax=%g\\n\", fmin(2.5, -1), fmax(2.5, -1));\n    printf(\"fmax(NAN, 3) = %g\\n\", fmax(NAN, 3));\n    printf(\"fdim(5, 3)=%g fdim(3, 5)=%g\\n\", fdim(5, 3), fdim(3, 5));\n    printf(\"fma(2, 3, 4) = %g\\n\", fma(2, 3, 4));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-math/copysign#2",
+  "code": "#include <float.h>\n#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"copysign(3, -0.0) = %g\\n\", copysign(3, -0.0));\n    double next = nextafter(1.0, 2.0);\n    printf(\"step after 1.0: %g (DBL_EPSILON %g)\\n\", next - 1.0, DBL_EPSILON);\n    printf(\"nan(\\\"\\\") is nan: %d\\n\", isnan(nan(\"\")) != 0);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-math/isnan#2",
+  "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    double zero = 0.0;\n    double v[] = {1.5, 1.0 / zero, -1.0 / zero, zero / zero, 0.0};\n    const char *name[] = {\"1.5\", \"1/0\", \"-1/0\", \"0/0\", \"0\"};\n    for (int i = 0; i < 5; i++)\n        printf(\"%-5s nan=%d inf=%d finite=%d zero=%d\\n\", name[i], isnan(v[i]) != 0, isinf(v[i]) != 0,\n               isfinite(v[i]) != 0, fpclassify(v[i]) == FP_ZERO);\n    double n = zero / zero;\n    printf(\"NaN == NaN: %d\\n\", n == n);\n    printf(\"signbit: -1/0 %d, -0.0 %d, 0.0 %d\\n\", signbit(-1.0 / zero) != 0, signbit(-0.0) != 0, signbit(0.0) != 0);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-math/erf#2",
+  "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    for (int k = 1; k <= 3; k++)\n        printf(\"within %d sigma: %.4f\\n\", k, erf(k / sqrt(2.0)));\n    printf(\"tgamma(6) = %g (5!)\\n\", tgamma(6));\n    printf(\"tgamma(0.5)^2 = %.6f (pi)\\n\", tgamma(0.5) * tgamma(0.5));\n    printf(\"ln(100!) = %.3f\\n\", lgamma(101));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-math/constants#2",
+  "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    double data[] = {4.5, NAN, -2.0, 7.25};\n    double lo = INFINITY;\n    int valid = 0;\n    for (int i = 0; i < 4; i++) {\n        if (isnan(data[i])) continue;          /* skip missing values */\n        valid++;\n        if (data[i] < lo) lo = data[i];\n    }\n    printf(\"min of %d valid values: %g\\n\", valid, lo);\n    printf(\"HUGE_VAL is inf: %d\\n\", isinf(HUGE_VAL) != 0);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stddef/size_t#2",
+  "code": "#include <stddef.h>\n#include <stdio.h>\n\nint main(void) {\n    int a[] = {10, 20, 30};\n    size_t n = sizeof a / sizeof a[0];\n    for (size_t i = n; i-- > 0; )           /* counts down safely */\n        printf(\"a[%u] = %d\\n\", (unsigned)i, a[i]);\n    size_t zero = 0;\n    printf(\"0 - 1 as size_t is huge: %d\\n\", zero - 1 > 1000000);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stddef/ptrdiff_t#2",
+  "code": "#include <stddef.h>\n#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    const char *s = \"key=value\";\n    const char *eq = strchr(s, '=');\n    ptrdiff_t pos = eq - s;\n    printf(\"'=' at index %d, key length %d\\n\", (int)pos, (int)pos);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stddef/null#2",
+  "code": "#include <stddef.h>\n#include <stdio.h>\n\nstruct node { int value; struct node *next; };\n\nint main(void) {\n    struct node c = {3, NULL}, b = {2, &c}, a = {1, &b};\n    for (struct node *p = &a; p != NULL; p = p->next)\n        printf(\"%d \", p->value);\n    printf(\"\\n\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stddef/offsetof#2",
+  "code": "#include <stddef.h>\n#include <stdio.h>\n\nstruct record {\n    char tag;        /* 1 byte, then padding */\n    int id;          /* aligned to 4 */\n    char name[3];\n    double score;    /* aligned to 8 or 4, depends on the platform */\n};\n\nint main(void) {\n    printf(\"tag at %u, id at %u, name at %u\\n\",\n           (unsigned)offsetof(struct record, tag), (unsigned)offsetof(struct record, id),\n           (unsigned)offsetof(struct record, name));\n    printf(\"padding after tag: %u bytes\\n\", (unsigned)(offsetof(struct record, id) - 1));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdint/exact#2",
+  "code": "#include <stdint.h>\n#include <stdio.h>\n\nint main(void) {\n    uint8_t byte = 250;\n    byte += 10;                          /* wraps modulo 256 */\n    printf(\"uint8_t 250 + 10 = %u\\n\", (unsigned)byte);\n\n    uint32_t h = 2166136261u;            /* FNV-1a hash of \"abc\" */\n    for (const char *p = \"abc\"; *p; p++)\n        h = (h ^ (uint8_t)*p) * 16777619u;\n    printf(\"FNV-1a(\\\"abc\\\") = 0x%08lx\\n\", (unsigned long)h);\n\n    printf(\"sizes: %u %u %u %u\\n\", (unsigned)sizeof(int8_t), (unsigned)sizeof(int16_t),\n           (unsigned)sizeof(int32_t), (unsigned)sizeof(int64_t));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdint/limits#2",
+  "code": "#include <stdint.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"int8:  %d .. %d\\n\", INT8_MIN, INT8_MAX);\n    printf(\"int16: %d .. %d\\n\", INT16_MIN, INT16_MAX);\n    printf(\"uint16 max: %u\\n\", (unsigned)UINT16_MAX);\n    printf(\"int32 max: %ld\\n\", (long)INT32_MAX);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdint/other#2",
+  "code": "#include <stdint.h>\n#include <stdio.h>\n\nint main(void) {\n    int_least16_t small = 1000;\n    int_fast32_t counter = 0;\n    for (int i = 0; i < 5; i++) counter += small;\n    printf(\"counter = %ld\\n\", (long)counter);\n\n    double d;\n    uintptr_t addr = (uintptr_t)&d;\n    printf(\"&d aligned to 4: %s\\n\", addr % 4 == 0 ? \"yes\" : \"no\");\n    printf(\"intmax_t is at least 64 bits: %d\\n\", (int)sizeof(intmax_t) >= 8);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-inttypes/pri#2",
+  "code": "#include <inttypes.h>\n#include <stdio.h>\n\nint main(void) {\n    int32_t a = -123456;\n    uint32_t b = 4000000000u;\n    uint16_t c = 0xBEEF;\n    printf(\"a = %\" PRId32 \"\\n\", a);\n    printf(\"b = %\" PRIu32 \"\\n\", b);\n    printf(\"c = 0x%\" PRIX16 \"\\n\", c);\n\n    int32_t x;\n    if (sscanf(\"777\", \"%\" SCNd32, &x) == 1)\n        printf(\"x = %\" PRId32 \"\\n\", x);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-limits/char_bit#2",
+  "code": "#include <limits.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"CHAR_BIT = %d\\n\", CHAR_BIT);\n    printf(\"int has %d bits\\n\", (int)(sizeof(int) * CHAR_BIT));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-limits/int#2",
+  "code": "#include <limits.h>\n#include <stdio.h>\n\n/* Adds a and b if the result fits in int; returns 0 on overflow. */\nstatic int safe_add(int a, int b, int *out) {\n    if ((b > 0 && a > INT_MAX - b) || (b < 0 && a < INT_MIN - b))\n        return 0;\n    *out = a + b;\n    return 1;\n}\n\nint main(void) {\n    printf(\"int:   %d .. %d\\n\", INT_MIN, INT_MAX);\n    printf(\"uint:  0 .. %u\\n\", UINT_MAX);\n    printf(\"short: %d .. %d\\n\", SHRT_MIN, SHRT_MAX);\n    printf(\"char is %s\\n\", CHAR_MIN < 0 ? \"signed\" : \"unsigned\");\n    int r;\n    printf(\"INT_MAX - 5 + 3: %s\\n\", safe_add(INT_MAX - 5, 3, &r) ? \"ok\" : \"overflow\");\n    printf(\"INT_MAX - 5 + 9: %s\\n\", safe_add(INT_MAX - 5, 9, &r) ? \"ok\" : \"overflow\");\n    printf(\"UINT_MAX + 1 = %u\\n\", UINT_MAX + 1u);       /* unsigned wraps: defined */\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-float/epsilon#2",
+  "code": "#include <float.h>\n#include <math.h>\n#include <stdio.h>\n\n/* a and b are equal up to a relative tolerance. */\nstatic int nearly_equal(double a, double b) {\n    return fabs(a - b) <= 8 * DBL_EPSILON * fmax(fabs(a), fabs(b));\n}\n\nint main(void) {\n    printf(\"1 + eps   != 1: %d\\n\", 1.0 + DBL_EPSILON != 1.0);\n    printf(\"1 + eps/2 != 1: %d\\n\", 1.0 + DBL_EPSILON / 2 != 1.0);\n    double x = 0.1 * 3, y = 0.3;\n    printf(\"0.1*3 == 0.3: %d, nearly: %d\\n\", x == y, nearly_equal(x, y));\n    printf(\"1e20 + 1 == 1e20: %d\\n\", 1e20 + 1 == 1e20);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-float/range#2",
+  "code": "#include <float.h>\n#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"DBL_MAX = %g\\n\", DBL_MAX);\n    printf(\"DBL_MIN = %g\\n\", DBL_MIN);\n    printf(\"FLT_MAX = %g\\n\", (double)FLT_MAX);\n    printf(\"DBL_MAX * 2 is inf: %d\\n\", isinf(DBL_MAX * 2) != 0);\n    printf(\"lowest double = %g\\n\", -DBL_MAX);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-float/digits#2",
+  "code": "#include <float.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"float %d digits, double %d digits\\n\", FLT_DIG, DBL_DIG);\n    printf(\"0.1 with %%.15g: %.15g\\n\", 0.1);\n    printf(\"0.1 with %%.17g: %.17g\\n\", 0.1);\n    double big = 9007199254740992.0;      /* 2^53 */\n    printf(\"2^53 + 1 == 2^53: %d\\n\", big + 1 == big);\n    float f = 16777216.0f;                /* 2^24 */\n    printf(\"float 2^24 + 1 == 2^24: %d\\n\", f + 1.0f == f);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdbool/bool#2",
+  "code": "#include <stdbool.h>\n#include <stdio.h>\n\nstatic bool is_prime(int n) {\n    if (n < 2) return false;\n    for (int d = 2; d * d <= n; d++)\n        if (n % d == 0) return false;\n    return true;\n}\n\nint main(void) {\n    for (int n = 1; n <= 12; n++)\n        if (is_prime(n)) printf(\"%d \", n);\n    printf(\"\\n\");\n    bool b = 256;\n    unsigned char c = (unsigned char)256;\n    printf(\"bool from 256: %d, unsigned char from 256: %d\\n\", b, c);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-errno/errno#2",
+  "code": "#include <errno.h>\n#include <math.h>\n#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    errno = 0;\n    long v = strtol(\"123456789012345678901234567890\", NULL, 10);\n    printf(\"strtol: %s, v == LONG_MAX: %d\\n\", errno == ERANGE ? \"ERANGE\" : \"ok\", v > 0);\n\n    errno = 0;\n    double r = sqrt(-1.0);\n    printf(\"sqrt(-1): %s, isnan: %d\\n\", errno == EDOM ? \"EDOM\" : \"errno not set\", isnan(r) != 0);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-errno/codes#2",
+  "code": "#include <errno.h>\n#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    int codes[] = {EDOM, ERANGE, ENOENT, EACCES};\n    const char *names[] = {\"EDOM\", \"ERANGE\", \"ENOENT\", \"EACCES\"};\n    for (int i = 0; i < 4; i++)\n        printf(\"%-7s distinct from 0: %d\\n\", names[i], codes[i] != 0);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdarg/va_start#2",
+  "code": "#include <stdarg.h>\n#include <stdio.h>\n\n/* Sum of count ints. */\nstatic int sum(int count, ...) {\n    va_list ap;\n    int total = 0;\n    va_start(ap, count);\n    for (int i = 0; i < count; i++)\n        total += va_arg(ap, int);\n    va_end(ap);\n    return total;\n}\n\n/* Concatenates strings until a NULL sentinel. */\nstatic void print_all(const char *first, ...) {\n    va_list ap;\n    va_start(ap, first);\n    for (const char *s = first; s != NULL; s = va_arg(ap, const char *))\n        printf(\"%s\", s);\n    va_end(ap);\n    printf(\"\\n\");\n}\n\nint main(void) {\n    printf(\"%d\\n\", sum(3, 10, 20, 30));\n    printf(\"%d\\n\", sum(0));\n    print_all(\"one\", \", \", \"two\", \", \", \"three\", (char *)NULL);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-stdarg/va_copy#2",
+  "code": "#include <stdarg.h>\n#include <stdio.h>\n#include <stdlib.h>\n\n/* printf into a freshly allocated string of exactly the right size. */\nstatic char *format_new(const char *fmt, ...) {\n    va_list ap, again;\n    va_start(ap, fmt);\n    va_copy(again, ap);\n    int len = vsnprintf(NULL, 0, fmt, ap);      /* pass 1: measure */\n    va_end(ap);\n    char *s = len >= 0 ? malloc((size_t)len + 1) : NULL;\n    if (s) vsnprintf(s, (size_t)len + 1, fmt, again);   /* pass 2: write */\n    va_end(again);\n    return s;\n}\n\nint main(void) {\n    char *s = format_new(\"%s scored %d points (%.1f%%)\", \"Ann\", 47, 94.0);\n    if (!s) return 1;\n    printf(\"%s\\n\", s);\n    free(s);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-assert/assert#2",
+  "code": "#include <assert.h>\n#include <stdio.h>\n\n/* Average of n values; the caller guarantees n > 0. */\nstatic double average(const int *v, int n) {\n    assert(v != NULL);\n    assert(n > 0 && \"average of an empty array\");   /* the text shows in the message */\n    long sum = 0;\n    for (int i = 0; i < n; i++) sum += v[i];\n    return (double)sum / n;\n}\n\nint main(void) {\n    int data[] = {4, 8, 15, 16, 23, 42};\n    printf(\"average = %.2f\\n\", average(data, 6));\n    printf(\"all checks passed\\n\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-assert/static_assert#2",
+  "code": "#include <assert.h>\n#include <limits.h>\n#include <stdio.h>\n\nenum color { RED, GREEN, BLUE, COLOR_COUNT };\nstatic const char *const color_names[] = {\"red\", \"green\", \"blue\"};\n\n_Static_assert(CHAR_BIT == 8, \"this code assumes 8-bit bytes\");\n_Static_assert(sizeof color_names / sizeof color_names[0] == COLOR_COUNT,\n               \"color_names must have one entry per color\");\n\nint main(void) {\n    for (int c = RED; c < COLOR_COUNT; c++)\n        printf(\"%d: %s\\n\", c, color_names[c]);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-setjmp/setjmp#2",
+  "code": "#include <setjmp.h>\n#include <stdio.h>\n\nstatic jmp_buf on_error;\n\n/* Parses one digit; on anything else jumps back to main. */\nstatic int digit(const char **p) {\n    if (**p < '0' || **p > '9')\n        longjmp(on_error, (int)(*p)[0]);      /* \"throw\" the bad char */\n    return *(*p)++ - '0';\n}\n\n/* Sum of digits separated by '+', e.g. \"1+2+3\". */\nstatic int sum(const char *s) {\n    int total = digit(&s);\n    while (*s == '+') { s++; total += digit(&s); }\n    return total;\n}\n\nint main(void) {\n    const char *inputs[] = {\"1+2+3\", \"4+x\", \"9\"};\n    for (int i = 0; i < 3; i++) {\n        int bad = setjmp(on_error);\n        if (bad == 0)\n            printf(\"%s = %d\\n\", inputs[i], sum(inputs[i]));\n        else\n            printf(\"%s: unexpected '%c'\\n\", inputs[i], bad);\n    }\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-signal/signal#2",
+  "code": "#include <signal.h>\n#include <stdio.h>\n\nstatic volatile sig_atomic_t stop_requested = 0;\n\nstatic void on_sigint(int sig) {\n    (void)sig;\n    stop_requested = 1;              /* the only safe thing to do here */\n}\n\nint main(void) {\n    signal(SIGINT, on_sigint);\n    for (int step = 1; step <= 5 && !stop_requested; step++) {\n        printf(\"step %d\\n\", step);\n        if (step == 3) raise(SIGINT);     /* pretend the user pressed Ctrl+C */\n    }\n    printf(stop_requested ? \"stopped cleanly\\n\" : \"finished\\n\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-signal/raise#2",
+  "code": "#include <signal.h>\n#include <stdio.h>\n\nstatic volatile sig_atomic_t got = 0;\n\nstatic void handler(int sig) { got = sig; }\n\nint main(void) {\n    signal(SIGTERM, handler);\n    raise(SIGTERM);\n    printf(\"handler saw SIGTERM: %s\\n\", got == SIGTERM ? \"yes\" : \"no\");\n    signal(SIGTERM, SIG_IGN);\n    raise(SIGTERM);                     /* ignored */\n    printf(\"still running\\n\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-time/time#2",
+  "code": "#include <stdio.h>\n#include <time.h>\n\nint main(void) {\n    time_t now = time(NULL);\n    printf(\"seconds since 1970: %ld\\n\", (long)now);\n    printf(\"days since 1970: %ld\\n\", (long)(difftime(now, 0) / 86400));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": true,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-time/clock#2",
+  "code": "#include <stdio.h>\n#include <time.h>\n\nint main(void) {\n    clock_t start = clock();\n    volatile double x = 0;\n    for (long i = 1; i <= 200000; i++)\n        x += 1.0 / i;\n    double seconds = (double)(clock() - start) / CLOCKS_PER_SEC;\n    printf(\"harmonic sum %.4f in %.3f s\\n\", x, seconds);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": true,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-time/gmtime#2",
+  "code": "#include <stdio.h>\n#include <time.h>\n\nint main(void) {\n    time_t t = 1000000000;                       /* a fixed moment */\n    struct tm u = *gmtime(&t);\n    printf(\"%04d-%02d-%02d %02d:%02d:%02d UTC\\n\", u.tm_year + 1900, u.tm_mon + 1, u.tm_mday,\n           u.tm_hour, u.tm_min, u.tm_sec);\n    static const char *days[] = {\"Sun\", \"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\", \"Sat\"};\n    printf(\"weekday %s, day of year %d\\n\", days[u.tm_wday], u.tm_yday + 1);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-time/mktime#2",
+  "code": "#include <stdio.h>\n#include <time.h>\n\nint main(void) {\n    struct tm d = {0};\n    d.tm_year = 2026 - 1900;\n    d.tm_mon = 11;          /* December */\n    d.tm_mday = 31 + 45;    /* 45 days after December 31 */\n    d.tm_hour = 12;\n    d.tm_isdst = -1;        /* let the library decide */\n    if (mktime(&d) == (time_t)-1) return 1;\n    static const char *days[] = {\"Sun\", \"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\", \"Sat\"};\n    printf(\"%04d-%02d-%02d, %s\\n\", d.tm_year + 1900, d.tm_mon + 1, d.tm_mday, days[d.tm_wday]);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-time/strftime#2",
+  "code": "#include <stdio.h>\n#include <time.h>\n\nint main(void) {\n    time_t t = 1000000000;\n    struct tm u = *gmtime(&t);\n    char buf[64];\n    strftime(buf, sizeof buf, \"%Y-%m-%d %H:%M:%S\", &u);\n    printf(\"%s\\n\", buf);\n    strftime(buf, sizeof buf, \"%A, %d %B %Y, day %j\", &u);\n    printf(\"%s\\n\", buf);\n    strftime(buf, sizeof buf, \"%I:%M %p\", &u);\n    printf(\"%s\\n\", buf);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-time/asctime#2",
+  "code": "#include <stdio.h>\n#include <time.h>\n\nint main(void) {\n    time_t t = 1000000000;\n    printf(\"%s\", asctime(gmtime(&t)));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-locale/setlocale#2",
+  "code": "#include <locale.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"start: %s\\n\", setlocale(LC_ALL, NULL));\n    const char *r = setlocale(LC_ALL, \"no-such-locale\");\n    printf(\"unknown locale: %s\\n\", r ? r : \"NULL\");\n    printf(\"still: %s\\n\", setlocale(LC_ALL, NULL));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-locale/localeconv#2",
+  "code": "#include <locale.h>\n#include <stdio.h>\n\nint main(void) {\n    struct lconv *lc = localeconv();\n    printf(\"decimal point in \\\"C\\\": \\\"%s\\\"\\n\", lc->decimal_point);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-wchar/wcs#2",
+  "code": "#include <stdio.h>\n#include <wchar.h>\n\nint main(void) {\n    const wchar_t *w = L\"wide string\";\n    wchar_t copy[32];\n    wcscpy(copy, w);\n    wcscat(copy, L\"!\");\n    printf(\"length %u\\n\", (unsigned)wcslen(copy));\n    printf(\"compare: %d\\n\", wcscmp(copy, w) > 0);\n    const wchar_t *s = wcsstr(copy, L\"str\");\n    printf(\"\\\"str\\\" at %d\\n\", s ? (int)(s - copy) : -1);\n    printf(\"wcstol: %ld\\n\", wcstol(L\"  -42\", NULL, 10));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-wchar/wmem#2",
+  "code": "#include <stdio.h>\n#include <wchar.h>\n\nint main(void) {\n    wchar_t line[8];\n    wmemset(line, L'=', 7);\n    line[7] = L'\\0';\n    printf(\"%u chars set\\n\", (unsigned)wcslen(line));\n    printf(\"first is '=': %d\\n\", line[0] == L'=');\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-wctype/classes#2",
+  "code": "#include <stdio.h>\n#include <wctype.h>\n\nint main(void) {\n    const wchar_t *s = L\"Ab1 ?\";\n    for (const wchar_t *p = s; *p; p++)\n        printf(\"'%c' alpha=%d digit=%d space=%d upper=%d\\n\", (char)*p,\n               iswalpha(*p) != 0, iswdigit(*p) != 0, iswspace(*p) != 0, iswupper(*p) != 0);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-wctype/towupper#2",
+  "code": "#include <stdio.h>\n#include <wctype.h>\n\nint main(void) {\n    wchar_t w[] = L\"Mixed Case\";\n    for (int i = 0; w[i]; i++)\n        w[i] = (wchar_t)towupper(w[i]);\n    for (int i = 0; w[i]; i++)\n        putchar((char)w[i]);\n    putchar('\\n');\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-small/iso646#2",
+  "code": "#include <iso646.h>\n#include <stdio.h>\n\nint main(void) {\n    int a = 5, b = 0;\n    if (a > 0 and not b)\n        printf(\"a positive, b zero\\n\");\n    printf(\"6 bitand 3 = %d, 6 xor 3 = %d\\n\", 6 bitand 3, 6 xor 3);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-small/stdalign#2",
+  "code": "#include <stdalign.h>\n#include <stdint.h>\n#include <stdio.h>\n\nint main(void) {\n    alignas(16) unsigned char buffer[64];\n    printf(\"alignof(char) = %u, alignof(int) = %u\\n\", (unsigned)alignof(char), (unsigned)alignof(int));\n    printf(\"buffer aligned to 16: %s\\n\", (uintptr_t)buffer % 16 == 0 ? \"yes\" : \"no\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-small/noreturn#2",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <stdnoreturn.h>\n\nstatic noreturn void fail(const char *msg) {\n    printf(\"fatal: %s\\n\", msg);\n    exit(EXIT_SUCCESS);           /* success only so that this example passes */\n}\n\nstatic int checked_div(int a, int b) {\n    if (b == 0) fail(\"division by zero\");\n    return a / b;                 /* no warning: fail never returns */\n}\n\nint main(void) {\n    printf(\"%d\\n\", checked_div(10, 3));\n    printf(\"%d\\n\", checked_div(1, 0));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "ref-small/stdckdint#2",
+  "code": "#include <limits.h>\n#include <stdckdint.h>\n#include <stdio.h>\n\nint main(void) {\n    int r;\n    if (ckd_add(&r, INT_MAX, 1)) printf(\"INT_MAX + 1 overflows\\n\");\n    if (!ckd_mul(&r, 1000, 1000)) printf(\"1000 * 1000 = %d\\n\", r);\n    unsigned char small;\n    if (ckd_add(&small, 200, 100)) printf(\"200 + 100 does not fit in unsigned char, got %d\\n\", small);\n    return 0;\n}\n",
+  "stdin": "",
+  "std": "c23"
  }
 ]

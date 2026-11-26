@@ -2009,7 +2009,18 @@ void Sleep(DWORD ms);
     m.write(2, enc(`Assertion failed: ${expr}, file ${dec(S(m, a[1], n))}, line ${a[2]}\n`));
     throw new C.ExitSignal(3, true);
   };
-  F.setlocale = (m) => { if (!m.localeStr) { const b = enc('C').concat([0]); m.localeStr = m.allocData(b.length, 1, 3); m.u8.set(b, m.localeStr); } return m.localeStr; };
+  /* setlocale(category, locale): машина знает только локаль "C". Возвращает адрес строки "C"
+     (создаётся один раз в данных программы) для запроса текущей локали (locale == NULL), для "C",
+     "POSIX" и "" (локаль пользователя — у машины тоже "C"). Любое другое имя — NULL, как msvcrt
+     и glibc для неизвестной локали; локаль при этом не меняется. */
+  F.setlocale = (m, a, t, n) => {
+    if (a[1]) {
+      const name = dec(S(m, a[1], n));
+      if (name !== '' && name !== 'C' && name !== 'POSIX') return 0;
+    }
+    if (!m.localeStr) { const b = enc('C').concat([0]); m.localeStr = m.allocData(b.length, 1, 3); m.u8.set(b, m.localeStr); }
+    return m.localeStr;
+  };
   F.SetConsoleOutputCP = () => 1;
   F.SetConsoleCP = () => 1;
   F.Sleep = () => {};

@@ -3,6 +3,8 @@
 Запуск из папки c-tutorial, после python build.py:
     python tools/check_part.py 6        # часть 6 основного курса
     python tools/check_part.py 3 kr     # глава 3 другого трека (main, kr, ptr, bits, emb, asm)
+    python tools/check_part.py ref      # все примеры справочника библиотеки
+    python tools/check_part.py ref math # примеры одного заголовка справочника (id файла content/ref)
 
 Что проверяется: примеры собираются, решения проходят тесты и правила ---rules, ни одна заготовка
 не засчитывается без правок. Примеры error="compile", которые gcc всё же собирает, отмечаются.
@@ -83,10 +85,31 @@ def report(job, result):
     return 0
 
 
+def check_ref(data, only):
+    """Собирает и выполняет gcc примеры справочника (все или заголовка only) и печатает итог.
+
+    Пример считается ошибкой, если gcc его не собрал или программа завершилась неудачно;
+    предупреждения печатаются как WARN. Вывод не сравнивается: эталона у примеров нет,
+    совпадение с машиной проверяет страница /tests/index.html?only=ref-. Возвращает 0 или 1.
+    """
+    jobs = [(name, b["code"], b["stdin"], b["args"], {}, None, None, b["expectError"], None, "")
+            for name, b in build.ref_blocks(data.get("ref", []))
+            if b["type"] == "code" and b["run"] and not b.get("std") and (not only or name.startswith(f"ref-{only}/")
+                                                                           or name.startswith(f"ref-{only}#"))]
+    problems = 0
+    with cf.ThreadPoolExecutor(THREADS) as pool:
+        for job, result in pool.map(run_job, jobs):
+            problems += report(job, result)
+    print(f"Справочник{' ' + only if only else ''}: {len(jobs)} программ, ошибок: {problems}")
+    return 1 if problems else 0
+
+
 def main():
-    """Разбирает параметры, проверяет часть и печатает итог."""
+    """Разбирает параметры, проверяет часть (или справочник) и печатает итог."""
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     data = load_course()
+    if len(sys.argv) > 1 and sys.argv[1] == "ref":
+        return check_ref(data, sys.argv[2] if len(sys.argv) > 2 else "")
     track = next((t for t in data["course"]["tracks"] if t["id"] == (sys.argv[2] if len(sys.argv) > 2 else "main")), None)
     number = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 0
     if track is None or not 1 <= number <= len(track["parts"]):

@@ -208,6 +208,7 @@
         Widgets.renderTask(wrap, b, id, md, progress);
       }
     }
+    Ref.linkify(wrap);          // имена функций в тексте урока становятся ссылками на справочник
     const done = progress.lesson(id).done;
     const foot = document.createElement('div');
     foot.className = 'lesson-footer';
@@ -231,12 +232,14 @@
     md: (t) => md.block(t), mdInline: (t) => md.inline(t),
   };
   function routeMap() {
-    const m = /^#\/(flow|deps|emu)(?:\/([\w-]+))?/.exec(location.hash);
+    // #/flow/<id>, #/deps/<id>, #/emu, #/ref/<заголовок>/<статья> — страницы без боковой панели курса.
+    const m = /^#\/(flow|deps|emu|ref)(?:\/([\w-]+))?(?:\/([\w-]+))?/.exec(location.hash);
     if (!m || m[1] !== 'emu') EmuUI.leave();        // остановить программу, если она выполнялась
     document.body.classList.toggle('map-view', !!m);
     document.querySelectorAll('.topnav a').forEach(a => a.classList.toggle('active', !!m && a.dataset.view === m[1]));
     if (!m) return false;
     if (m[1] === 'emu') EmuUI.render(main);
+    else if (m[1] === 'ref') { Ref.render(main, m[2], m[3], mapCtx); return true; }   // прокручивает сам
     else if (m[1] === 'flow') Maps.renderFlow(main, m[2], mapCtx);
     else Maps.renderDeps(main, m[2], mapCtx);
     window.scrollTo(0, 0);

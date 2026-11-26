@@ -56934,5 +56934,4397 @@ window.COURSE_DATA = {
    ],
    "files": {}
   }
- }
+ },
+ "ref": [
+  {
+   "id": "stdio",
+   "title": "<stdio.h>",
+   "group": "Input and output",
+   "summary": "Ввод и вывод: консоль, файлы, форматирование чисел и строк. Самый используемый заголовок библиотеки.",
+   "intro": [
+    {
+     "type": "md",
+     "text": "\nВсе функции работают с **потоками** — объектами типа `FILE`. Три потока открыты до начала `main`: `stdin` (ввод, обычно клавиатура), `stdout` (вывод, экран) и `stderr` (сообщения об ошибках, тоже экран, но без буфера). Файл открывает `fopen`, закрывает `fclose`.\n\nПотоки бывают текстовыми и двоичными. В текстовом потоке Windows превращает `\\n` в пару байтов `\\r\\n` при записи и обратно при чтении; в двоичном (режим с буквой `b`) байты идут как есть.\n\nКонстанты заголовка: `EOF` (отрицательное `int`, «конец файла или ошибка»), `BUFSIZ` (размер буфера по умолчанию), `FOPEN_MAX`, `FILENAME_MAX`, `SEEK_SET`, `SEEK_CUR`, `SEEK_END`. Типы: `FILE`, `fpos_t`, `size_t`.\n"
+    }
+   ],
+   "entries": [
+    {
+     "id": "printf",
+     "names": [
+      "printf",
+      "fprintf",
+      "sprintf",
+      "snprintf"
+     ],
+     "brief": "форматированный вывод",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int printf(const char *format, ...);\nint fprintf(FILE *stream, const char *format, ...);\nint sprintf(char *s, const char *format, ...);\nint snprintf(char *s, size_t n, const char *format, ...);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nПечатают аргументы по строке формата: обычные символы выводятся как есть, а каждая **спецификация** `%…` берёт следующий аргумент и превращает его в текст (подробно — в статье [формат printf](#/ref/stdio/printf-format)). `printf` пишет в `stdout`, `fprintf` — в указанный поток, `sprintf` и `snprintf` — в массив символов и дописывают `'\\0'`.\n\n**Возвращают** число выведенных символов (без `'\\0'`) или отрицательное число при ошибке. `snprintf` записывает не больше `n - 1` символов и `'\\0'`, но возвращает длину, которая получилась бы без ограничения, — так можно узнать, хватило ли буфера.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n\nint main(void) {\n    char buf[8];\n    int n = printf(\"%s has %d items\\n\", \"cart\", 3);\n    printf(\"printf returned %d\\n\", n);\n\n    int need = snprintf(buf, sizeof buf, \"%d-%d\", 12345, 678);\n    printf(\"buf=\\\"%s\\\" need=%d fits=%s\\n\", buf, need, need < (int)sizeof buf ? \"yes\" : \"no\");\n\n    fprintf(stderr, \"this goes to stderr\\n\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n> [!WARNING]\n> `sprintf` не знает размера массива и пишет за его конец, если текст длиннее. Пишите `snprintf`. Строку от пользователя никогда не передавайте как формат: `printf(s)` выполнит спецификации `%` внутри неё. Правильно — `printf(\"%s\", s)`.\n"
+      }
+     ]
+    },
+    {
+     "id": "printf-format",
+     "names": [
+      "Формат printf"
+     ],
+     "brief": "спецификации %d, %s, %f и другие",
+     "blocks": [
+      {
+       "type": "md",
+       "text": "\nСпецификация устроена так: `%[флаги][ширина][.точность][размер]преобразование`.\n\n| Преобразование | Аргумент | Вывод |\n|---|---|---|\n| `d`, `i` | `int` | десятичное со знаком |\n| `u`, `o`, `x`, `X` | `unsigned` | десятичное, восьмеричное, шестнадцатеричное |\n| `c` | `int` | один символ |\n| `s` | `char *` | строка до `'\\0'` |\n| `f`, `F` | `double` | `123.456000` |\n| `e`, `E` | `double` | `1.234560e+02` |\n| `g`, `G` | `double` | короче из `f` и `e`, без лишних нулей |\n| `a`, `A` | `double` | шестнадцатеричная запись (C99) |\n| `p` | `void *` | адрес |\n| `%` | — | знак `%` |\n\n**Флаги:** `-` прижать влево; `+` всегда печатать знак; пробел — пробел вместо `+`; `0` дополнять нулями; `#` альтернативная форма (`0x` для `x`, точка всегда для `f`).\n**Ширина** — наименьшее число символов; `*` берёт её из аргумента. **Точность**: для `f` и `e` — цифры после точки, для `g` — значащие цифры, для `s` — наибольшая длина, для целых — наименьшее число цифр.\n**Размер:** `hh` (`char`), `h` (`short`), `l` (`long`), `ll` (`long long`), `z` (`size_t`), `j` (`intmax_t`), `t` (`ptrdiff_t`), `L` (`long double`).\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n\nint main(void) {\n    printf(\"[%5d] [%-5d] [%05d] [%+d]\\n\", 42, 42, 42, 42);\n    printf(\"[%x] [%X] [%#x] [%o]\\n\", 255, 255, 255, 8);\n    printf(\"[%.2f] [%8.3f] [%e] [%g] [%g]\\n\", 3.14159, 2.5, 1234.5, 0.0001, 100000000.0);\n    printf(\"[%s] [%.3s] [%10s] [%-10s]\\n\", \"text\", \"abcdef\", \"right\", \"left\");\n    printf(\"[%*d] [%.*f]\\n\", 6, 7, 1, 2.25);\n    printf(\"[%c%c] [%%] [%ld]\\n\", 'O', 'K', 123456789L);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n> [!NOTE]\n> Тип аргумента должен совпадать со спецификацией: `printf(\"%d\", 2.5)` или `%f` для `int` — неопределённое поведение, `gcc -Wall` об этом предупреждает. `float` при передаче в `printf` сам превращается в `double`, поэтому для обоих пишут `%f`. А вот в `scanf` `%f` — это `float *`, а `%lf` — `double *`.\n>\n> `%zu` для `size_t` есть в C99, но gcc из MinGW, на котором проверяется учебник, предупреждает о нём. В примерах учебника размер печатается как `%u` с приведением `(unsigned)`.\n"
+      }
+     ]
+    },
+    {
+     "id": "vprintf",
+     "names": [
+      "vprintf",
+      "vfprintf",
+      "vsprintf",
+      "vsnprintf"
+     ],
+     "brief": "вывод со списком va_list",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int vprintf(const char *format, va_list ap);\nint vfprintf(FILE *stream, const char *format, va_list ap);\nint vsprintf(char *s, const char *format, va_list ap);\nint vsnprintf(char *s, size_t n, const char *format, va_list ap);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nТо же, что `printf` и его родственники, но аргументы приходят не списком через запятую, а в виде `va_list` из [`<stdarg.h>`](#/ref/stdarg). Нужны, чтобы написать свою функцию с переменным числом аргументов, которая передаёт их дальше в форматирование: журнал, сообщение об ошибке.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdarg.h>\n#include <stdio.h>\n\n/* Prints \"[level] message\" using printf-style arguments. */\nstatic void log_msg(const char *level, const char *fmt, ...) {\n    va_list ap;\n    printf(\"[%s] \", level);\n    va_start(ap, fmt);\n    vprintf(fmt, ap);\n    va_end(ap);\n    printf(\"\\n\");\n}\n\nint main(void) {\n    log_msg(\"info\", \"started, %d workers\", 4);\n    log_msg(\"warn\", \"disk %s is %.1f%% full\", \"C:\", 93.5);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "scanf",
+     "names": [
+      "scanf",
+      "fscanf",
+      "sscanf"
+     ],
+     "brief": "форматированный ввод",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int scanf(const char *format, ...);\nint fscanf(FILE *stream, const char *format, ...);\nint sscanf(const char *s, const char *format, ...);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nЧитают текст и по спецификациям формата записывают значения **по адресам** аргументов: `scanf(\"%d\", &x)`. `scanf` читает из `stdin`, `fscanf` — из потока, `sscanf` — из строки.\n\n**Возвращают** число успешно заполненных переменных. Если ввод кончился раньше первого преобразования — `EOF`. Проверка результата обязательна: при `0` переменная не изменилась, а неподходящие символы остались во вводе.\n\nСпецификации те же, что в `printf`, с отличиями: `%d` ждёт `int *`, `%f` — `float *`, `%lf` — `double *`, `%s` читает слово до пробела в массив `char`, `%c` читает один символ **без** пропуска пробелов, `%[abc]` — набор символов, `%[^\\n]` — всё до конца строки, `*` (`%*d`) — прочитать и не сохранять. Пробел в формате пропускает любые пробельные символы, включая переводы строки.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n\nint main(void) {\n    int n, y, m, d;\n    double price;\n    char word[16];\n\n    int got = scanf(\"%d %lf %15s\", &n, &price, word);\n    printf(\"got %d: n=%d price=%.2f word=%s\\n\", got, n, price, word);\n\n    if (scanf(\"%d-%d-%d\", &y, &m, &d) == 3)\n        printf(\"date: %02d.%02d.%d\\n\", d, m, y);\n\n    got = sscanf(\"x=10 y=oops\", \"x=%d y=%d\", &n, &m);\n    printf(\"sscanf got %d, n=%d\\n\", got, n);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "12 3.5 apple\n2026-11-26\n",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n> [!WARNING]\n> `%s` без ширины пишет за конец массива, если слово длиннее. Всегда указывайте ширину на единицу меньше размера: `char w[16]` — `%15s`. Надёжнее читать строку целиком через [`fgets`](#/ref/stdio/fgets) и разбирать её `sscanf` или [`strtol`](#/ref/stdlib/strtol).\n"
+      }
+     ]
+    },
+    {
+     "id": "putchar",
+     "names": [
+      "putchar",
+      "putc",
+      "fputc"
+     ],
+     "brief": "вывод одного символа",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int putchar(int c);\nint putc(int c, FILE *stream);\nint fputc(int c, FILE *stream);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nВыводят символ `c` (преобразованный в `unsigned char`). `putchar(c)` — то же, что `putc(c, stdout)`. `putc` может быть макросом и вычислять аргумент `stream` дважды, `fputc` — всегда функция. **Возвращают** выведенный символ или `EOF` при ошибке.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n\nint main(void) {\n    for (char c = 'a'; c <= 'e'; c++)\n        putchar(c);\n    putchar('\\n');\n    fputc('!', stdout);\n    putc('\\n', stdout);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "getchar",
+     "names": [
+      "getchar",
+      "getc",
+      "fgetc"
+     ],
+     "brief": "чтение одного символа",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int getchar(void);\nint getc(FILE *stream);\nint fgetc(FILE *stream);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nЧитают следующий символ как `unsigned char`, превращённый в `int`, или возвращают `EOF`, если ввод кончился или случилась ошибка. `getchar()` — то же, что `getc(stdin)`.\n\nРезультат храните в `int`, а не в `char`: иначе `EOF` (обычно `-1`) не отличить от символа с кодом 255, а при беззнаковом `char` цикл никогда не кончится.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <ctype.h>\n#include <stdio.h>\n\nint main(void) {\n    int c, letters = 0, digits = 0, lines = 0;\n    while ((c = getchar()) != EOF) {\n        if (isalpha(c)) letters++;\n        else if (isdigit(c)) digits++;\n        else if (c == '\\n') lines++;\n    }\n    printf(\"letters=%d digits=%d lines=%d\\n\", letters, digits, lines);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "Hello, World 42\n",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "ungetc",
+     "names": [
+      "ungetc"
+     ],
+     "brief": "вернуть символ во ввод",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int ungetc(int c, FILE *stream);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nКладёт символ `c` обратно в поток: следующее чтение вернёт его первым. Гарантированно возвращается **один** символ; `ungetc(EOF, …)` ничего не делает. **Возвращает** `c` или `EOF` при неудаче. Удобно, когда нужно «подсмотреть» следующий символ: прочитали цифру — вернули и прочитали всё число через `scanf`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <ctype.h>\n#include <stdio.h>\n\nint main(void) {\n    int c;\n    while ((c = getchar()) == ' ')\n        ;                           /* skip spaces */\n    if (isdigit(c)) {\n        int value;\n        ungetc(c, stdin);           /* give the digit back to scanf */\n        scanf(\"%d\", &value);\n        printf(\"number %d, next char '%c'\\n\", value, getchar());\n    }\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "  123abc",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "puts",
+     "names": [
+      "puts",
+      "fputs"
+     ],
+     "brief": "вывод строки",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int puts(const char *s);\nint fputs(const char *s, FILE *stream);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`puts` выводит строку в `stdout` **и добавляет** `'\\n'`. `fputs` выводит строку в поток **без** перевода строки. Обе **возвращают** неотрицательное число при успехе и `EOF` при ошибке. Это быстрее и безопаснее `printf`, когда форматировать нечего.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n\nint main(void) {\n    puts(\"first line\");\n    fputs(\"no newline, \", stdout);\n    fputs(\"so this continues it\\n\", stdout);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "fgets",
+     "names": [
+      "fgets",
+      "gets"
+     ],
+     "brief": "чтение строки",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "char *fgets(char *s, int n, FILE *stream);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nЧитает символы в массив `s`, пока не прочитает `'\\n'`, не кончится ввод или не наберётся `n - 1` символов; дописывает `'\\0'`. **Перевод строки остаётся в массиве**, если поместился. **Возвращает** `s` или `NULL`, если ничего не прочитано (конец ввода) или случилась ошибка.\n\nЕсли строка длиннее буфера, остаток прочитает следующий вызов. Признак «строка поместилась целиком» — в конце есть `'\\n'`.\n\n`gets` (чтение строки без размера буфера) удалена из языка в C11: её нельзя использовать безопасно.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char line[12];\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        size_t len = strlen(line);\n        int whole = len > 0 && line[len - 1] == '\\n';\n        line[strcspn(line, \"\\n\")] = '\\0';      /* cut the newline off */\n        printf(\"[%s]%s\\n\", line, whole ? \"\" : \" (continues)\");\n    }\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "short\na rather long line of text\n",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "fopen",
+     "names": [
+      "fopen",
+      "fclose"
+     ],
+     "brief": "открыть и закрыть файл",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "FILE *fopen(const char *filename, const char *mode);\nint fclose(FILE *stream);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`fopen` открывает файл и **возвращает** указатель на поток или `NULL`, если открыть не удалось (нет файла, нет прав). Причину сообщит [`perror`](#/ref/stdio/perror). `fclose` дописывает буфер, закрывает файл и **возвращает** `0` или `EOF` при ошибке.\n\n| Режим | Что делает | Нет файла | Файл есть |\n|---|---|---|---|\n| `\"r\"` | чтение | ошибка | читается с начала |\n| `\"w\"` | запись | создаётся | **стирается** |\n| `\"a\"` | дозапись в конец | создаётся | пишется в конец |\n| `\"r+\"` | чтение и запись | ошибка | с начала |\n| `\"w+\"` | чтение и запись | создаётся | стирается |\n| `\"a+\"` | чтение и дозапись | создаётся | запись в конец |\n\nБуква `b` (`\"rb\"`, `\"wb\"`) открывает двоичный поток. C11 добавил `x` (`\"wx\"`): ошибка, если файл уже существует.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n\nint main(void) {\n    FILE *f = fopen(\"notes.txt\", \"w\");\n    if (f == NULL) {\n        perror(\"notes.txt\");\n        return 1;\n    }\n    fprintf(f, \"line %d\\n\", 1);\n    fprintf(f, \"line %d\\n\", 2);\n    fclose(f);\n\n    f = fopen(\"notes.txt\", \"r\");\n    if (f == NULL) { perror(\"notes.txt\"); return 1; }\n    char buf[32];\n    while (fgets(buf, sizeof buf, f))\n        printf(\"read: %s\", buf);\n    fclose(f);\n\n    if (fopen(\"no-such-file.txt\", \"r\") == NULL)\n        printf(\"no-such-file.txt: cannot open\\n\");\n    remove(\"notes.txt\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n> [!TIP]\n> Между записью и чтением одного и того же потока `\"r+\"` нужен вызов `fflush`, `fseek` или `rewind`: без него поведение не определено.\n"
+      }
+     ]
+    },
+    {
+     "id": "fflush",
+     "names": [
+      "fflush"
+     ],
+     "brief": "вытолкнуть буфер",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int fflush(FILE *stream);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nЗаписывает накопленные в буфере потока данные в файл или на экран. `fflush(NULL)` делает это для всех потоков вывода. **Возвращает** `0` или `EOF` при ошибке. Нужна, когда вывод должен появиться сразу: приглашение к вводу без `'\\n'`, запись перед долгими вычислениями или перед аварийным завершением.\n\n`fflush(stdin)` в стандарте не определён: в Windows он очищает ввод, в других системах — нет. Не полагайтесь на него.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n\nint main(void) {\n    char name[20];\n    printf(\"Your name: \");\n    fflush(stdout);                 /* show the prompt before waiting for input */\n    if (scanf(\"%19s\", name) == 1)\n        printf(\"Hello, %s!\\n\", name);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "Ann\n",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "feof",
+     "names": [
+      "feof",
+      "ferror",
+      "clearerr"
+     ],
+     "brief": "состояние потока",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int feof(FILE *stream);\nint ferror(FILE *stream);\nvoid clearerr(FILE *stream);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nУ каждого потока есть два флага. **Конец файла** ставится, когда чтение упёрлось в конец; `feof` возвращает не ноль, если он поднят. **Ошибка** ставится при сбое чтения или записи; её проверяет `ferror`. `clearerr` сбрасывает оба.\n\nЧастая ошибка — цикл `while (!feof(f))`: флаг поднимается только **после** неудачного чтения, поэтому последняя строка обрабатывается дважды. Проверяйте результат самой функции чтения, а `feof` и `ferror` спрашивайте потом, чтобы узнать причину остановки.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n\nint main(void) {\n    int x, sum = 0;\n    while (scanf(\"%d\", &x) == 1)\n        sum += x;\n    printf(\"sum=%d\\n\", sum);\n    if (feof(stdin)) printf(\"stopped: end of input\\n\");\n    else if (ferror(stdin)) printf(\"stopped: read error\\n\");\n    else printf(\"stopped: not a number\\n\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "10 20 30",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "perror",
+     "names": [
+      "perror"
+     ],
+     "brief": "сообщение об ошибке по errno",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "void perror(const char *s);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nПечатает в `stderr` строку `s`, двоеточие и текст ошибки, записанной в [`errno`](#/ref/errno/errno) последней неудачной функцией: `data.txt: No such file or directory`. Вызывайте сразу после сбоя, пока `errno` не перезаписала другая функция. Текст той же ошибки в виде строки дает [`strerror`](#/ref/string/strerror).\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <errno.h>\n#include <stdio.h>\n\nint main(void) {\n    FILE *f = fopen(\"missing.txt\", \"r\");\n    if (f == NULL) {\n        perror(\"missing.txt\");                 /* to stderr */\n        printf(\"errno is ENOENT: %s\\n\", errno == ENOENT ? \"yes\" : \"no\");\n    }\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "fread",
+     "names": [
+      "fread",
+      "fwrite"
+     ],
+     "brief": "двоичный ввод и вывод",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "size_t fread(void *ptr, size_t size, size_t count, FILE *stream);\nsize_t fwrite(const void *ptr, size_t size, size_t count, FILE *stream);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nКопируют `count` элементов по `size` байтов между памятью и потоком без всякого преобразования. **Возвращают** число **целых элементов**, которые удалось прочитать или записать: меньше `count` означает конец файла или ошибку.\n\nТак сохраняют массивы и структуры. Файл получится непереносимым: порядок байтов, размеры типов и выравнивание полей зависят от компилятора и процессора.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n\nstruct point { int x, y; };\n\nint main(void) {\n    struct point out[3] = { {1, 2}, {3, 4}, {5, 6} }, in[5];\n    FILE *f = fopen(\"points.bin\", \"wb\");\n    if (!f) { perror(\"points.bin\"); return 1; }\n    size_t w = fwrite(out, sizeof out[0], 3, f);\n    fclose(f);\n\n    f = fopen(\"points.bin\", \"rb\");\n    if (!f) { perror(\"points.bin\"); return 1; }\n    size_t r = fread(in, sizeof in[0], 5, f);   /* ask for 5, only 3 are there */\n    fclose(f);\n    printf(\"wrote %u, read %u\\n\", (unsigned)w, (unsigned)r);\n    for (size_t i = 0; i < r; i++)\n        printf(\"(%d, %d)\\n\", in[i].x, in[i].y);\n    remove(\"points.bin\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "fseek",
+     "names": [
+      "fseek",
+      "ftell",
+      "rewind"
+     ],
+     "brief": "позиция в файле",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int fseek(FILE *stream, long offset, int whence);\nlong ftell(FILE *stream);\nvoid rewind(FILE *stream);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`fseek` переносит позицию чтения и записи: на `offset` байтов от начала (`SEEK_SET`), от текущего места (`SEEK_CUR`) или от конца (`SEEK_END`). **Возвращает** `0` или не ноль при ошибке. `ftell` **возвращает** текущую позицию или `-1L`. `rewind(f)` — это `fseek(f, 0, SEEK_SET)` плюс сброс флага ошибки.\n\nДля двоичных потоков позиция — это номер байта. Для текстовых стандарт гарантирует только переход на `0` или на значение, ранее полученное от `ftell`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n\nint main(void) {\n    FILE *f = fopen(\"abc.bin\", \"w+b\");\n    if (!f) { perror(\"abc.bin\"); return 1; }\n    fputs(\"ABCDEFGHIJ\", f);\n\n    fseek(f, 0, SEEK_END);\n    printf(\"size: %ld bytes\\n\", ftell(f));\n\n    fseek(f, 3, SEEK_SET);\n    printf(\"at 3: %c\\n\", fgetc(f));\n    fseek(f, -2, SEEK_END);\n    printf(\"2 from end: %c\\n\", fgetc(f));\n\n    rewind(f);\n    int first = fgetc(f);        /* separate statements: argument order is unspecified */\n    printf(\"after rewind: %c, position %ld\\n\", first, ftell(f));\n    fclose(f);\n    remove(\"abc.bin\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "fgetpos",
+     "names": [
+      "fgetpos",
+      "fsetpos"
+     ],
+     "brief": "запомнить позицию",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int fgetpos(FILE *stream, fpos_t *pos);\nint fsetpos(FILE *stream, const fpos_t *pos);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nТо же, что `ftell` и `fseek(…, SEEK_SET)`, но позиция хранится в непрозрачном типе `fpos_t`, поэтому работает и для файлов больше, чем помещается в `long`. Обе **возвращают** `0` при успехе.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n\nint main(void) {\n    FILE *f = fopen(\"pos.txt\", \"w+\");\n    if (!f) { perror(\"pos.txt\"); return 1; }\n    fputs(\"first\\nsecond\\n\", f);\n    rewind(f);\n\n    char line[16];\n    fgets(line, sizeof line, f);\n    fpos_t mark;\n    fgetpos(f, &mark);                 /* remember the start of line 2 */\n    fgets(line, sizeof line, f);\n    printf(\"read: %s\", line);\n    fsetpos(f, &mark);                 /* go back */\n    fgets(line, sizeof line, f);\n    printf(\"again: %s\", line);\n    fclose(f);\n    remove(\"pos.txt\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "setvbuf",
+     "names": [
+      "setvbuf",
+      "setbuf"
+     ],
+     "brief": "режим буферизации",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int setvbuf(FILE *stream, char *buf, int mode, size_t size);\nvoid setbuf(FILE *stream, char *buf);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nЗадают буфер потока. Вызывать нужно сразу после открытия, до первого чтения или записи. Режимы: `_IOFBF` — полная буферизация (данные уходят, когда буфер заполнен), `_IOLBF` — построчная (на каждом `'\\n'`), `_IONBF` — без буфера. Если `buf` равен `NULL`, буфер выделит библиотека. `setvbuf` **возвращает** `0` при успехе. `setbuf(f, NULL)` выключает буфер, `setbuf(f, buf)` с массивом из `BUFSIZ` байтов включает полную буферизацию.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n\nint main(void) {\n    setvbuf(stdout, NULL, _IONBF, 0);  /* every character goes out at once */\n    printf(\"unbuffered \");\n    printf(\"output\\n\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "remove",
+     "names": [
+      "remove",
+      "rename"
+     ],
+     "brief": "удалить и переименовать файл",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int remove(const char *filename);\nint rename(const char *old, const char *new);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`remove` удаляет файл, `rename` меняет его имя (или переносит в другую папку того же диска). Обе **возвращают** `0` при успехе и не ноль при ошибке. Если файл с новым именем уже существует, поведение `rename` зависит от системы: в Windows это ошибка, в Linux старый файл заменяется.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n\nint main(void) {\n    FILE *f = fopen(\"draft.txt\", \"w\");\n    if (!f) { perror(\"draft.txt\"); return 1; }\n    fputs(\"text\\n\", f);\n    fclose(f);\n\n    printf(\"rename: %d\\n\", rename(\"draft.txt\", \"final.txt\"));\n    printf(\"open draft: %s\\n\", fopen(\"draft.txt\", \"r\") ? \"ok\" : \"NULL\");\n    printf(\"remove final: %d\\n\", remove(\"final.txt\"));\n    printf(\"remove again: %s\\n\", remove(\"final.txt\") == 0 ? \"0\" : \"error\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "tmpfile",
+     "names": [
+      "tmpfile",
+      "tmpnam"
+     ],
+     "brief": "временные файлы",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "FILE *tmpfile(void);\nchar *tmpnam(char *s);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`tmpfile` создаёт и открывает в режиме `\"wb+\"` временный файл, который удалится сам при закрытии или завершении программы. **Возвращает** поток или `NULL`. `tmpnam` придумывает имя, которого сейчас нет, но между получением имени и открытием файла его может занять другая программа, поэтому `tmpfile` надёжнее.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n\nint main(void) {\n    FILE *t = tmpfile();\n    if (!t) { perror(\"tmpfile\"); return 1; }\n    for (int i = 1; i <= 3; i++)\n        fprintf(t, \"%d \", i * i);\n    rewind(t);\n    int x, sum = 0;\n    while (fscanf(t, \"%d\", &x) == 1)\n        sum += x;\n    printf(\"sum of squares: %d\\n\", sum);\n    fclose(t);                          /* the file disappears */\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "streams",
+     "names": [
+      "stdin",
+      "stdout",
+      "stderr",
+      "EOF"
+     ],
+     "brief": "стандартные потоки и конец файла",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "extern FILE *stdin, *stdout, *stderr;\n#define EOF (-1)          /* some negative int */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`stdin`, `stdout` и `stderr` — потоки, открытые до начала `main`. Их можно передавать в любую функцию, принимающую `FILE *`. Вывод в `stderr` не буферизуется и не смешивается с перенаправленным выводом программы: `prog > out.txt` уводит в файл только `stdout`, а сообщения об ошибках остаются на экране.\n\n`EOF` — отрицательная константа типа `int`, которую функции чтения возвращают в конце ввода или при ошибке. В консоли Windows конец ввода — Ctrl+Z и Enter, в Linux — Ctrl+D.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n\nint main(void) {\n    fprintf(stdout, \"normal output\\n\");\n    fprintf(stderr, \"error output\\n\");\n    printf(\"EOF = %d\\n\", EOF);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "string",
+   "title": "<string.h>",
+   "group": "Strings and characters",
+   "summary": "Строки, оканчивающиеся нулём (`str…`), и блоки байтов (`mem…`): длина, копирование, сравнение, поиск.",
+   "intro": [
+    {
+     "type": "md",
+     "text": "\nСтрока в Си — массив `char`, конец которого отмечен символом `'\\0'`. Функции `str…` идут по символам до этого нуля, поэтому строка без `'\\0'` уводит их за границу массива. Функции `mem…` работают с заданным числом байтов и на нули не смотрят: ими копируют и сравнивают любые данные.\n\nНи одна функция не проверяет размер приёмника: обеспечить место под результат вместе с `'\\0'` должен вызывающий. Если области источника и приёмника перекрываются, поведение всех функций копирования, кроме `memmove`, не определено.\n"
+    }
+   ],
+   "entries": [
+    {
+     "id": "strlen",
+     "names": [
+      "strlen",
+      "strnlen"
+     ],
+     "brief": "длина строки",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "size_t strlen(const char *s);\nsize_t strnlen(const char *s, size_t maxlen);   /* POSIX, C23 */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`strlen` **возвращает** число символов до `'\\0'`, сам ноль не считается. Каждый вызов проходит строку целиком, поэтому `for (i = 0; i < strlen(s); i++)` для длинных строк медленный: длину лучше вычислить один раз. `strnlen` смотрит не дальше `maxlen` символов — годится для буфера, в котором нуля может не оказаться. Её объявляют POSIX и C23; при `-std=c11` gcc из MinGW её не объявляет.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char word[20] = \"hello\";\n    printf(\"strlen=%u sizeof=%u\\n\", (unsigned)strlen(word), (unsigned)sizeof word);\n    printf(\"empty: %u\\n\", (unsigned)strlen(\"\"));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "strcpy",
+     "names": [
+      "strcpy",
+      "strncpy"
+     ],
+     "brief": "копирование строки",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "char *strcpy(char *dest, const char *src);\nchar *strncpy(char *dest, const char *src, size_t n);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`strcpy` копирует `src` вместе с `'\\0'` в `dest` и **возвращает** `dest`. Места в `dest` должно хватить на `strlen(src) + 1` символов.\n\n`strncpy` копирует ровно `n` символов: короткую строку дополняет нулями до `n`, а длинную обрезает **без** `'\\0'` в конце. Поэтому после неё ноль ставят вручную. Для безопасного копирования с обрезкой удобнее `snprintf(dest, size, \"%s\", src)`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char a[16], b[6];\n    strcpy(a, \"copy me\");\n    printf(\"a=%s\\n\", a);\n\n    strncpy(b, \"truncated\", sizeof b - 1);\n    b[sizeof b - 1] = '\\0';                /* strncpy did not add it */\n    printf(\"b=%s\\n\", b);\n\n    snprintf(b, sizeof b, \"%s\", \"also truncated\");\n    printf(\"b=%s\\n\", b);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "strcat",
+     "names": [
+      "strcat",
+      "strncat"
+     ],
+     "brief": "дописать строку",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "char *strcat(char *dest, const char *src);\nchar *strncat(char *dest, const char *src, size_t n);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nДописывают `src` в конец строки `dest`, затирая её `'\\0'`, и ставят новый ноль. **Возвращают** `dest`. `strncat` берёт из `src` не больше `n` символов и **всегда** дописывает `'\\0'`, поэтому места нужно `strlen(dest) + n + 1`. Обе каждый раз ищут конец `dest` с начала: склеивание в цикле многих кусков квадратично по времени.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char path[32] = \"C:\\\\data\";\n    strcat(path, \"\\\\\");\n    strcat(path, \"report.txt\");\n    printf(\"%s\\n\", path);\n\n    char s[10] = \"abc\";\n    strncat(s, \"defghijklmnop\", sizeof s - strlen(s) - 1);   /* fill up the rest */\n    printf(\"%s (%u chars)\\n\", s, (unsigned)strlen(s));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "strcmp",
+     "names": [
+      "strcmp",
+      "strncmp"
+     ],
+     "brief": "сравнение строк",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int strcmp(const char *s1, const char *s2);\nint strncmp(const char *s1, const char *s2, size_t n);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nСравнивают строки посимвольно (как `unsigned char`) до первого различия. **Возвращают** отрицательное число, если `s1` меньше, ноль, если строки равны, и положительное, если больше. Знак важен, величина — нет: сравнивайте с нулём, а не с `-1` и `1`. `strncmp` смотрит не больше `n` символов — так проверяют начало строки.\n\nСтроки нельзя сравнивать через `==`: так сравниваются адреса, а не содержимое.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    printf(\"%d\\n\", strcmp(\"apple\", \"apple\") == 0);\n    printf(\"%d\\n\", strcmp(\"apple\", \"apricot\") < 0);\n    printf(\"%d\\n\", strcmp(\"Zebra\", \"apple\") < 0);      /* 'Z' (90) < 'a' (97) */\n    printf(\"%d\\n\", strncmp(\"prefix_name\", \"prefix\", 6) == 0);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "strcoll",
+     "names": [
+      "strcoll",
+      "strxfrm"
+     ],
+     "brief": "сравнение по правилам языка",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int strcoll(const char *s1, const char *s2);\nsize_t strxfrm(char *dest, const char *src, size_t n);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`strcoll` сравнивает строки по правилам текущей локали (категория `LC_COLLATE`, см. [`setlocale`](#/ref/locale/setlocale)), а не по кодам символов. В локали `\"C\"` она совпадает со `strcmp`. `strxfrm` превращает строку так, что `strcmp` от результатов даёт тот же ответ, что `strcoll` от исходных, — полезно, когда одну строку сравнивают много раз. **Возвращает** длину результата.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char key[32];\n    printf(\"strcoll: %d\\n\", strcoll(\"abc\", \"abd\") < 0);\n    size_t n = strxfrm(key, \"abc\", sizeof key);\n    printf(\"strxfrm length: %u\\n\", (unsigned)n);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "strchr",
+     "names": [
+      "strchr",
+      "strrchr"
+     ],
+     "brief": "поиск символа",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "char *strchr(const char *s, int c);\nchar *strrchr(const char *s, int c);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`strchr` **возвращает** указатель на первое вхождение символа `c` в строку, `strrchr` — на последнее; `NULL`, если символа нет. Символ `'\\0'` тоже можно искать: результат — конец строки. Разность указателей дает номер позиции.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    const char *path = \"dir/sub/file.tar.gz\";\n    const char *slash = strrchr(path, '/');\n    const char *dot = strchr(slash, '.');\n    printf(\"file name: %s\\n\", slash + 1);\n    printf(\"extension: %s\\n\", dot);\n    printf(\"first '/' at %d\\n\", (int)(strchr(path, '/') - path));\n    printf(\"has '#': %s\\n\", strchr(path, '#') ? \"yes\" : \"no\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "strstr",
+     "names": [
+      "strstr"
+     ],
+     "brief": "поиск подстроки",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "char *strstr(const char *haystack, const char *needle);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n**Возвращает** указатель на первое вхождение строки `needle` в `haystack` или `NULL`. Пустая `needle` находится в начале.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    const char *text = \"the cat sat on the mat\";\n    int count = 0;\n    for (const char *p = text; (p = strstr(p, \"at\")) != NULL; p++)\n        count++;\n    printf(\"\\\"at\\\" occurs %d times\\n\", count);\n    printf(\"from \\\"on\\\": %s\\n\", strstr(text, \"on\"));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "strspn",
+     "names": [
+      "strspn",
+      "strcspn",
+      "strpbrk"
+     ],
+     "brief": "поиск по набору символов",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "size_t strspn(const char *s, const char *accept);\nsize_t strcspn(const char *s, const char *reject);\nchar *strpbrk(const char *s, const char *accept);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`strspn` **возвращает** длину начального куска `s`, состоящего только из символов набора `accept`; `strcspn` — длину начального куска, в котором символов набора `reject` **нет**. `strpbrk` **возвращает** указатель на первый символ `s`, входящий в набор, или `NULL`. Классический приём: `s[strcspn(s, \"\\n\")] = '\\0'` отрезает перевод строки, оставленный `fgets`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char line[] = \"12345abc\\n\";\n    printf(\"digits at start: %u\\n\", (unsigned)strspn(line, \"0123456789\"));\n    line[strcspn(line, \"\\n\")] = '\\0';\n    printf(\"line: [%s]\\n\", line);\n    const char *expr = \"width*height+2\";\n    printf(\"first operator: %s\\n\", strpbrk(expr, \"+-*/\"));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "strtok",
+     "names": [
+      "strtok"
+     ],
+     "brief": "разбиение на слова",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "char *strtok(char *s, const char *delim);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nДелит строку на части, разделённые любыми символами из `delim`. Первый вызов получает строку, следующие — `NULL` и продолжают с того места, где остановились. **Возвращает** очередную часть или `NULL`, когда частей больше нет.\n\n`strtok` **портит строку**: на место разделителей пишет `'\\0'`. Строковый литерал ей передавать нельзя. Позицию она хранит в скрытой статической переменной, поэтому разбирать две строки вперемешку не получится; для этого в POSIX есть `strtok_r`. Пустые части между соседними разделителями пропускаются.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char csv[] = \"red, green,,blue\";\n    int n = 0;\n    for (char *tok = strtok(csv, \", \"); tok != NULL; tok = strtok(NULL, \", \"))\n        printf(\"%d: %s\\n\", ++n, tok);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "memset",
+     "names": [
+      "memset"
+     ],
+     "brief": "заполнить память",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "void *memset(void *s, int c, size_t n);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nЗаписывает байт `c` (как `unsigned char`) в `n` байтов, начиная с `s`. **Возвращает** `s`. Заполняет **байты**, а не элементы: `memset(a, 1, sizeof a)` для массива `int` даёт элементы `0x01010101`, а не единицы. Надёжно работают значения `0` и для `char` — любые.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    int a[4];\n    char line[11];\n    memset(a, 0, sizeof a);\n    memset(line, '-', 10);\n    line[10] = '\\0';\n    printf(\"%d %d %d %d\\n\", a[0], a[1], a[2], a[3]);\n    printf(\"%s\\n\", line);\n    memset(a, 1, sizeof a);\n    printf(\"0x%08x\\n\", (unsigned)a[0]);      /* bytes, not ints */\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "memcpy",
+     "names": [
+      "memcpy",
+      "memmove"
+     ],
+     "brief": "копирование байтов",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "void *memcpy(void *dest, const void *src, size_t n);\nvoid *memmove(void *dest, const void *src, size_t n);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nКопируют `n` байтов из `src` в `dest` и **возвращают** `dest`. `memcpy` требует, чтобы области не перекрывались; `memmove` работает правильно и при перекрытии (как будто копирует через промежуточный буфер). Так копируют массивы, структуры, сдвигают элементы массива.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    int src[5] = {1, 2, 3, 4, 5}, dst[5];\n    memcpy(dst, src, sizeof src);\n    printf(\"%d %d %d %d %d\\n\", dst[0], dst[1], dst[2], dst[3], dst[4]);\n\n    /* Insert 0 at index 1: shift the tail right, the regions overlap. */\n    memmove(&dst[2], &dst[1], 3 * sizeof dst[0]);\n    dst[1] = 0;\n    printf(\"%d %d %d %d %d\\n\", dst[0], dst[1], dst[2], dst[3], dst[4]);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "memcmp",
+     "names": [
+      "memcmp"
+     ],
+     "brief": "сравнение байтов",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int memcmp(const void *s1, const void *s2, size_t n);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nСравнивает `n` байтов как `unsigned char`. **Возвращает** то же, что `strcmp`: меньше нуля, ноль или больше нуля. Структуры через `memcmp` сравнивать ненадёжно: между полями бывают байты выравнивания с произвольным содержимым.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    unsigned char a[] = {1, 2, 3, 4}, b[] = {1, 2, 9, 4};\n    printf(\"first 2 equal: %d\\n\", memcmp(a, b, 2) == 0);\n    printf(\"a < b: %d\\n\", memcmp(a, b, 4) < 0);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "memchr",
+     "names": [
+      "memchr"
+     ],
+     "brief": "поиск байта",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "void *memchr(const void *s, int c, size_t n);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nИщет байт `c` среди первых `n` байтов. **Возвращает** указатель на него или `NULL`. В отличие от `strchr` не останавливается на `'\\0'`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char data[] = {'a', 0, 'b', 'c', 0, 'x'};\n    char *p = memchr(data, 'x', sizeof data);\n    printf(\"x at index %d\\n\", p ? (int)(p - data) : -1);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "strerror",
+     "names": [
+      "strerror"
+     ],
+     "brief": "текст ошибки",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "char *strerror(int errnum);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n**Возвращает** строку с описанием кода ошибки, например `strerror(ENOENT)` — `\"No such file or directory\"`. Обычно ей передают [`errno`](#/ref/errno/errno) после неудачного вызова. Строку изменять нельзя, следующий вызов может её перезаписать. Тексты зависят от библиотеки: в Windows и Linux они разные.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <errno.h>\n#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    FILE *f = fopen(\"absent.txt\", \"r\");\n    if (f == NULL) {\n        int err = errno;                    /* save it before other calls */\n        printf(\"cannot open: error %s\\n\", err == ENOENT ? \"ENOENT\" : \"other\");\n        fprintf(stderr, \"absent.txt: %s\\n\", strerror(err));\n    }\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "strdup",
+     "names": [
+      "strdup",
+      "memccpy"
+     ],
+     "brief": "копия в куче и копирование до символа",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "char *strdup(const char *s);                                 /* POSIX, C23 */\nvoid *memccpy(void *dest, const void *src, int c, size_t n); /* POSIX, C23 */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`strdup` выделяет `malloc` память ровно под копию строки, копирует её и **возвращает** указатель (или `NULL`, если памяти нет). Освободить копию нужно `free`. `memccpy` копирует байты, пока не скопирует символ `c` или не наберёт `n` байтов, и **возвращает** указатель на байт после `c` в `dest` или `NULL`, если `c` не встретился. Обе давно есть в POSIX и Windows, в стандарт вошли в C23; при `-std=c11` gcc может их не объявить, поэтому в переносимом коде пишут свою версию.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n/* Portable strdup: a copy of s in the heap, or NULL. */\nstatic char *dup_string(const char *s) {\n    size_t n = strlen(s) + 1;\n    char *p = malloc(n);\n    return p ? memcpy(p, s, n) : NULL;\n}\n\nint main(void) {\n    char *copy = dup_string(\"heap copy\");\n    if (!copy) return 1;\n    copy[0] = 'H';\n    printf(\"%s\\n\", copy);\n    free(copy);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ctype",
+   "title": "<ctype.h>",
+   "group": "Strings and characters",
+   "summary": "Классы символов (буква, цифра, пробел…) и смена регистра: `isalpha`, `isdigit`, `toupper`.",
+   "intro": [
+    {
+     "type": "md",
+     "text": "\nВсе функции принимают `int`, значение которого должно быть **либо `EOF`, либо кодом символа как `unsigned char`** (от 0 до 255). Если `char` в компиляторе знаковый (так в gcc на x86), русская буква в кодировке Windows-1251 или байт UTF-8 даёт отрицательное число, и вызов `isalpha(c)` с ним — неопределённое поведение. Поэтому символ из строки приводят: `isalpha((unsigned char)s[i])`. Значение от `getchar` приводить не нужно — оно уже в правильном диапазоне.\n\nОтвет функций классификации — «не ноль» (да) или `0` (нет), а не обязательно `1`: сравнивайте с нулём, а не с единицей. Что считается буквой, зависит от локали (категория `LC_CTYPE`); в локали `\"C\"` — только латиница.\n"
+    }
+   ],
+   "entries": [
+    {
+     "id": "classes",
+     "names": [
+      "isalpha",
+      "isdigit",
+      "isalnum",
+      "isspace",
+      "isupper",
+      "islower",
+      "ispunct",
+      "isxdigit",
+      "iscntrl",
+      "isprint",
+      "isgraph",
+      "isblank"
+     ],
+     "brief": "классы символов",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int isalpha(int c);    /* letter: A-Z a-z */\nint isdigit(int c);    /* decimal digit: 0-9 */\nint isalnum(int c);    /* letter or digit */\nint isxdigit(int c);   /* hex digit: 0-9 A-F a-f */\nint isupper(int c);    /* upper-case letter */\nint islower(int c);    /* lower-case letter */\nint isspace(int c);    /* ' ' \\t \\n \\v \\f \\r */\nint isblank(int c);    /* ' ' \\t (C99) */\nint ispunct(int c);    /* printable, not a letter, digit or space: ! , . ? ... */\nint iscntrl(int c);    /* control characters: 0-31 and 127 */\nint isprint(int c);    /* printable, including space */\nint isgraph(int c);    /* printable, except space */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nКаждая **возвращает** не ноль, если символ относится к классу.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <ctype.h>\n#include <stdio.h>\n\nint main(void) {\n    const char *s = \"Hi, C99!\";\n    printf(\"char alpha digit space punct upper\\n\");\n    for (const char *p = s; *p; p++) {\n        unsigned char c = (unsigned char)*p;          /* never pass a negative char */\n        printf(\"'%c' %5d %5d %5d %5d %5d\\n\", c,\n               !!isalpha(c), !!isdigit(c), !!isspace(c), !!ispunct(c), !!isupper(c));\n    }\n    printf(\"tab: space %d, blank %d, cntrl %d, print %d\\n\",\n           !!isspace('\\t'), !!isblank('\\t'), !!iscntrl('\\t'), !!isprint('\\t'));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "toupper",
+     "names": [
+      "toupper",
+      "tolower"
+     ],
+     "brief": "смена регистра",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int toupper(int c);\nint tolower(int c);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`toupper` **возвращает** заглавную букву для строчной, `tolower` — наоборот. Любой другой символ возвращается без изменений, поэтому проверять заранее `islower` не нужно. Работают с одним символом; строку переводят в цикле.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <ctype.h>\n#include <stdio.h>\n\n/* Converts a string to upper case in place. */\nstatic void upcase(char *s) {\n    for (; *s; s++)\n        *s = (char)toupper((unsigned char)*s);\n}\n\nint main(void) {\n    char text[] = \"Hello, world 42\";\n    upcase(text);\n    printf(\"%s\\n\", text);\n    printf(\"%c %c %c\\n\", tolower('Q'), tolower('q'), toupper('7'));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "nocase",
+     "names": [
+      "Без учёта регистра"
+     ],
+     "brief": "сравнение строк",
+     "blocks": [
+      {
+       "type": "md",
+       "text": "\nВ стандарте нет функции сравнения строк без учёта регистра. В POSIX это `strcasecmp`, в Windows — `_stricmp`; переносимо её пишут сами через `tolower`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <ctype.h>\n#include <stdio.h>\n\n/* Like strcmp, but 'A' and 'a' are equal. */\nstatic int compare_nocase(const char *a, const char *b) {\n    for (;; a++, b++) {\n        int x = tolower((unsigned char)*a), y = tolower((unsigned char)*b);\n        if (x != y || x == 0) return (x > y) - (x < y);\n    }\n}\n\nint main(void) {\n    printf(\"%d %d %d\\n\", compare_nocase(\"Hello\", \"hELLO\"), compare_nocase(\"abc\", \"ABD\"), compare_nocase(\"b\", \"A\"));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "stdlib",
+   "title": "<stdlib.h>",
+   "group": "Memory and utilities",
+   "summary": "Динамическая память, преобразование строк в числа, случайные числа, сортировка и поиск, завершение программы.",
+   "intro": [
+    {
+     "type": "md",
+     "text": "\nЗаголовок общего назначения: в нём собрано всё, что не вошло в другие. Константы: `NULL`, `EXIT_SUCCESS`, `EXIT_FAILURE`, `RAND_MAX`, `MB_CUR_MAX`. Типы: `size_t`, `div_t`, `ldiv_t`, `lldiv_t`.\n"
+    }
+   ],
+   "entries": [
+    {
+     "id": "malloc",
+     "names": [
+      "malloc",
+      "calloc",
+      "realloc",
+      "free"
+     ],
+     "brief": "динамическая память",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "void *malloc(size_t size);\nvoid *calloc(size_t count, size_t size);\nvoid *realloc(void *ptr, size_t size);\nvoid free(void *ptr);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`malloc` выделяет блок из `size` байтов с **неопределённым** содержимым. `calloc` выделяет `count * size` байтов и заполняет их нулями (и сам проверяет, не переполнилось ли произведение). Обе **возвращают** указатель на блок, выровненный для любого типа, или `NULL`, если памяти не хватило.\n\n`realloc` меняет размер блока: сохраняет старое содержимое (сколько поместится) и **возвращает** указатель на блок нового размера — возможно, по другому адресу. При неудаче возвращает `NULL`, а **старый блок остаётся целым**, поэтому результат записывают во временную переменную. `realloc(NULL, n)` работает как `malloc(n)`.\n\n`free` возвращает блок системе. `free(NULL)` ничего не делает. Освобождать можно только то, что вернули эти функции, и только один раз; после `free` указатель «висит», и обращаться через него нельзя.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    size_t cap = 2, len = 0;\n    int *a = malloc(cap * sizeof *a);\n    if (a == NULL) return 1;\n\n    for (int v = 10; v <= 60; v += 10) {\n        if (len == cap) {                             /* grow twice */\n            int *bigger = realloc(a, 2 * cap * sizeof *a);\n            if (bigger == NULL) { free(a); return 1; }\n            a = bigger;\n            cap *= 2;\n            printf(\"grown to %u\\n\", (unsigned)cap);\n        }\n        a[len++] = v;\n    }\n    for (size_t i = 0; i < len; i++) printf(\"%d \", a[i]);\n    printf(\"\\n\");\n    free(a);\n\n    double *z = calloc(3, sizeof *z);\n    if (z == NULL) return 1;\n    printf(\"calloc: %g %g %g\\n\", z[0], z[1], z[2]);\n    free(z);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n> [!TIP]\n> Пишите `malloc(n * sizeof *p)`, а не `malloc(n * sizeof(int))`: размер берётся от того, на что указывает `p`, и не разойдётся с ним при смене типа. Приводить результат `malloc` к типу в Си не нужно.\n"
+      }
+     ]
+    },
+    {
+     "id": "exit",
+     "names": [
+      "exit",
+      "EXIT_SUCCESS",
+      "EXIT_FAILURE"
+     ],
+     "brief": "завершение программы",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "_Noreturn void exit(int status);\n#define EXIT_SUCCESS 0\n#define EXIT_FAILURE 1\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nЗавершает программу из любого места: вызывает функции, зарегистрированные [`atexit`](#/ref/stdlib/atexit), выталкивает буферы и закрывает все потоки, удаляет файлы `tmpfile` и передаёт `status` системе. `return n;` из `main` равносилен `exit(n)`. Переносимые коды — `0`, `EXIT_SUCCESS` и `EXIT_FAILURE`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <stdlib.h>\n\nstatic int parse_or_die(const char *s) {\n    char *end;\n    long v = strtol(s, &end, 10);\n    if (*end != '\\0') {\n        printf(\"bad number: %s\\n\", s);\n        exit(EXIT_FAILURE);\n    }\n    return (int)v;\n}\n\nint main(void) {\n    printf(\"%d\\n\", parse_or_die(\"42\"));\n    printf(\"%d\\n\", parse_or_die(\"4x2\"));\n    printf(\"never printed\\n\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "atexit",
+     "names": [
+      "atexit"
+     ],
+     "brief": "функции при завершении",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int atexit(void (*func)(void));\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nРегистрирует функцию, которую вызовут при нормальном завершении — через `exit` или возврат из `main`. Функции вызываются в порядке, **обратном** регистрации. Гарантируется не меньше 32 регистраций. **Возвращает** `0` при успехе. При `abort`, `_Exit` и аварийном завершении такие функции не вызываются.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <stdlib.h>\n\nstatic void close_log(void) { printf(\"log closed\\n\"); }\nstatic void save_state(void) { printf(\"state saved\\n\"); }\n\nint main(void) {\n    atexit(close_log);\n    atexit(save_state);       /* runs first */\n    printf(\"working\\n\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "abort",
+     "names": [
+      "abort",
+      "_Exit"
+     ],
+     "brief": "аварийное завершение",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "_Noreturn void abort(void);\n_Noreturn void _Exit(int status);    /* C99 */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`abort` немедленно завершает программу сигналом `SIGABRT` (его можно перехватить, см. [`signal`](#/ref/signal/signal)): функции `atexit` не вызываются, буферы могут не вытолкнуться. Так поступает [`assert`](#/ref/assert/assert) при нарушении условия. `_Exit` завершает программу с кодом `status`, тоже без `atexit` и, возможно, без выталкивания буферов — для дочерних процессов и выхода из обработчика сигнала.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "if (heap_is_corrupted())\n    abort();             /* no cleanup: the state cannot be trusted */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "abs",
+     "names": [
+      "abs",
+      "labs",
+      "llabs"
+     ],
+     "brief": "модуль целого",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int abs(int n);\nlong labs(long n);\nlong long llabs(long long n);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n**Возвращают** модуль числа. Модуль самого отрицательного значения (`abs(INT_MIN)`) не помещается в тип — это неопределённое поведение. Для `double` есть `fabs` из [`<math.h>`](#/ref/math/fabs).\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    printf(\"%d %d %ld\\n\", abs(-7), abs(7), labs(-100000L));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "div",
+     "names": [
+      "div",
+      "ldiv",
+      "lldiv"
+     ],
+     "brief": "частное и остаток сразу",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "div_t div(int numer, int denom);           /* struct { int quot, rem; } */\nldiv_t ldiv(long numer, long denom);\nlldiv_t lldiv(long long numer, long long denom);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n**Возвращают** структуру с частным `quot` и остатком `rem` одного деления. Частное округляется к нулю, знак остатка совпадает со знаком делимого — так же, как у операций `/` и `%` начиная с C99.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    div_t r = div(17, 5);\n    printf(\"17 = 5*%d + %d\\n\", r.quot, r.rem);\n    r = div(-17, 5);\n    printf(\"-17 = 5*%d + %d\\n\", r.quot, r.rem);\n    int seconds = 3725;\n    div_t hm = div(seconds / 60, 60);\n    printf(\"%d:%02d:%02d\\n\", hm.quot, hm.rem, seconds % 60);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "atoi",
+     "names": [
+      "atoi",
+      "atol",
+      "atoll",
+      "atof"
+     ],
+     "brief": "строка в число без проверки",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int atoi(const char *s);\nlong atol(const char *s);\nlong long atoll(const char *s);\ndouble atof(const char *s);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nПропускают пробелы и переводят начало строки в число. Ошибок не сообщают: для `\"abc\"` вернут `0`, для `\"12abc\"` — `12`, а при переполнении поведение не определено. Годятся для заведомо правильных данных; во всех остальных случаях берите [`strtol`](#/ref/stdlib/strtol) и [`strtod`](#/ref/stdlib/strtod).\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    printf(\"%d %d %d\\n\", atoi(\"  42\"), atoi(\"12abc\"), atoi(\"abc\"));\n    printf(\"%g\\n\", atof(\"3.5e2\"));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "strtol",
+     "names": [
+      "strtol",
+      "strtoul",
+      "strtoll",
+      "strtoull"
+     ],
+     "brief": "строка в целое с проверкой",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "long strtol(const char *s, char **endptr, int base);\nunsigned long strtoul(const char *s, char **endptr, int base);\nlong long strtoll(const char *s, char **endptr, int base);\nunsigned long long strtoull(const char *s, char **endptr, int base);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nПропускают пробелы, читают необязательный знак и цифры в системе счисления `base` (от 2 до 36). При `base == 0` основание определяется по записи: `0x…` — 16, `0…` — 8, иначе 10. В `*endptr` записывается адрес первого непрочитанного символа (если `endptr` не `NULL`).\n\n**Возвращают** число. Если цифр нет — `0`, а `*endptr` равен `s`. При переполнении — `LONG_MAX` или `LONG_MIN` (`ULONG_MAX` …) и `errno == ERANGE`. Полная проверка выглядит так:\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <errno.h>\n#include <stdio.h>\n#include <stdlib.h>\n\n/* Parses a whole string as a decimal long. Returns 1 on success. */\nstatic int parse_long(const char *s, long *out) {\n    char *end;\n    errno = 0;\n    long v = strtol(s, &end, 10);\n    if (end == s) return 0;              /* no digits */\n    if (*end != '\\0') return 0;          /* garbage after the number */\n    if (errno == ERANGE) return 0;       /* out of range */\n    *out = v;\n    return 1;\n}\n\nint main(void) {\n    const char *tests[] = {\"123\", \"-45\", \"12ab\", \"\", \"99999999999999999999\"};\n    for (int i = 0; i < 5; i++) {\n        long v;\n        if (parse_long(tests[i], &v)) printf(\"\\\"%s\\\" -> %ld\\n\", tests[i], v);\n        else printf(\"\\\"%s\\\" -> error\\n\", tests[i]);\n    }\n    printf(\"hex %ld, octal %ld, binary %ld\\n\", strtol(\"0x1F\", NULL, 0), strtol(\"017\", NULL, 0), strtol(\"1011\", NULL, 2));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`strtoul` принимает и знак минус: `strtoul(\"-1\", …)` даёт `ULONG_MAX`. Если отрицательные числа недопустимы, проверяйте первый символ сами.\n"
+      }
+     ]
+    },
+    {
+     "id": "strtod",
+     "names": [
+      "strtod",
+      "strtof",
+      "strtold"
+     ],
+     "brief": "строка в число с плавающей точкой",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "double strtod(const char *s, char **endptr);\nfloat strtof(const char *s, char **endptr);\nlong double strtold(const char *s, char **endptr);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nТо же, что `strtol`, для чисел с плавающей точкой. Понимают запись `1.5`, `-2e10`, `.5`, шестнадцатеричную `0x1.8p3`, а также `inf` и `nan`. При переполнении **возвращают** `±HUGE_VAL` и ставят `errno = ERANGE`. Разделитель дробной части зависит от локали (`LC_NUMERIC`).\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    const char *s = \"3.75 kg\";\n    char *end;\n    double v = strtod(s, &end);\n    printf(\"value %.2f, rest \\\"%s\\\"\\n\", v, end);\n\n    /* Read all numbers from one string. */\n    const char *list = \"1.5 2.25 -4e-1\";\n    double sum = 0;\n    for (const char *p = list; ; p = end) {\n        double x = strtod(p, &end);\n        if (end == p) break;\n        sum += x;\n    }\n    printf(\"sum %.2f\\n\", sum);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "rand",
+     "names": [
+      "rand",
+      "srand",
+      "RAND_MAX"
+     ],
+     "brief": "псевдослучайные числа",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int rand(void);\nvoid srand(unsigned seed);\n#define RAND_MAX 32767     /* at least; glibc uses 2147483647 */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`rand` **возвращает** очередное псевдослучайное число от `0` до `RAND_MAX`. Последовательность определяется начальным значением: `srand(seed)` его задаёт, без вызова `srand` программа ведёт себя так, будто вызвала `srand(1)`, и каждый запуск выдаёт одно и то же. Обычно пишут `srand((unsigned)time(NULL))` один раз в начале программы.\n\nЧисло от `0` до `n - 1` получают как `rand() % n` — с небольшим перекосом в пользу малых значений, для игр и учебных задач этого достаточно. Сами числа у разных библиотек разные. Для криптографии `rand` не годится.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int counts[6] = {0};\n    srand(2026);\n    for (int i = 0; i < 6000; i++)\n        counts[rand() % 6]++;              /* a die: 0..5 */\n    int ok = 1;\n    for (int i = 0; i < 6; i++)\n        if (counts[i] < 800 || counts[i] > 1200) ok = 0;\n    printf(\"each face about 1000 times: %s\\n\", ok ? \"yes\" : \"no\");\n\n    srand(7);\n    int a = rand();\n    srand(7);\n    printf(\"same seed, same number: %s\\n\", rand() == a ? \"yes\" : \"no\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "qsort",
+     "names": [
+      "qsort"
+     ],
+     "brief": "сортировка массива",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "void qsort(void *base, size_t count, size_t size,\n           int (*compar)(const void *, const void *));\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nСортирует массив из `count` элементов по `size` байтов. Порядок задаёт функция сравнения: она получает указатели на два элемента и **возвращает** отрицательное число, ноль или положительное — как `strcmp`. Сортировка **неустойчивая**: равные элементы могут поменяться местами. Алгоритм стандарт не задаёт.\n\nПисать сравнение через вычитание (`return a - b;`) опасно: разность может переполнить `int`. Надёжная запись — `(a > b) - (a < b)`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstruct person { const char *name; int age; };\n\nstatic int by_int(const void *a, const void *b) {\n    int x = *(const int *)a, y = *(const int *)b;\n    return (x > y) - (x < y);\n}\n\nstatic int by_age_then_name(const void *a, const void *b) {\n    const struct person *p = a, *q = b;\n    if (p->age != q->age) return (p->age > q->age) - (p->age < q->age);\n    return strcmp(p->name, q->name);\n}\n\nint main(void) {\n    int v[] = {42, -7, 15, 0, 99, -7};\n    size_t n = sizeof v / sizeof v[0];\n    qsort(v, n, sizeof v[0], by_int);\n    for (size_t i = 0; i < n; i++) printf(\"%d \", v[i]);\n    printf(\"\\n\");\n\n    struct person ps[] = {{\"Olga\", 30}, {\"Ivan\", 25}, {\"Anna\", 30}};\n    qsort(ps, 3, sizeof ps[0], by_age_then_name);\n    for (int i = 0; i < 3; i++) printf(\"%s %d\\n\", ps[i].name, ps[i].age);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "bsearch",
+     "names": [
+      "bsearch"
+     ],
+     "brief": "двоичный поиск",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "void *bsearch(const void *key, const void *base, size_t count, size_t size,\n              int (*compar)(const void *key, const void *elem));\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nИщет `key` в массиве, **отсортированном** тем же порядком, что задаёт `compar`. **Возвращает** указатель на найденный элемент или `NULL`. Если равных элементов несколько, найден может быть любой. Первый аргумент функции сравнения — всегда ключ, поэтому ключ может быть другого типа, чем элементы.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstruct entry { const char *word; int code; };\n\n/* The key is a string, the element is a struct entry. */\nstatic int cmp_key(const void *key, const void *elem) {\n    return strcmp(key, ((const struct entry *)elem)->word);\n}\n\nint main(void) {\n    static const struct entry table[] = {     /* sorted by word */\n        {\"break\", 1}, {\"case\", 2}, {\"for\", 3}, {\"if\", 4}, {\"while\", 5},\n    };\n    const char *look[] = {\"for\", \"goto\", \"while\"};\n    for (int i = 0; i < 3; i++) {\n        const struct entry *e = bsearch(look[i], table, 5, sizeof table[0], cmp_key);\n        printf(\"%s: %d\\n\", look[i], e ? e->code : -1);\n    }\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "getenv",
+     "names": [
+      "getenv"
+     ],
+     "brief": "переменная окружения",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "char *getenv(const char *name);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n**Возвращает** значение переменной окружения или `NULL`, если её нет. Строку изменять нельзя, следующий вызов может её перезаписать. Набор переменных зависит от системы: `PATH` есть почти везде, `HOME` — в Linux, `USERPROFILE` — в Windows. У браузерной машины окружения нет, и `getenv` в ней всегда возвращает `NULL`; запустите пример через gcc, чтобы увидеть `PATH`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    const char *path = getenv(\"PATH\");\n    printf(\"PATH is %s\\n\", path ? \"set\" : \"not set\");\n    const char *v = getenv(\"SURELY_NOT_DEFINED_42\");\n    printf(\"SURELY_NOT_DEFINED_42: %s\\n\", v ? v : \"(null)\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": true,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "system",
+     "names": [
+      "system"
+     ],
+     "brief": "выполнить команду",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int system(const char *command);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nПередаёт строку командному процессору системы (`cmd.exe` в Windows, `sh` в Linux) и ждёт завершения. **Возвращает** значение, зависящее от системы, обычно код завершения команды. `system(NULL)` проверяет, есть ли командный процессор вообще. Команды не переносимы, а строка, собранная из ввода пользователя, позволяет выполнить что угодно, поэтому в серьёзных программах `system` избегают. Браузерная машина учебника команды не выполняет.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "int rc = system(\"dir\");          /* Windows; \"ls\" in Linux */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "mblen",
+     "names": [
+      "mblen",
+      "mbtowc",
+      "wctomb",
+      "mbstowcs",
+      "wcstombs"
+     ],
+     "brief": "многобайтовые символы",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int mblen(const char *s, size_t n);\nint mbtowc(wchar_t *pwc, const char *s, size_t n);\nint wctomb(char *s, wchar_t wc);\nsize_t mbstowcs(wchar_t *dest, const char *src, size_t n);\nsize_t wcstombs(char *dest, const wchar_t *src, size_t n);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nПереводят между многобайтовой записью символов (например, UTF-8, где русская буква занимает 2 байта) и широкими символами `wchar_t` (см. [`<wchar.h>`](#/ref/wchar)). Как понимать байты, задаёт категория `LC_CTYPE` локали; в локали `\"C\"` один байт — один символ. `mblen` **возвращает** длину символа в байтах, `mbstowcs` — число полученных широких символов или `(size_t)-1` при неверной последовательности. `MB_CUR_MAX` — наибольшая длина символа в текущей локали.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    wchar_t w[16];\n    size_t n = mbstowcs(w, \"hello\", 16);\n    printf(\"%u wide chars, first is '%c'\\n\", (unsigned)n, (char)w[0]);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "math",
+   "title": "<math.h>",
+   "group": "Numbers",
+   "summary": "Математика с плавающей точкой: корни, степени, логарифмы, тригонометрия, округление, проверка на NaN и бесконечность.",
+   "intro": [
+    {
+     "type": "md",
+     "text": "\nФункции работают с `double`. С C99 у каждой есть варианты для `float` и `long double` с буквой `f` и `l` в конце: `sqrtf`, `sqrtl`. Углы — в **радианах**: `sin(90)` — это синус 90 радиан, а не градусов.\n\nВ Linux программу с `<math.h>` собирают с ключом `-lm` (`gcc prog.c -lm`), иначе компоновщик не найдёт функции; в Windows (MinGW) ключ не обязателен.\n\nОсобые значения: `INFINITY` (бесконечность), `NAN` (не число, «not a number»), `HUGE_VAL` (результат при переполнении, обычно та же бесконечность). Ошибки области (`sqrt(-1)`) и диапазона (`exp(1000)`) сообщаются через [`errno`](#/ref/errno/errno) или флаги `<fenv.h>`.\n"
+    }
+   ],
+   "entries": [
+    {
+     "id": "fabs",
+     "names": [
+      "fabs"
+     ],
+     "brief": "модуль числа",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "double fabs(double x);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n**Возвращает** `|x|`. Для целых есть `abs` из [`<stdlib.h>`](#/ref/stdlib/abs). Частая ошибка — `abs(-2.7)`: аргумент превратится в `int`, и получится `2`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"%g %g %g\\n\", fabs(-2.7), fabs(3.0), fabs(-0.0));\n    /* Comparing doubles: \"almost equal\", not ==. */\n    double a = 0.1 + 0.2, b = 0.3;\n    printf(\"a == b: %d, close: %d\\n\", a == b, fabs(a - b) < 1e-9);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "sqrt",
+     "names": [
+      "sqrt",
+      "cbrt",
+      "hypot"
+     ],
+     "brief": "корни",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "double sqrt(double x);\ndouble cbrt(double x);           /* C99 */\ndouble hypot(double x, double y); /* C99 */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`sqrt` — квадратный корень, для отрицательного `x` **возвращает** NaN и ставит `errno = EDOM`. `cbrt` — кубический корень, определён и для отрицательных. `hypot` — длина гипотенузы `sqrt(x*x + y*y)`, но без переполнения в промежуточном квадрате.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"sqrt(2) = %.6f\\n\", sqrt(2.0));\n    printf(\"cbrt(-27) = %g\\n\", cbrt(-27.0));\n    printf(\"hypot(3, 4) = %g\\n\", hypot(3.0, 4.0));\n    printf(\"hypot(1e200, 1e200) = %g\\n\", hypot(1e200, 1e200));   /* x*x would overflow */\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "pow",
+     "names": [
+      "pow",
+      "exp",
+      "exp2",
+      "expm1"
+     ],
+     "brief": "степени и экспонента",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "double pow(double x, double y);\ndouble exp(double x);\ndouble exp2(double x);    /* C99 */\ndouble expm1(double x);   /* C99: exp(x) - 1, precise near 0 */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`pow(x, y)` — `x` в степени `y`. Отрицательное `x` с дробной степенью даёт NaN. `exp(x)` — `e` в степени `x`, `exp2(x)` — `2` в степени `x`. Для целых степеней двойки удобнее сдвиг `1 << n`, а возводить целое в квадрат проще умножением `x * x`, чем `pow`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"pow(2, 10) = %g\\n\", pow(2, 10));\n    printf(\"pow(9, 0.5) = %g\\n\", pow(9, 0.5));\n    printf(\"pow(-8, 1.0/3) is nan: %d\\n\", isnan(pow(-8, 1.0 / 3)) != 0);\n    printf(\"exp(1) = %.6f\\n\", exp(1));\n    printf(\"exp2(0.5) = %.6f\\n\", exp2(0.5));\n    /* Compound interest: 1000 at 5% for 10 years. */\n    printf(\"%.2f\\n\", 1000 * pow(1.05, 10));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "log",
+     "names": [
+      "log",
+      "log10",
+      "log2",
+      "log1p"
+     ],
+     "brief": "логарифмы",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "double log(double x);     /* natural, base e */\ndouble log10(double x);\ndouble log2(double x);    /* C99 */\ndouble log1p(double x);   /* C99: log(1 + x), precise near 0 */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n**Возвращают** логарифм по основанию `e`, 10 и 2. `log(0)` — минус бесконечность (ошибка полюса, `errno = ERANGE`), логарифм отрицательного числа — NaN (`EDOM`). Логарифм по любому основанию: `log(x) / log(base)`. Число цифр в десятичной записи целого `n > 0` — `(int)log10(n) + 1`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"log(e) = %g\\n\", log(exp(1.0)));\n    printf(\"log10(1000) = %g\\n\", log10(1000));\n    printf(\"log2(1024) = %g\\n\", log2(1024));\n    printf(\"log base 3 of 81 = %g\\n\", log(81) / log(3));\n    printf(\"digits in 12345: %d\\n\", (int)log10(12345) + 1);\n    printf(\"log(0) = %g\\n\", log(0));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "sin",
+     "names": [
+      "sin",
+      "cos",
+      "tan"
+     ],
+     "brief": "тригонометрия",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "double sin(double x);\ndouble cos(double x);\ndouble tan(double x);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nАргумент — угол в радианах. Градусы переводят умножением на `π / 180`. Константы `M_PI` в стандарте нет (она есть в POSIX и в MinGW, но не при `-std=c11`), поэтому `π` часто получают как `acos(-1.0)` или записывают числом.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    const double PI = acos(-1.0);\n    for (int deg = 0; deg <= 90; deg += 30) {\n        double r = deg * PI / 180;\n        printf(\"%2d deg: sin=%.4f cos=%.4f\\n\", deg, sin(r), cos(r));\n    }\n    printf(\"tan(45 deg) = %.4f\\n\", tan(PI / 4));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "asin",
+     "names": [
+      "asin",
+      "acos",
+      "atan",
+      "atan2"
+     ],
+     "brief": "обратные тригонометрические функции",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "double asin(double x);   /* [-pi/2, pi/2], x in [-1, 1] */\ndouble acos(double x);   /* [0, pi],       x in [-1, 1] */\ndouble atan(double x);   /* (-pi/2, pi/2) */\ndouble atan2(double y, double x);  /* (-pi, pi] */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n**Возвращают** угол в радианах. `atan2(y, x)` — угол точки `(x, y)` относительно оси X с учётом четверти: `atan(y / x)` не отличает `(1, 1)` от `(-1, -1)` и делит на ноль при `x == 0`, а `atan2` — да и нет. Обратите внимание на порядок: сначала `y`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    const double DEG = 180 / acos(-1.0);\n    printf(\"asin(0.5) = %.1f deg\\n\", asin(0.5) * DEG);\n    printf(\"atan2(1, 1)   = %6.1f deg\\n\", atan2(1, 1) * DEG);\n    printf(\"atan2(-1, -1) = %6.1f deg\\n\", atan2(-1, -1) * DEG);\n    printf(\"atan2(1, 0)   = %6.1f deg\\n\", atan2(1, 0) * DEG);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "sinh",
+     "names": [
+      "sinh",
+      "cosh",
+      "tanh",
+      "asinh",
+      "acosh",
+      "atanh"
+     ],
+     "brief": "гиперболические функции",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "double sinh(double x);   double asinh(double x);   /* a...: C99 */\ndouble cosh(double x);   double acosh(double x);\ndouble tanh(double x);   double atanh(double x);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nГиперболические синус, косинус, тангенс и обратные к ним. `tanh` часто встречается как функция активации в нейросетях, `cosh` описывает провисающую цепь.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"sinh(1)=%.4f cosh(1)=%.4f tanh(1)=%.4f\\n\", sinh(1), cosh(1), tanh(1));\n    printf(\"cosh^2 - sinh^2 = %.4f\\n\", cosh(2) * cosh(2) - sinh(2) * sinh(2));\n    printf(\"asinh(sinh(0.7)) = %.4f\\n\", asinh(sinh(0.7)));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "floor",
+     "names": [
+      "floor",
+      "ceil",
+      "round",
+      "trunc"
+     ],
+     "brief": "округление до целого",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "double floor(double x);   /* down: floor(-2.5) = -3 */\ndouble ceil(double x);    /* up:   ceil(-2.5) = -2 */\ndouble round(double x);   /* to nearest, halves away from zero (C99) */\ndouble trunc(double x);   /* toward zero (C99) */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n**Возвращают** целое значение, но типа `double`: чтобы получить `int`, нужно приведение. Само приведение `(int)x` отбрасывает дробную часть, то есть работает как `trunc`. Число страниц для `n` строк по 30 на странице — `ceil(n / 30.0)` или в целых `(n + 29) / 30`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    double v[] = {2.5, 2.4, -2.5, -2.6};\n    printf(\"   x   floor  ceil round trunc (int)\\n\");\n    for (int i = 0; i < 4; i++)\n        printf(\"%5.1f %5g %5g %5g %5g %5d\\n\", v[i], floor(v[i]), ceil(v[i]), round(v[i]), trunc(v[i]), (int)v[i]);\n    printf(\"round to 2 places: %.2f\\n\", round(3.14159 * 100) / 100);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "lround",
+     "names": [
+      "lround",
+      "llround",
+      "rint",
+      "nearbyint",
+      "lrint",
+      "llrint"
+     ],
+     "brief": "округление с выбором типа и режима",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "long lround(double x);         /* like round, result in long */\nlong long llround(double x);\ndouble rint(double x);         /* current rounding mode, usually to even */\ndouble nearbyint(double x);\nlong lrint(double x);\nlong long llrint(double x);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`lround` округляет как `round` (половину — от нуля) и сразу **возвращает** целый тип. `rint` и `nearbyint` округляют по текущему режиму — по умолчанию к ближайшему, а половину к **чётному** («банковское» округление): `rint(2.5) == 2`, `rint(3.5) == 4`. Так меньше накапливается ошибка при суммировании многих округлённых значений.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    for (double x = 0.5; x < 4; x += 1)\n        printf(\"x=%.1f lround=%ld rint=%g\\n\", x, lround(x), rint(x));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "fmod",
+     "names": [
+      "fmod",
+      "remainder"
+     ],
+     "brief": "остаток от деления",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "double fmod(double x, double y);\ndouble remainder(double x, double y);   /* C99 */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`fmod(x, y)` — остаток `x - n*y`, где `n` — частное, округлённое к нулю; знак как у `x`, как у операции `%` для целых. `remainder` округляет частное к ближайшему целому, поэтому результат лежит в `[-y/2, y/2]`. Операция `%` для `double` не определена — для этого и нужна `fmod`. Удобно приводить угол к диапазону `[0, 360)`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"fmod(7.5, 2) = %g\\n\", fmod(7.5, 2));\n    printf(\"fmod(-7.5, 2) = %g\\n\", fmod(-7.5, 2));\n    printf(\"remainder(7.5, 2) = %g\\n\", remainder(7.5, 2));\n    double angle = fmod(-30.0, 360.0);\n    if (angle < 0) angle += 360;\n    printf(\"normalized angle: %g\\n\", angle);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "modf",
+     "names": [
+      "modf",
+      "frexp",
+      "ldexp",
+      "scalbn",
+      "logb",
+      "ilogb"
+     ],
+     "brief": "части числа",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "double modf(double x, double *intpart);     /* fraction; integer part to *intpart */\ndouble frexp(double x, int *exp);           /* x = m * 2^exp, 0.5 <= |m| < 1 */\ndouble ldexp(double m, int exp);            /* m * 2^exp */\ndouble scalbn(double x, int n);             /* x * FLT_RADIX^n (C99) */\ndouble logb(double x);                      /* exponent as double (C99) */\nint ilogb(double x);                        /* exponent as int (C99) */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`modf` делит число на целую и дробную части с одинаковым знаком. `frexp` раскладывает число на мантиссу и показатель степени двойки — так число и хранится в памяти по IEEE 754; `ldexp` собирает обратно. Умножение на степень двойки через `ldexp` точное.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    double ip;\n    double fp = modf(-3.75, &ip);\n    printf(\"modf(-3.75): int %g, frac %g\\n\", ip, fp);\n\n    int e;\n    double m = frexp(48.0, &e);\n    printf(\"48 = %g * 2^%d\\n\", m, e);\n    printf(\"ldexp(0.75, 6) = %g\\n\", ldexp(0.75, 6));\n    printf(\"ilogb(48) = %d, logb(0.1) = %g\\n\", ilogb(48.0), logb(0.1));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "fmin",
+     "names": [
+      "fmin",
+      "fmax",
+      "fdim",
+      "fma"
+     ],
+     "brief": "минимум, максимум, разность, умножение со сложением",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "double fmin(double x, double y);              /* C99 */\ndouble fmax(double x, double y);\ndouble fdim(double x, double y);              /* x - y if x > y, else 0 */\ndouble fma(double x, double y, double z);     /* x * y + z, rounded once */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`fmin` и `fmax` **возвращают** меньшее и большее; если одно из чисел NaN, возвращается другое. Для целых таких функций в стандарте нет — пишут условие или макрос. `fma` считает `x * y + z` с одним округлением в конце, поэтому точнее, чем два отдельных действия.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"fmin=%g fmax=%g\\n\", fmin(2.5, -1), fmax(2.5, -1));\n    printf(\"fmax(NAN, 3) = %g\\n\", fmax(NAN, 3));\n    printf(\"fdim(5, 3)=%g fdim(3, 5)=%g\\n\", fdim(5, 3), fdim(3, 5));\n    printf(\"fma(2, 3, 4) = %g\\n\", fma(2, 3, 4));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "copysign",
+     "names": [
+      "copysign",
+      "nextafter",
+      "nan"
+     ],
+     "brief": "знак и соседние числа",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "double copysign(double x, double y);   /* |x| with the sign of y (C99) */\ndouble nextafter(double x, double y);  /* next representable double from x toward y */\ndouble nan(const char *tag);           /* a quiet NaN */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`copysign` переносит знак, в том числе знак нуля. `nextafter` даёт соседнее представимое число — наглядно показывает, что между `double` есть промежутки: шаг после `1.0` равен `DBL_EPSILON`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <float.h>\n#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"copysign(3, -0.0) = %g\\n\", copysign(3, -0.0));\n    double next = nextafter(1.0, 2.0);\n    printf(\"step after 1.0: %g (DBL_EPSILON %g)\\n\", next - 1.0, DBL_EPSILON);\n    printf(\"nan(\\\"\\\") is nan: %d\\n\", isnan(nan(\"\")) != 0);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "isnan",
+     "names": [
+      "isnan",
+      "isinf",
+      "isfinite",
+      "isnormal",
+      "fpclassify",
+      "signbit"
+     ],
+     "brief": "проверка особых значений",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int isnan(real x);         /* macros, any floating type (C99) */\nint isinf(real x);\nint isfinite(real x);\nint isnormal(real x);\nint fpclassify(real x);    /* FP_NAN, FP_INFINITE, FP_ZERO, FP_SUBNORMAL, FP_NORMAL */\nint signbit(real x);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nNaN не равен ничему, даже самому себе: `x == x` ложно для NaN, поэтому проверяют только `isnan(x)`. Бесконечность получается при делении на ноль в плавающей арифметике и при переполнении. `isfinite` истинно для обычных чисел и ложно для бесконечностей и NaN. `signbit` отличает `-0.0` от `0.0`, хотя `-0.0 == 0.0`; знак у NaN бывает любым — у `0.0 / 0.0` на процессорах x86 он отрицательный.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    double zero = 0.0;\n    double v[] = {1.5, 1.0 / zero, -1.0 / zero, zero / zero, 0.0};\n    const char *name[] = {\"1.5\", \"1/0\", \"-1/0\", \"0/0\", \"0\"};\n    for (int i = 0; i < 5; i++)\n        printf(\"%-5s nan=%d inf=%d finite=%d zero=%d\\n\", name[i], isnan(v[i]) != 0, isinf(v[i]) != 0,\n               isfinite(v[i]) != 0, fpclassify(v[i]) == FP_ZERO);\n    double n = zero / zero;\n    printf(\"NaN == NaN: %d\\n\", n == n);\n    printf(\"signbit: -1/0 %d, -0.0 %d, 0.0 %d\\n\", signbit(-1.0 / zero) != 0, signbit(-0.0) != 0, signbit(0.0) != 0);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "erf",
+     "names": [
+      "erf",
+      "erfc",
+      "tgamma",
+      "lgamma"
+     ],
+     "brief": "специальные функции",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "double erf(double x);      /* error function (C99) */\ndouble erfc(double x);     /* 1 - erf(x) */\ndouble tgamma(double x);   /* gamma function: tgamma(n) = (n-1)! */\ndouble lgamma(double x);   /* log of |gamma(x)| */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`erf` нужна в статистике: вероятность, что нормально распределённая величина отклонится от среднего меньше чем на `k` стандартных отклонений, равна `erf(k / sqrt(2))`. `tgamma` обобщает факториал на дробные числа, `lgamma` — его логарифм, когда сам факториал не помещается в `double`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    for (int k = 1; k <= 3; k++)\n        printf(\"within %d sigma: %.4f\\n\", k, erf(k / sqrt(2.0)));\n    printf(\"tgamma(6) = %g (5!)\\n\", tgamma(6));\n    printf(\"tgamma(0.5)^2 = %.6f (pi)\\n\", tgamma(0.5) * tgamma(0.5));\n    printf(\"ln(100!) = %.3f\\n\", lgamma(101));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "constants",
+     "names": [
+      "HUGE_VAL",
+      "INFINITY",
+      "NAN"
+     ],
+     "brief": "особые константы",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#define HUGE_VAL  ...   /* double result on overflow, usually +infinity */\n#define INFINITY  ...   /* float positive infinity (C99) */\n#define NAN       ...   /* float quiet NaN (C99) */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nБесконечность удобна как начальное значение поиска минимума: любое число меньше её. Константа `NAN` помечает «нет значения» в массиве измерений. При печати `printf` выводит их как `inf` и `nan` (в Windows иногда `1.#INF`, зависит от библиотеки).\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    double data[] = {4.5, NAN, -2.0, 7.25};\n    double lo = INFINITY;\n    int valid = 0;\n    for (int i = 0; i < 4; i++) {\n        if (isnan(data[i])) continue;          /* skip missing values */\n        valid++;\n        if (data[i] < lo) lo = data[i];\n    }\n    printf(\"min of %d valid values: %g\\n\", valid, lo);\n    printf(\"HUGE_VAL is inf: %d\\n\", isinf(HUGE_VAL) != 0);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "stddef",
+   "title": "<stddef.h>",
+   "group": "Types and limits",
+   "summary": "Базовые типы и макросы: `size_t`, `ptrdiff_t`, `NULL`, `offsetof`, `max_align_t`.",
+   "intro": [],
+   "entries": [
+    {
+     "id": "size_t",
+     "names": [
+      "size_t"
+     ],
+     "brief": "размер объекта",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "typedef unsigned ... size_t;\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nБеззнаковый целый тип результата `sizeof` и длины любого объекта в памяти. Его принимают и возвращают `strlen`, `malloc`, `memcpy`, `fread`, `qsort`. Индексы и длины массивов удобно хранить в `size_t`. Объявлен также в `<stdio.h>`, `<stdlib.h>`, `<string.h>`.\n\nТип беззнаковый, поэтому цикл «вниз до нуля» `for (size_t i = n - 1; i >= 0; i--)` никогда не кончится: `i >= 0` всегда истинно. Пишут `for (size_t i = n; i-- > 0; )`. Печатают спецификацией `%zu` (C99).\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stddef.h>\n#include <stdio.h>\n\nint main(void) {\n    int a[] = {10, 20, 30};\n    size_t n = sizeof a / sizeof a[0];\n    for (size_t i = n; i-- > 0; )           /* counts down safely */\n        printf(\"a[%u] = %d\\n\", (unsigned)i, a[i]);\n    size_t zero = 0;\n    printf(\"0 - 1 as size_t is huge: %d\\n\", zero - 1 > 1000000);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "ptrdiff_t",
+     "names": [
+      "ptrdiff_t"
+     ],
+     "brief": "разность указателей",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "typedef signed ... ptrdiff_t;\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nЗнаковый целый тип разности двух указателей на элементы одного массива: `p - q` — число элементов между ними (не байтов). Печатают `%td`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stddef.h>\n#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    const char *s = \"key=value\";\n    const char *eq = strchr(s, '=');\n    ptrdiff_t pos = eq - s;\n    printf(\"'=' at index %d, key length %d\\n\", (int)pos, (int)pos);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "null",
+     "names": [
+      "NULL"
+     ],
+     "brief": "нулевой указатель",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#define NULL ((void *)0)    /* or just 0 */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nУказатель, который ни на что не указывает. Его возвращают функции, когда результата нет (`fopen`, `malloc`, `strchr`), им отмечают конец списка. Разыменование `NULL` — неопределённое поведение, обычно аварийное завершение программы. Объявлен во многих заголовках. В C23 появилось ключевое слово `nullptr`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stddef.h>\n#include <stdio.h>\n\nstruct node { int value; struct node *next; };\n\nint main(void) {\n    struct node c = {3, NULL}, b = {2, &c}, a = {1, &b};\n    for (struct node *p = &a; p != NULL; p = p->next)\n        printf(\"%d \", p->value);\n    printf(\"\\n\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "offsetof",
+     "names": [
+      "offsetof"
+     ],
+     "brief": "смещение поля в структуре",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#define offsetof(type, member) ...   /* size_t */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n**Возвращает** смещение поля `member` от начала структуры в байтах. Показывает, где компилятор вставил байты выравнивания. Нужен при разборе двоичных форматов и в приёме «структура по указателю на её поле» (`container_of` в ядре Linux).\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stddef.h>\n#include <stdio.h>\n\nstruct record {\n    char tag;        /* 1 byte, then padding */\n    int id;          /* aligned to 4 */\n    char name[3];\n    double score;    /* aligned to 8 or 4, depends on the platform */\n};\n\nint main(void) {\n    printf(\"tag at %u, id at %u, name at %u\\n\",\n           (unsigned)offsetof(struct record, tag), (unsigned)offsetof(struct record, id),\n           (unsigned)offsetof(struct record, name));\n    printf(\"padding after tag: %u bytes\\n\", (unsigned)(offsetof(struct record, id) - 1));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "max_align_t",
+     "names": [
+      "max_align_t",
+      "wchar_t"
+     ],
+     "brief": "выравнивание и широкий символ",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "typedef ... max_align_t;   /* C11: the strictest alignment of any basic type */\ntypedef ... wchar_t;       /* wide character, see <wchar.h> */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`_Alignof(max_align_t)` — выравнивание, которого достаточно для любого базового типа; именно с таким выравниванием `malloc` возвращает память. Свой распределитель памяти (пул, арена) должен выдавать блоки с тем же выравниванием. `wchar_t` — тип широкого символа: 2 байта в Windows, 4 в Linux.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stddef.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"malloc alignment: %u\\n\", (unsigned)_Alignof(max_align_t));\n    printf(\"wchar_t: %u bytes\\n\", (unsigned)sizeof(wchar_t));\n    return 0;\n}\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "stdint",
+   "title": "<stdint.h>",
+   "group": "Types and limits",
+   "summary": "Целые типы заданной ширины (C99): `int8_t`, `uint32_t`, `int64_t`, `intptr_t` и их пределы.",
+   "intro": [
+    {
+     "type": "md",
+     "text": "\nРазмер `int` и `long` стандарт не фиксирует: `long` — 4 байта в Windows и 8 байтов в 64-разрядном Linux. Когда важна точная ширина — регистры устройства, двоичные файлы, сетевые протоколы, хеши, — берут типы из `<stdint.h>`. Спецификации `printf` для них лежат в [`<inttypes.h>`](#/ref/inttypes).\n"
+    }
+   ],
+   "entries": [
+    {
+     "id": "exact",
+     "names": [
+      "int8_t",
+      "int16_t",
+      "int32_t",
+      "int64_t",
+      "uint8_t",
+      "uint16_t",
+      "uint32_t",
+      "uint64_t"
+     ],
+     "brief": "точная ширина",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "typedef signed char  int8_t;     typedef unsigned char  uint8_t;\ntypedef short        int16_t;    typedef unsigned short uint16_t;\ntypedef int          int32_t;    typedef unsigned int   uint32_t;\ntypedef long long    int64_t;    typedef unsigned long long uint64_t;\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nРовно 8, 16, 32 и 64 бита без битов-заполнителей; знаковые — в дополнительном коде. Стандарт разрешает их отсутствие на необычных машинах, но на всех распространённых они есть. Беззнаковые переполняются по модулю `2^N`, знаковые — неопределённое поведение, как и обычные `int`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdint.h>\n#include <stdio.h>\n\nint main(void) {\n    uint8_t byte = 250;\n    byte += 10;                          /* wraps modulo 256 */\n    printf(\"uint8_t 250 + 10 = %u\\n\", (unsigned)byte);\n\n    uint32_t h = 2166136261u;            /* FNV-1a hash of \"abc\" */\n    for (const char *p = \"abc\"; *p; p++)\n        h = (h ^ (uint8_t)*p) * 16777619u;\n    printf(\"FNV-1a(\\\"abc\\\") = 0x%08lx\\n\", (unsigned long)h);\n\n    printf(\"sizes: %u %u %u %u\\n\", (unsigned)sizeof(int8_t), (unsigned)sizeof(int16_t),\n           (unsigned)sizeof(int32_t), (unsigned)sizeof(int64_t));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "limits",
+     "names": [
+      "INT8_MIN",
+      "INT32_MAX",
+      "UINT8_MAX",
+      "UINT64_MAX",
+      "SIZE_MAX"
+     ],
+     "brief": "пределы",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#define INT8_MIN   (-128)          #define INT8_MAX  127        #define UINT8_MAX  255\n#define INT16_MIN  (-32768)        #define INT16_MAX 32767      #define UINT16_MAX 65535\n#define INT32_MIN  (-2147483647-1) #define INT32_MAX 2147483647 #define UINT32_MAX 4294967295U\n#define INT64_MIN ...  #define INT64_MAX ...  #define UINT64_MAX ...\n#define SIZE_MAX ...   #define PTRDIFF_MIN ...  #define PTRDIFF_MAX ...\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nНаименьшее и наибольшее значения каждого типа. `SIZE_MAX` — наибольший `size_t`, им проверяют умножение перед `malloc`: `if (n > SIZE_MAX / size) …`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdint.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"int8:  %d .. %d\\n\", INT8_MIN, INT8_MAX);\n    printf(\"int16: %d .. %d\\n\", INT16_MIN, INT16_MAX);\n    printf(\"uint16 max: %u\\n\", (unsigned)UINT16_MAX);\n    printf(\"int32 max: %ld\\n\", (long)INT32_MAX);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "other",
+     "names": [
+      "int_least32_t",
+      "int_fast32_t",
+      "intmax_t",
+      "intptr_t",
+      "uintptr_t"
+     ],
+     "brief": "другие целые типы",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int_least8_t ... int_least64_t   /* at least N bits, the smallest such type */\nint_fast8_t  ... int_fast64_t    /* at least N bits, the fastest such type */\nintmax_t, uintmax_t              /* the widest integer types */\nintptr_t, uintptr_t              /* an integer that can hold a pointer */\nINT32_C(v), UINT64_C(v), INTMAX_C(v)   /* a constant of the matching type */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`int_leastN_t` есть всегда, даже где нет `intN_t`. `int_fastN_t` — «не меньше N бит, но как удобнее процессору»: на 64-разрядной машине `int_fast16_t` бывает 8 байтов. `uintptr_t` позволяет превратить указатель в число (например, чтобы проверить выравнивание адреса) и обратно. Макрос `UINT64_C(1)` даёт константу `1` нужного типа, чтобы `UINT64_C(1) << 40` не переполнило `int`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdint.h>\n#include <stdio.h>\n\nint main(void) {\n    int_least16_t small = 1000;\n    int_fast32_t counter = 0;\n    for (int i = 0; i < 5; i++) counter += small;\n    printf(\"counter = %ld\\n\", (long)counter);\n\n    double d;\n    uintptr_t addr = (uintptr_t)&d;\n    printf(\"&d aligned to 4: %s\\n\", addr % 4 == 0 ? \"yes\" : \"no\");\n    printf(\"intmax_t is at least 64 bits: %d\\n\", (int)sizeof(intmax_t) >= 8);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "inttypes",
+   "title": "<inttypes.h>",
+   "group": "Types and limits",
+   "summary": "Спецификации `printf` и `scanf` для типов `<stdint.h>`: `PRId32`, `PRIu64`, `SCNd64`.",
+   "intro": [
+    {
+     "type": "md",
+     "text": "\nПодключает [`<stdint.h>`](#/ref/stdint) и добавляет макросы-строки со спецификациями формата для типов точной ширины. `int64_t` в одной системе — `long`, в другой — `long long`, поэтому одна и та же запись `%ld` не подходит везде; макрос подставляет правильную.\n"
+    }
+   ],
+   "entries": [
+    {
+     "id": "pri",
+     "names": [
+      "PRId32",
+      "PRIu64",
+      "PRIx8",
+      "SCNd64"
+     ],
+     "brief": "макросы формата",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#define PRId32 \"d\"      /* printf, int32_t, decimal */\n#define PRIu64 \"llu\"    /* printf, uint64_t; \"lu\" on 64-bit Linux */\n#define PRIx16 \"hx\"     /* printf, hex */\n#define SCNd64 \"lld\"    /* scanf, int64_t */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nИмя складывается из частей: `PRI` для `printf` или `SCN` для `scanf`, затем преобразование (`d`, `i`, `u`, `o`, `x`, `X`) и ширина (`8`, `16`, `32`, `64`, `MAX`, `PTR`). Макрос — строка без знака `%`; соседние строковые литералы склеиваются, поэтому пишут `\"%\" PRId64`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <inttypes.h>\n#include <stdio.h>\n\nint main(void) {\n    int32_t a = -123456;\n    uint32_t b = 4000000000u;\n    uint16_t c = 0xBEEF;\n    printf(\"a = %\" PRId32 \"\\n\", a);\n    printf(\"b = %\" PRIu32 \"\\n\", b);\n    printf(\"c = 0x%\" PRIX16 \"\\n\", c);\n\n    int32_t x;\n    if (sscanf(\"777\", \"%\" SCNd32, &x) == 1)\n        printf(\"x = %\" PRId32 \"\\n\", x);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "imax",
+     "names": [
+      "imaxabs",
+      "imaxdiv",
+      "strtoimax",
+      "strtoumax"
+     ],
+     "brief": "функции для intmax_t",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "intmax_t imaxabs(intmax_t j);\nimaxdiv_t imaxdiv(intmax_t numer, intmax_t denom);\nintmax_t strtoimax(const char *s, char **endptr, int base);\nuintmax_t strtoumax(const char *s, char **endptr, int base);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nАналоги `abs`, `div` и `strtol` для самого широкого целого типа. Встречаются редко; в браузерной машине учебника их нет.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "intmax_t big = strtoimax(\"9000000000000\", NULL, 10);\nprintf(\"%\" PRIdMAX \"\\n\", imaxabs(-big));\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "limits",
+   "title": "<limits.h>",
+   "group": "Types and limits",
+   "summary": "Пределы целых типов: `INT_MAX`, `INT_MIN`, `UINT_MAX`, `CHAR_BIT`, `LONG_MAX`.",
+   "intro": [],
+   "entries": [
+    {
+     "id": "char_bit",
+     "names": [
+      "CHAR_BIT"
+     ],
+     "brief": "бит в байте",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#define CHAR_BIT 8      /* at least 8 */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nЧисло бит в `char`, то есть в байте Си. На всех распространённых машинах 8, но в некоторых сигнальных процессорах — 16 или 32. Размер типа в битах: `sizeof(T) * CHAR_BIT`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <limits.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"CHAR_BIT = %d\\n\", CHAR_BIT);\n    printf(\"int has %d bits\\n\", (int)(sizeof(int) * CHAR_BIT));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "int",
+     "names": [
+      "INT_MIN",
+      "INT_MAX",
+      "UINT_MAX",
+      "SHRT_MAX",
+      "LONG_MAX",
+      "LLONG_MAX"
+     ],
+     "brief": "пределы целых",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#define SCHAR_MIN  (-128)          #define SCHAR_MAX 127     #define UCHAR_MAX 255\n#define CHAR_MIN   SCHAR_MIN or 0  #define CHAR_MAX  ...\n#define SHRT_MIN   (-32768)        #define SHRT_MAX  32767   #define USHRT_MAX 65535\n#define INT_MIN    (-2147483647-1) #define INT_MAX   2147483647  #define UINT_MAX 4294967295U\n#define LONG_MIN ...   #define LONG_MAX ...   #define ULONG_MAX ...\n#define LLONG_MIN ...  #define LLONG_MAX ...  #define ULLONG_MAX ...  /* C99 */\n#define MB_LEN_MAX ...    /* the longest multibyte character */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nЗначения выше — для обычного 32-разрядного `int`; стандарт гарантирует только `INT_MAX >= 32767`. По `CHAR_MIN` видно, знаковый ли `char`: `0` — беззнаковый.\n\nПереполнение знакового целого — неопределённое поведение, поэтому проверять его нужно **до** операции: не `a + b > INT_MAX` (это уже переполнилось), а `a > INT_MAX - b`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <limits.h>\n#include <stdio.h>\n\n/* Adds a and b if the result fits in int; returns 0 on overflow. */\nstatic int safe_add(int a, int b, int *out) {\n    if ((b > 0 && a > INT_MAX - b) || (b < 0 && a < INT_MIN - b))\n        return 0;\n    *out = a + b;\n    return 1;\n}\n\nint main(void) {\n    printf(\"int:   %d .. %d\\n\", INT_MIN, INT_MAX);\n    printf(\"uint:  0 .. %u\\n\", UINT_MAX);\n    printf(\"short: %d .. %d\\n\", SHRT_MIN, SHRT_MAX);\n    printf(\"char is %s\\n\", CHAR_MIN < 0 ? \"signed\" : \"unsigned\");\n    int r;\n    printf(\"INT_MAX - 5 + 3: %s\\n\", safe_add(INT_MAX - 5, 3, &r) ? \"ok\" : \"overflow\");\n    printf(\"INT_MAX - 5 + 9: %s\\n\", safe_add(INT_MAX - 5, 9, &r) ? \"ok\" : \"overflow\");\n    printf(\"UINT_MAX + 1 = %u\\n\", UINT_MAX + 1u);       /* unsigned wraps: defined */\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "float",
+   "title": "<float.h>",
+   "group": "Types and limits",
+   "summary": "Свойства типов с плавающей точкой: точность `DBL_EPSILON`, `DBL_DIG`, диапазон `DBL_MAX`, `DBL_MIN`.",
+   "intro": [
+    {
+     "type": "md",
+     "text": "\nПочти везде `float` и `double` устроены по стандарту IEEE 754: `float` — 32 бита (24 бита мантиссы, около 7 десятичных цифр), `double` — 64 бита (53 бита мантиссы, около 15–16 цифр). Константы заголовка описывают именно это устройство.\n"
+    }
+   ],
+   "entries": [
+    {
+     "id": "epsilon",
+     "names": [
+      "DBL_EPSILON",
+      "FLT_EPSILON"
+     ],
+     "brief": "шаг после единицы",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#define FLT_EPSILON 1.19209290e-7F\n#define DBL_EPSILON 2.2204460492503131e-16\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nРазность между `1.0` и следующим представимым числом. Показывает **относительную** точность: числа около `x` отстоят друг от друга примерно на `x * DBL_EPSILON`. Поэтому сравнивать с допуском `fabs(a - b) < DBL_EPSILON` разумно только для чисел около единицы; для произвольных берут относительный допуск.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <float.h>\n#include <math.h>\n#include <stdio.h>\n\n/* a and b are equal up to a relative tolerance. */\nstatic int nearly_equal(double a, double b) {\n    return fabs(a - b) <= 8 * DBL_EPSILON * fmax(fabs(a), fabs(b));\n}\n\nint main(void) {\n    printf(\"1 + eps   != 1: %d\\n\", 1.0 + DBL_EPSILON != 1.0);\n    printf(\"1 + eps/2 != 1: %d\\n\", 1.0 + DBL_EPSILON / 2 != 1.0);\n    double x = 0.1 * 3, y = 0.3;\n    printf(\"0.1*3 == 0.3: %d, nearly: %d\\n\", x == y, nearly_equal(x, y));\n    printf(\"1e20 + 1 == 1e20: %d\\n\", 1e20 + 1 == 1e20);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "range",
+     "names": [
+      "DBL_MAX",
+      "DBL_MIN",
+      "FLT_MAX",
+      "FLT_MIN"
+     ],
+     "brief": "диапазон",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#define FLT_MAX 3.40282347e+38F       #define FLT_MIN 1.17549435e-38F\n#define DBL_MAX 1.7976931348623157e+308\n#define DBL_MIN 2.2250738585072014e-308\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`DBL_MAX` — наибольшее конечное `double`; больше — бесконечность. `DBL_MIN` — наименьшее **положительное нормализованное** число, а не самое отрицательное (это `-DBL_MAX`). Ниже `DBL_MIN` ещё есть денормализованные числа с потерей точности.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <float.h>\n#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"DBL_MAX = %g\\n\", DBL_MAX);\n    printf(\"DBL_MIN = %g\\n\", DBL_MIN);\n    printf(\"FLT_MAX = %g\\n\", (double)FLT_MAX);\n    printf(\"DBL_MAX * 2 is inf: %d\\n\", isinf(DBL_MAX * 2) != 0);\n    printf(\"lowest double = %g\\n\", -DBL_MAX);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "digits",
+     "names": [
+      "DBL_DIG",
+      "FLT_DIG",
+      "DBL_MANT_DIG",
+      "DBL_DECIMAL_DIG"
+     ],
+     "brief": "точность в цифрах",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#define FLT_DIG 6            #define DBL_DIG 15\n#define FLT_MANT_DIG 24      #define DBL_MANT_DIG 53\n#define DBL_DECIMAL_DIG 17   /* C11 */\n#define FLT_RADIX 2\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`DBL_DIG` — сколько десятичных цифр переживут путь «текст → `double` → текст». `DBL_DECIMAL_DIG` — сколько цифр нужно напечатать, чтобы по тексту восстановить то же самое `double` (`%.17g`). `DBL_MANT_DIG` — длина мантиссы в битах; целые до `2^53` хранятся в `double` точно.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <float.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"float %d digits, double %d digits\\n\", FLT_DIG, DBL_DIG);\n    printf(\"0.1 with %%.15g: %.15g\\n\", 0.1);\n    printf(\"0.1 with %%.17g: %.17g\\n\", 0.1);\n    double big = 9007199254740992.0;      /* 2^53 */\n    printf(\"2^53 + 1 == 2^53: %d\\n\", big + 1 == big);\n    float f = 16777216.0f;                /* 2^24 */\n    printf(\"float 2^24 + 1 == 2^24: %d\\n\", f + 1.0f == f);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "stdbool",
+   "title": "<stdbool.h>",
+   "group": "Types and limits",
+   "summary": "Логический тип `bool` со значениями `true` и `false` (C99).",
+   "intro": [],
+   "entries": [
+    {
+     "id": "bool",
+     "names": [
+      "bool",
+      "true",
+      "false"
+     ],
+     "brief": "логический тип",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#define bool  _Bool\n#define true  1\n#define false 0\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`_Bool` — целый тип, который хранит только `0` или `1`: при записи любое ненулевое значение становится `1`. Это отличает его от `int`-флага: `bool b = 256;` даёт `1`, а `unsigned char c = 256;` — `0`. Печатают `bool` как `int` (`%d`). В C23 `bool`, `true` и `false` стали ключевыми словами, и заголовок больше не нужен.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdbool.h>\n#include <stdio.h>\n\nstatic bool is_prime(int n) {\n    if (n < 2) return false;\n    for (int d = 2; d * d <= n; d++)\n        if (n % d == 0) return false;\n    return true;\n}\n\nint main(void) {\n    for (int n = 1; n <= 12; n++)\n        if (is_prime(n)) printf(\"%d \", n);\n    printf(\"\\n\");\n    bool b = 256;\n    unsigned char c = (unsigned char)256;\n    printf(\"bool from 256: %d, unsigned char from 256: %d\\n\", b, c);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "errno",
+   "title": "<errno.h>",
+   "group": "Errors and control",
+   "summary": "Переменная `errno`, в которую библиотека записывает код последней ошибки, и коды `EDOM`, `ERANGE`, `EILSEQ`.",
+   "intro": [],
+   "entries": [
+    {
+     "id": "errno",
+     "names": [
+      "errno"
+     ],
+     "brief": "код последней ошибки",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "extern int errno;          /* in fact a macro: each thread has its own */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nМногие функции библиотеки при неудаче записывают в `errno` положительный код ошибки. Успешный вызов `errno` **не обнуляет**, поэтому правило такое: сначала проверить результат функции, и только если он говорит об ошибке — смотреть `errno`. Для функций, у которых ошибочный результат не отличить от правильного (`strtol`, математика), `errno` обнуляют перед вызовом.\n\nТекст ошибки дают [`strerror(errno)`](#/ref/string/strerror) и [`perror`](#/ref/stdio/perror). Любая следующая функция, даже `printf`, может изменить `errno`, поэтому значение сохраняют в переменную сразу.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <errno.h>\n#include <math.h>\n#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    errno = 0;\n    long v = strtol(\"123456789012345678901234567890\", NULL, 10);\n    printf(\"strtol: %s, v == LONG_MAX: %d\\n\", errno == ERANGE ? \"ERANGE\" : \"ok\", v > 0);\n\n    errno = 0;\n    double r = sqrt(-1.0);\n    printf(\"sqrt(-1): %s, isnan: %d\\n\", errno == EDOM ? \"EDOM\" : \"errno not set\", isnan(r) != 0);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n> [!NOTE]\n> Математические функции могут сообщать об ошибке через `errno`, через флаги `<fenv.h>` или обоими способами — это видно по макросу `math_errhandling`. gcc в Windows `errno` для `sqrt` ставит, а с ключом `-ffast-math` — нет.\n"
+      }
+     ]
+    },
+    {
+     "id": "codes",
+     "names": [
+      "EDOM",
+      "ERANGE",
+      "EILSEQ"
+     ],
+     "brief": "коды ошибок стандарта",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#define EDOM   33    /* argument outside the domain: sqrt(-1), log(-1) */\n#define ERANGE 34    /* result does not fit: strtol overflow, exp(1000) */\n#define EILSEQ 42    /* invalid multibyte sequence (C99) */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nСтандарт Си определяет только эти три кода; числа у разных систем разные, поэтому сравнивают с именами. Остальные коды — из POSIX, но есть почти везде: `ENOENT` (нет файла), `EACCES` (нет доступа), `EEXIST` (файл уже есть), `ENOMEM` (нет памяти), `EINVAL` (неверный аргумент), `EBADF` (неверный дескриптор), `ENOSPC` (нет места на диске).\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <errno.h>\n#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    int codes[] = {EDOM, ERANGE, ENOENT, EACCES};\n    const char *names[] = {\"EDOM\", \"ERANGE\", \"ENOENT\", \"EACCES\"};\n    for (int i = 0; i < 4; i++)\n        printf(\"%-7s distinct from 0: %d\\n\", names[i], codes[i] != 0);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "stdarg",
+   "title": "<stdarg.h>",
+   "group": "Errors and control",
+   "summary": "Функции с переменным числом аргументов, как `printf`: `va_list`, `va_start`, `va_arg`, `va_end`, `va_copy`.",
+   "intro": [
+    {
+     "type": "md",
+     "text": "\nФункция с переменным числом аргументов объявляется с многоточием после хотя бы одного обычного параметра: `int sum(int count, ...)`. Сколько аргументов передано и какого они типа, функция узнать не может — это сообщает сам вызов: число в первом аргументе, строка формата, как у `printf`, или завершающее значение-метка (`NULL`, `-1`).\n\nАргументы после многоточия проходят **повышение типов**: `char` и `short` становятся `int`, `float` — `double`. Поэтому `va_arg(ap, char)` и `va_arg(ap, float)` писать нельзя.\n"
+    }
+   ],
+   "entries": [
+    {
+     "id": "va_start",
+     "names": [
+      "va_list",
+      "va_start",
+      "va_arg",
+      "va_end"
+     ],
+     "brief": "перебор аргументов",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "typedef ... va_list;\nvoid va_start(va_list ap, last);   /* last: the last named parameter */\ntype va_arg(va_list ap, type);\nvoid va_end(va_list ap);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`va_start` готовит `ap` к перебору, начиная с аргумента после параметра `last`. Каждый `va_arg(ap, type)` **возвращает** очередной аргумент как значение типа `type` и сдвигается к следующему. Если тип не совпадает с переданным или аргументы кончились — поведение не определено. `va_end` завершает перебор; на каждый `va_start` должен быть свой `va_end` в той же функции.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdarg.h>\n#include <stdio.h>\n\n/* Sum of count ints. */\nstatic int sum(int count, ...) {\n    va_list ap;\n    int total = 0;\n    va_start(ap, count);\n    for (int i = 0; i < count; i++)\n        total += va_arg(ap, int);\n    va_end(ap);\n    return total;\n}\n\n/* Concatenates strings until a NULL sentinel. */\nstatic void print_all(const char *first, ...) {\n    va_list ap;\n    va_start(ap, first);\n    for (const char *s = first; s != NULL; s = va_arg(ap, const char *))\n        printf(\"%s\", s);\n    va_end(ap);\n    printf(\"\\n\");\n}\n\nint main(void) {\n    printf(\"%d\\n\", sum(3, 10, 20, 30));\n    printf(\"%d\\n\", sum(0));\n    print_all(\"one\", \", \", \"two\", \", \", \"three\", (char *)NULL);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "va_copy",
+     "names": [
+      "va_copy"
+     ],
+     "brief": "копия списка аргументов",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "void va_copy(va_list dest, va_list src);    /* C99 */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nДелает копию текущего состояния перебора: дальше `dest` и `src` перебираются независимо. Нужна, когда список проходят дважды — например, сначала узнают длину через `vsnprintf(NULL, 0, …)`, потом форматируют. Для копии тоже нужен `va_end`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdarg.h>\n#include <stdio.h>\n#include <stdlib.h>\n\n/* printf into a freshly allocated string of exactly the right size. */\nstatic char *format_new(const char *fmt, ...) {\n    va_list ap, again;\n    va_start(ap, fmt);\n    va_copy(again, ap);\n    int len = vsnprintf(NULL, 0, fmt, ap);      /* pass 1: measure */\n    va_end(ap);\n    char *s = len >= 0 ? malloc((size_t)len + 1) : NULL;\n    if (s) vsnprintf(s, (size_t)len + 1, fmt, again);   /* pass 2: write */\n    va_end(again);\n    return s;\n}\n\nint main(void) {\n    char *s = format_new(\"%s scored %d points (%.1f%%)\", \"Ann\", 47, 94.0);\n    if (!s) return 1;\n    printf(\"%s\\n\", s);\n    free(s);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "assert",
+   "title": "<assert.h>",
+   "group": "Errors and control",
+   "summary": "Проверка условий, которые обязаны выполняться: `assert` во время работы и `static_assert` при компиляции.",
+   "intro": [],
+   "entries": [
+    {
+     "id": "assert",
+     "names": [
+      "assert",
+      "NDEBUG"
+     ],
+     "brief": "проверка во время работы",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "void assert(scalar expression);    /* a macro */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nЕсли выражение ложно, `assert` печатает в `stderr` текст условия, имя файла, номер строки и функцию, затем вызывает [`abort`](#/ref/stdlib/abort). Если истинно — ничего не делает.\n\nЭто средство для поиска **ошибок программиста** — условий, которые при правильном коде нарушиться не могут: индекс внутри массива, указатель не `NULL`, список отсортирован. Ошибки данных (нет файла, неверный ввод) проверяют обычным `if`: если до `#include <assert.h>` определить макрос `NDEBUG` (обычно ключом `-DNDEBUG` в окончательной сборке), все `assert` исчезают из программы вместе с выражениями внутри. Поэтому в `assert` не пишут действий с побочным эффектом: `assert(fclose(f) == 0)` без отладки не закроет файл.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <assert.h>\n#include <stdio.h>\n\n/* Average of n values; the caller guarantees n > 0. */\nstatic double average(const int *v, int n) {\n    assert(v != NULL);\n    assert(n > 0 && \"average of an empty array\");   /* the text shows in the message */\n    long sum = 0;\n    for (int i = 0; i < n; i++) sum += v[i];\n    return (double)sum / n;\n}\n\nint main(void) {\n    int data[] = {4, 8, 15, 16, 23, 42};\n    printf(\"average = %.2f\\n\", average(data, 6));\n    printf(\"all checks passed\\n\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nЕсли вызвать `average(data, 0)`, программа остановится с сообщением вроде `Assertion failed: n > 0 && \"average of an empty array\", file prog.c, line 7`.\n"
+      }
+     ]
+    },
+    {
+     "id": "static_assert",
+     "names": [
+      "static_assert",
+      "_Static_assert"
+     ],
+     "brief": "проверка при компиляции",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#define static_assert _Static_assert    /* C11; a keyword in C23 */\n_Static_assert(constant-expression, \"message\");\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nПроверяет константное выражение во время **компиляции**: если оно ложно, компилятор выдаёт ошибку с текстом сообщения. Ничего не стоит во время работы. Им проверяют предположения о платформе и согласованность таблиц. В `<assert.h>` из MinGW 6.3, на котором проверяется учебник, макроса `static_assert` нет, поэтому пример написан с ключевым словом `_Static_assert` — оно работает в любом компиляторе C11.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <assert.h>\n#include <limits.h>\n#include <stdio.h>\n\nenum color { RED, GREEN, BLUE, COLOR_COUNT };\nstatic const char *const color_names[] = {\"red\", \"green\", \"blue\"};\n\n_Static_assert(CHAR_BIT == 8, \"this code assumes 8-bit bytes\");\n_Static_assert(sizeof color_names / sizeof color_names[0] == COLOR_COUNT,\n               \"color_names must have one entry per color\");\n\nint main(void) {\n    for (int c = RED; c < COLOR_COUNT; c++)\n        printf(\"%d: %s\\n\", c, color_names[c]);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setjmp",
+   "title": "<setjmp.h>",
+   "group": "Errors and control",
+   "summary": "Нелокальный переход `setjmp` и `longjmp`: выход из глубины вложенных вызовов сразу в нужную функцию.",
+   "intro": [],
+   "entries": [
+    {
+     "id": "setjmp",
+     "names": [
+      "setjmp",
+      "longjmp",
+      "jmp_buf"
+     ],
+     "brief": "нелокальный переход",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "typedef ... jmp_buf;\nint setjmp(jmp_buf env);                  /* a macro */\n_Noreturn void longjmp(jmp_buf env, int val);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`setjmp` запоминает в `env` точку программы и **возвращает** `0`. Позже `longjmp(env, val)` из любой вложенной функции возвращает управление в эту точку, и `setjmp` «возвращается второй раз» — уже со значением `val` (если `val` равен `0`, то с `1`). Все функции между ними завершаются мгновенно, без выполнения оставшегося кода.\n\nТак в Си делают подобие исключений: парсер на глубине десяти рекурсивных вызовов находит ошибку и сразу возвращается в верхнюю функцию.\n\nОграничения:\n- функция, вызвавшая `setjmp`, должна ещё выполняться, когда вызывают `longjmp`;\n- локальные переменные этой функции, изменённые между `setjmp` и `longjmp`, после перехода имеют неопределённое значение, если не объявлены `volatile`;\n- память, файлы и другие ресурсы, захваченные пропущенными функциями, сами не освобождаются;\n- `setjmp` можно использовать только в условии `if`, `switch` или цикла или как отдельную инструкцию.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <setjmp.h>\n#include <stdio.h>\n\nstatic jmp_buf on_error;\n\n/* Parses one digit; on anything else jumps back to main. */\nstatic int digit(const char **p) {\n    if (**p < '0' || **p > '9')\n        longjmp(on_error, (int)(*p)[0]);      /* \"throw\" the bad char */\n    return *(*p)++ - '0';\n}\n\n/* Sum of digits separated by '+', e.g. \"1+2+3\". */\nstatic int sum(const char *s) {\n    int total = digit(&s);\n    while (*s == '+') { s++; total += digit(&s); }\n    return total;\n}\n\nint main(void) {\n    const char *inputs[] = {\"1+2+3\", \"4+x\", \"9\"};\n    for (int i = 0; i < 3; i++) {\n        int bad = setjmp(on_error);\n        if (bad == 0)\n            printf(\"%s = %d\\n\", inputs[i], sum(inputs[i]));\n        else\n            printf(\"%s: unexpected '%c'\\n\", inputs[i], bad);\n    }\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "signal",
+   "title": "<signal.h>",
+   "group": "Errors and control",
+   "summary": "Сигналы — извещения о событиях вроде Ctrl+C или деления на ноль: `signal`, `raise`, `SIGINT`, `sig_atomic_t`.",
+   "intro": [
+    {
+     "type": "md",
+     "text": "\nСигнал прерывает программу в любой точке и вызывает назначенный обработчик. Стандарт Си определяет шесть сигналов: `SIGINT` (Ctrl+C), `SIGTERM` (просьба завершиться), `SIGABRT` (`abort`), `SIGFPE` (ошибка арифметики, например целое деление на ноль), `SIGSEGV` (обращение к чужой памяти), `SIGILL` (недопустимая команда). В POSIX сигналов больше, и для них есть надёжная функция `sigaction`.\n"
+    }
+   ],
+   "entries": [
+    {
+     "id": "signal",
+     "names": [
+      "signal",
+      "SIG_DFL",
+      "SIG_IGN"
+     ],
+     "brief": "назначить обработчик",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "void (*signal(int sig, void (*handler)(int)))(int);\n#define SIG_DFL ...   /* default action, usually terminate */\n#define SIG_IGN ...   /* ignore the signal */\n#define SIG_ERR ...   /* returned on failure */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nНазначает функцию `handler`, которую вызовут при сигнале `sig`, и **возвращает** прежний обработчик или `SIG_ERR`. Вместо функции можно передать `SIG_IGN` или `SIG_DFL`.\n\nОбработчик вызывается посреди любой инструкции, поэтому делать в нём почти ничего нельзя: ни `printf`, ни `malloc` — они могли быть прерваны на полпути. Безопасно только записать значение в переменную типа `volatile sig_atomic_t` и вернуться, а основная программа эту переменную проверяет.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <signal.h>\n#include <stdio.h>\n\nstatic volatile sig_atomic_t stop_requested = 0;\n\nstatic void on_sigint(int sig) {\n    (void)sig;\n    stop_requested = 1;              /* the only safe thing to do here */\n}\n\nint main(void) {\n    signal(SIGINT, on_sigint);\n    for (int step = 1; step <= 5 && !stop_requested; step++) {\n        printf(\"step %d\\n\", step);\n        if (step == 3) raise(SIGINT);     /* pretend the user pressed Ctrl+C */\n    }\n    printf(stop_requested ? \"stopped cleanly\\n\" : \"finished\\n\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "raise",
+     "names": [
+      "raise"
+     ],
+     "brief": "послать сигнал себе",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int raise(int sig);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nПосылает сигнал `sig` текущей программе: обработчик выполнится до возврата из `raise`. **Возвращает** `0` при успехе. Удобно для проверки обработчиков.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <signal.h>\n#include <stdio.h>\n\nstatic volatile sig_atomic_t got = 0;\n\nstatic void handler(int sig) { got = sig; }\n\nint main(void) {\n    signal(SIGTERM, handler);\n    raise(SIGTERM);\n    printf(\"handler saw SIGTERM: %s\\n\", got == SIGTERM ? \"yes\" : \"no\");\n    signal(SIGTERM, SIG_IGN);\n    raise(SIGTERM);                     /* ignored */\n    printf(\"still running\\n\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "sig_atomic_t",
+     "names": [
+      "sig_atomic_t"
+     ],
+     "brief": "переменная для обработчика",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "typedef int sig_atomic_t;     /* some integer type */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nЦелый тип, запись в который не может быть прервана сигналом наполовину. Вместе с `volatile` это единственный переносимый способ передать что-то из обработчика в программу. Диапазон значений гарантирован небольшой: от `0` до `127` — с запасом для флага или номера сигнала.\n"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "time",
+   "title": "<time.h>",
+   "group": "Time and locale",
+   "summary": "Текущее время, календарная дата, форматирование дат и замер времени работы программы.",
+   "intro": [
+    {
+     "type": "md",
+     "text": "\nВремя в Си хранится двумя способами. `time_t` — число (обычно секунды с 1 января 1970 года по UTC), с ним удобно считать. `struct tm` — дата, разложенная на части, с ней удобно работать человеку:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "struct tm {\n    int tm_sec;    /* 0-60 (60 for a leap second) */\n    int tm_min;    /* 0-59 */\n    int tm_hour;   /* 0-23 */\n    int tm_mday;   /* day of month, 1-31 */\n    int tm_mon;    /* month, 0-11: January is 0! */\n    int tm_year;   /* years since 1900: 2026 is 126 */\n    int tm_wday;   /* day of week, 0-6, Sunday is 0 */\n    int tm_yday;   /* day of year, 0-365 */\n    int tm_isdst;  /* daylight saving: >0 yes, 0 no, <0 unknown */\n};\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nДве частые ошибки: забыть, что месяцы считаются с нуля, и забыть прибавить 1900 к году.\n"
+    }
+   ],
+   "entries": [
+    {
+     "id": "time",
+     "names": [
+      "time",
+      "difftime"
+     ],
+     "brief": "текущее время",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "time_t time(time_t *t);\ndouble difftime(time_t end, time_t start);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`time` **возвращает** текущее календарное время и, если `t` не `NULL`, записывает его ещё и в `*t`. При ошибке — `(time_t)-1`. `difftime` **возвращает** разность в секундах как `double`; вычитать `time_t` напрямую переносимо нельзя, хотя почти везде это тоже секунды.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <time.h>\n\nint main(void) {\n    time_t now = time(NULL);\n    printf(\"seconds since 1970: %ld\\n\", (long)now);\n    printf(\"days since 1970: %ld\\n\", (long)(difftime(now, 0) / 86400));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": true,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "clock",
+     "names": [
+      "clock",
+      "CLOCKS_PER_SEC"
+     ],
+     "brief": "процессорное время",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "clock_t clock(void);\n#define CLOCKS_PER_SEC 1000     /* 1000000 in POSIX */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n**Возвращает** процессорное время, затраченное программой, в «тиках»; в секунды переводит деление на `CLOCKS_PER_SEC`. Годится для замера скорости участка кода: значение в начале вычитают из значения в конце. Ожидание ввода или `sleep` процессорного времени почти не тратят.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <time.h>\n\nint main(void) {\n    clock_t start = clock();\n    volatile double x = 0;\n    for (long i = 1; i <= 200000; i++)\n        x += 1.0 / i;\n    double seconds = (double)(clock() - start) / CLOCKS_PER_SEC;\n    printf(\"harmonic sum %.4f in %.3f s\\n\", x, seconds);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": true,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "gmtime",
+     "names": [
+      "gmtime",
+      "localtime"
+     ],
+     "brief": "разложить время на части",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "struct tm *gmtime(const time_t *t);      /* UTC */\nstruct tm *localtime(const time_t *t);   /* local time zone */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nПревращают `time_t` в `struct tm`: `gmtime` — для всемирного времени UTC, `localtime` — с учётом часового пояса и летнего времени компьютера. **Возвращают** указатель на **общую статическую** структуру, которую следующий вызов перезапишет; если результат нужен надолго, его копируют: `struct tm t = *localtime(&now);`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <time.h>\n\nint main(void) {\n    time_t t = 1000000000;                       /* a fixed moment */\n    struct tm u = *gmtime(&t);\n    printf(\"%04d-%02d-%02d %02d:%02d:%02d UTC\\n\", u.tm_year + 1900, u.tm_mon + 1, u.tm_mday,\n           u.tm_hour, u.tm_min, u.tm_sec);\n    static const char *days[] = {\"Sun\", \"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\", \"Sat\"};\n    printf(\"weekday %s, day of year %d\\n\", days[u.tm_wday], u.tm_yday + 1);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "mktime",
+     "names": [
+      "mktime"
+     ],
+     "brief": "собрать время из частей",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "time_t mktime(struct tm *tm);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nОбратна `localtime`: превращает местную дату из `struct tm` в `time_t`. Попутно **нормализует** структуру: поля вне диапазона переносятся (`tm_mday = 32` января становится 1 февраля), а `tm_wday` и `tm_yday` вычисляются. Так удобно прибавлять дни к дате и узнавать день недели. **Возвращает** `(time_t)-1`, если дату нельзя представить.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <time.h>\n\nint main(void) {\n    struct tm d = {0};\n    d.tm_year = 2026 - 1900;\n    d.tm_mon = 11;          /* December */\n    d.tm_mday = 31 + 45;    /* 45 days after December 31 */\n    d.tm_hour = 12;\n    d.tm_isdst = -1;        /* let the library decide */\n    if (mktime(&d) == (time_t)-1) return 1;\n    static const char *days[] = {\"Sun\", \"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\", \"Sat\"};\n    printf(\"%04d-%02d-%02d, %s\\n\", d.tm_year + 1900, d.tm_mon + 1, d.tm_mday, days[d.tm_wday]);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "strftime",
+     "names": [
+      "strftime"
+     ],
+     "brief": "дата в текст по формату",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "size_t strftime(char *s, size_t max, const char *format, const struct tm *tm);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nРаботает как `snprintf` для дат: спецификации `%…` заменяются частями даты. **Возвращает** длину результата без `'\\0'` или `0`, если не поместилось. Названия месяцев и дней зависят от локали (`LC_TIME`).\n\n| Спецификация | Значение | Спецификация | Значение |\n|---|---|---|---|\n| `%Y` | год, `2026` | `%H` | час 00–23 |\n| `%m` | месяц 01–12 | `%M` | минуты |\n| `%d` | день 01–31 | `%S` | секунды |\n| `%j` | день года 001–366 | `%p` | AM или PM |\n| `%a`, `%A` | день недели, кратко и полностью | `%I` | час 01–12 |\n| `%b`, `%B` | месяц, кратко и полностью | `%%` | знак `%` |\n\nВ C99 добавлены `%F` (`%Y-%m-%d`) и `%T` (`%H:%M:%S`), но библиотека Windows понимает их не везде; надёжнее писать полную форму.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <time.h>\n\nint main(void) {\n    time_t t = 1000000000;\n    struct tm u = *gmtime(&t);\n    char buf[64];\n    strftime(buf, sizeof buf, \"%Y-%m-%d %H:%M:%S\", &u);\n    printf(\"%s\\n\", buf);\n    strftime(buf, sizeof buf, \"%A, %d %B %Y, day %j\", &u);\n    printf(\"%s\\n\", buf);\n    strftime(buf, sizeof buf, \"%I:%M %p\", &u);\n    printf(\"%s\\n\", buf);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "asctime",
+     "names": [
+      "asctime",
+      "ctime"
+     ],
+     "brief": "дата одной строкой",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "char *asctime(const struct tm *tm);\nchar *ctime(const time_t *t);     /* asctime(localtime(t)) */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n**Возвращают** дату в фиксированном формате `\"Sun Sep 09 01:46:40 2001\\n\"` — с переводом строки в конце — в общем статическом буфере. Формат не настраивается, поэтому в новом коде пользуются `strftime`. В C23 обе объявлены устаревшими.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <time.h>\n\nint main(void) {\n    time_t t = 1000000000;\n    printf(\"%s\", asctime(gmtime(&t)));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "locale",
+   "title": "<locale.h>",
+   "group": "Time and locale",
+   "summary": "Национальные настройки программы — десятичный разделитель, классы букв, порядок сортировки: `setlocale`, `localeconv`.",
+   "intro": [
+    {
+     "type": "md",
+     "text": "\n**Локаль** — набор правил языка и страны: какой символ отделяет дробную часть (`3.5` или `3,5`), какие символы считаются буквами, как сортировать строки, как называются месяцы. Каждая программа на Си начинает работу в локали `\"C\"` — правила английского языка и кодов ASCII, одинаковые везде. Другую локаль включают явно.\n\nКатегории — отдельные части правил, которые можно менять по одной:\n\n| Категория | На что влияет |\n|---|---|\n| `LC_CTYPE` | `isalpha`, `toupper`, многобайтовые символы |\n| `LC_NUMERIC` | десятичный разделитель в `printf`, `scanf`, `strtod` |\n| `LC_COLLATE` | `strcoll`, `strxfrm` |\n| `LC_TIME` | названия месяцев и дней в `strftime` |\n| `LC_MONETARY` | денежные форматы в `localeconv` |\n| `LC_ALL` | все сразу |\n"
+    }
+   ],
+   "entries": [
+    {
+     "id": "setlocale",
+     "names": [
+      "setlocale"
+     ],
+     "brief": "выбрать локаль",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "char *setlocale(int category, const char *locale);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nМеняет категорию `category` на локаль `locale` и **возвращает** имя установленной локали или `NULL`, если такой нет. Имена зависят от системы: `\"ru_RU.UTF-8\"` в Linux, `\"Russian_Russia.1251\"` или `\"ru-RU\"` в Windows. Пустая строка `\"\"` — локаль, выбранная пользователем в системе. `setlocale(category, NULL)` ничего не меняет и только сообщает текущее имя.\n\nСмена `LC_NUMERIC` на русскую ломает чтение чисел с точкой: `strtod(\"3.5\")` прочитает только `3`. Поэтому программы, работающие с файлами данных, часто меняют лишь `LC_CTYPE` или вовсе остаются в `\"C\"`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <locale.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"start: %s\\n\", setlocale(LC_ALL, NULL));\n    const char *r = setlocale(LC_ALL, \"no-such-locale\");\n    printf(\"unknown locale: %s\\n\", r ? r : \"NULL\");\n    printf(\"still: %s\\n\", setlocale(LC_ALL, NULL));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "localeconv",
+     "names": [
+      "localeconv",
+      "struct lconv"
+     ],
+     "brief": "правила записи чисел",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "struct lconv *localeconv(void);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n**Возвращает** указатель на структуру с правилами текущей локали: `decimal_point` (`\".\"` или `\",\"`), `thousands_sep`, `currency_symbol` и другие поля. Структура общая, изменять её нельзя.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <locale.h>\n#include <stdio.h>\n\nint main(void) {\n    struct lconv *lc = localeconv();\n    printf(\"decimal point in \\\"C\\\": \\\"%s\\\"\\n\", lc->decimal_point);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wchar",
+   "title": "<wchar.h>",
+   "group": "Strings and characters",
+   "summary": "Широкие символы `wchar_t` и строки `L\"…\"`: аналоги функций `<string.h>` и `<stdio.h>` с буквой `w`.",
+   "intro": [
+    {
+     "type": "md",
+     "text": "\nШирокий символ `wchar_t` хранит один символ Юникода целиком (в Windows — 16 бит, UTF-16; в Linux — 32 бита). Литералы пишутся с буквой `L`: `L'я'`, `L\"текст\"`. Функции заголовка повторяют функции `<string.h>` с заменой `str` на `wcs` и `mem` на `wmem`, а функции ввода-вывода — с буквой `w`: `wprintf`, `fgetws`.\n\nНа практике в Linux и в вебе текст хранят в UTF-8 в обычных `char`-строках, а `wchar_t` нужен в основном для функций Windows API с окончанием `W`.\n\nТип `wint_t` вмещает любой `wchar_t` и ещё значение `WEOF` — как `int` для `getchar` и `EOF`. Классы широких символов — в [`<wctype.h>`](#/ref/wctype).\n"
+    }
+   ],
+   "entries": [
+    {
+     "id": "wcs",
+     "names": [
+      "wcslen",
+      "wcscpy",
+      "wcscat",
+      "wcscmp",
+      "wcschr",
+      "wcsstr"
+     ],
+     "brief": "строки широких символов",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "size_t wcslen(const wchar_t *s);\nwchar_t *wcscpy(wchar_t *dest, const wchar_t *src);\nwchar_t *wcsncpy(wchar_t *dest, const wchar_t *src, size_t n);\nwchar_t *wcscat(wchar_t *dest, const wchar_t *src);\nint wcscmp(const wchar_t *a, const wchar_t *b);\nwchar_t *wcschr(const wchar_t *s, wchar_t c);\nwchar_t *wcsrchr(const wchar_t *s, wchar_t c);\nwchar_t *wcsstr(const wchar_t *s, const wchar_t *sub);\nlong wcstol(const wchar_t *s, wchar_t **end, int base);\ndouble wcstod(const wchar_t *s, wchar_t **end);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nРаботают так же, как их обычные двойники, но считают **символы**, а не байты: `wcslen(L\"привет\")` — 6, тогда как `strlen(\"привет\")` в UTF-8 — 12.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <wchar.h>\n\nint main(void) {\n    const wchar_t *w = L\"wide string\";\n    wchar_t copy[32];\n    wcscpy(copy, w);\n    wcscat(copy, L\"!\");\n    printf(\"length %u\\n\", (unsigned)wcslen(copy));\n    printf(\"compare: %d\\n\", wcscmp(copy, w) > 0);\n    const wchar_t *s = wcsstr(copy, L\"str\");\n    printf(\"\\\"str\\\" at %d\\n\", s ? (int)(s - copy) : -1);\n    printf(\"wcstol: %ld\\n\", wcstol(L\"  -42\", NULL, 10));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "wmem",
+     "names": [
+      "wmemcpy",
+      "wmemmove",
+      "wmemset",
+      "wmemcmp"
+     ],
+     "brief": "блоки широких символов",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "wchar_t *wmemcpy(wchar_t *dest, const wchar_t *src, size_t n);\nwchar_t *wmemmove(wchar_t *dest, const wchar_t *src, size_t n);\nwchar_t *wmemset(wchar_t *s, wchar_t c, size_t n);\nint wmemcmp(const wchar_t *a, const wchar_t *b, size_t n);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nАналоги `memcpy`, `memmove`, `memset` и `memcmp`, но `n` — число **символов**, а не байтов.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <wchar.h>\n\nint main(void) {\n    wchar_t line[8];\n    wmemset(line, L'=', 7);\n    line[7] = L'\\0';\n    printf(\"%u chars set\\n\", (unsigned)wcslen(line));\n    printf(\"first is '=': %d\\n\", line[0] == L'=');\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "wio",
+     "names": [
+      "wprintf",
+      "putwchar",
+      "fgetws",
+      "fputws"
+     ],
+     "brief": "ввод и вывод широких символов",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int wprintf(const wchar_t *format, ...);\nwint_t putwchar(wchar_t c);\nwchar_t *fgetws(wchar_t *s, int n, FILE *stream);\nint fputws(const wchar_t *s, FILE *stream);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nШирокий вывод требует согласованной настройки консоли и локали; в Windows для этого вызывают `_setmode(_fileno(stdout), _O_U16TEXT)`. У потока есть **ориентация**: после первого широкого вывода в него нельзя писать обычным `printf`, и наоборот, поэтому в одной программе их не смешивают. Обычную строку в широкую и обратно переводят `mbstowcs` и `wcstombs` из [`<stdlib.h>`](#/ref/stdlib/mblen).\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <locale.h>\n#include <wchar.h>\n\nint main(void) {\n    setlocale(LC_ALL, \"\");\n    wprintf(L\"%ls: %d\\n\", L\"total\", 42);\n    return 0;\n}\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wctype",
+   "title": "<wctype.h>",
+   "group": "Strings and characters",
+   "summary": "Классы и регистр широких символов: `iswalpha`, `iswdigit`, `towupper` — аналоги `<ctype.h>` для `wchar_t`.",
+   "intro": [],
+   "entries": [
+    {
+     "id": "classes",
+     "names": [
+      "iswalpha",
+      "iswdigit",
+      "iswalnum",
+      "iswspace",
+      "iswupper",
+      "iswlower",
+      "iswpunct",
+      "iswxdigit"
+     ],
+     "brief": "классы широких символов",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int iswalpha(wint_t c);   int iswdigit(wint_t c);   int iswalnum(wint_t c);\nint iswspace(wint_t c);   int iswupper(wint_t c);   int iswlower(wint_t c);\nint iswpunct(wint_t c);   int iswxdigit(wint_t c);  int iswcntrl(wint_t c);\nint iswprint(wint_t c);   int iswgraph(wint_t c);   int iswblank(wint_t c);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nРаботают как функции [`<ctype.h>`](#/ref/ctype/classes), но для широких символов, поэтому приводить к `unsigned char` не нужно. Будет ли буква другого алфавита считаться буквой, зависит от локали (`LC_CTYPE`); в локали `\"C\"` гарантированы только символы ASCII.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <wctype.h>\n\nint main(void) {\n    const wchar_t *s = L\"Ab1 ?\";\n    for (const wchar_t *p = s; *p; p++)\n        printf(\"'%c' alpha=%d digit=%d space=%d upper=%d\\n\", (char)*p,\n               iswalpha(*p) != 0, iswdigit(*p) != 0, iswspace(*p) != 0, iswupper(*p) != 0);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "towupper",
+     "names": [
+      "towupper",
+      "towlower"
+     ],
+     "brief": "регистр широкого символа",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "wint_t towupper(wint_t c);\nwint_t towlower(wint_t c);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n**Возвращают** символ в другом регистре или тот же символ, если менять нечего.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <wctype.h>\n\nint main(void) {\n    wchar_t w[] = L\"Mixed Case\";\n    for (int i = 0; w[i]; i++)\n        w[i] = (wchar_t)towupper(w[i]);\n    for (int i = 0; w[i]; i++)\n        putchar((char)w[i]);\n    putchar('\\n');\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "small",
+   "title": "Small headers",
+   "group": "Other headers",
+   "summary": "Заголовки из одного-двух макросов: `<iso646.h>`, `<stdalign.h>`, `<stdnoreturn.h>` и `<stdckdint.h>` из C23.",
+   "intro": [],
+   "entries": [
+    {
+     "id": "iso646",
+     "names": [
+      "and",
+      "or",
+      "not",
+      "bitand",
+      "xor"
+     ],
+     "brief": "слова вместо операторов (iso646.h)",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#include <iso646.h>\n#define and    &&     #define and_eq  &=\n#define or     ||     #define or_eq   |=\n#define not    !      #define not_eq  !=\n#define bitand &      #define bitor   |\n#define xor    ^      #define xor_eq  ^=\n#define compl  ~\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nЗаголовок появился для клавиатур, на которых нет символов `&`, `|`, `^`, `~`. Сейчас встречается редко; в C++ эти слова встроены в язык.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <iso646.h>\n#include <stdio.h>\n\nint main(void) {\n    int a = 5, b = 0;\n    if (a > 0 and not b)\n        printf(\"a positive, b zero\\n\");\n    printf(\"6 bitand 3 = %d, 6 xor 3 = %d\\n\", 6 bitand 3, 6 xor 3);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "stdalign",
+     "names": [
+      "alignof",
+      "alignas"
+     ],
+     "brief": "выравнивание (stdalign.h)",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#include <stdalign.h>          /* C11; keywords in C23 */\n#define alignof _Alignof       /* alignment of a type, in bytes */\n#define alignas _Alignas       /* request stricter alignment for an object */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`alignof(T)` **возвращает** выравнивание типа: адрес объекта всегда кратен этому числу. `alignas(N)` требует от компилятора разместить переменную по адресу, кратному `N`, — так готовят буферы для DMA или для команд SIMD.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdalign.h>\n#include <stdint.h>\n#include <stdio.h>\n\nint main(void) {\n    alignas(16) unsigned char buffer[64];\n    printf(\"alignof(char) = %u, alignof(int) = %u\\n\", (unsigned)alignof(char), (unsigned)alignof(int));\n    printf(\"buffer aligned to 16: %s\\n\", (uintptr_t)buffer % 16 == 0 ? \"yes\" : \"no\");\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "noreturn",
+     "names": [
+      "noreturn"
+     ],
+     "brief": "функция не возвращается (stdnoreturn.h)",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#include <stdnoreturn.h>       /* C11 */\n#define noreturn _Noreturn\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nОтмечает функцию, которая никогда не возвращает управление: она всегда вызывает `exit`, `abort`, `longjmp` или зацикливается. Компилятор перестаёт предупреждать о «функции без `return`» после её вызова и может лучше оптимизировать. Так объявлены `exit` и `abort`. В C23 вместо этого пишут атрибут `[[noreturn]]`.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <stdnoreturn.h>\n\nstatic noreturn void fail(const char *msg) {\n    printf(\"fatal: %s\\n\", msg);\n    exit(EXIT_SUCCESS);           /* success only so that this example passes */\n}\n\nstatic int checked_div(int a, int b) {\n    if (b == 0) fail(\"division by zero\");\n    return a / b;                 /* no warning: fail never returns */\n}\n\nint main(void) {\n    printf(\"%d\\n\", checked_div(10, 3));\n    printf(\"%d\\n\", checked_div(1, 0));\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "stdckdint",
+     "names": [
+      "ckd_add",
+      "ckd_sub",
+      "ckd_mul"
+     ],
+     "brief": "арифметика с проверкой переполнения (stdckdint.h, C23)",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#include <stdckdint.h>         /* C23 */\nbool ckd_add(type *result, a, b);\nbool ckd_sub(type *result, a, b);\nbool ckd_mul(type *result, a, b);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nВычисляют `a + b`, `a - b` или `a * b` точно, записывают в `*result` результат, приведённый к его типу, и **возвращают** `true`, если точный результат в этот тип **не поместился**. Заменяют ручные проверки вроде `a > INT_MAX - b`. В gcc 6, на котором проверяется учебник, заголовка ещё нет, поэтому пример выполняется только в браузерной машине.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <limits.h>\n#include <stdckdint.h>\n#include <stdio.h>\n\nint main(void) {\n    int r;\n    if (ckd_add(&r, INT_MAX, 1)) printf(\"INT_MAX + 1 overflows\\n\");\n    if (!ckd_mul(&r, 1000, 1000)) printf(\"1000 * 1000 = %d\\n\", r);\n    unsigned char small;\n    if (ckd_add(&small, 200, 100)) printf(\"200 + 100 does not fit in unsigned char, got %d\\n\", small);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": [],
+       "std": "c23"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "absent",
+   "title": "Not in the VM",
+   "group": "Other headers",
+   "summary": "Заголовки стандарта, которых нет в браузерной машине учебника: комплексные числа, среда плавающей точки, потоки, атомарные операции. Примеры — для gcc.",
+   "intro": [
+    {
+     "type": "md",
+     "text": "\nЭти заголовки входят в стандарт C99 и C11, но браузерная машина их не поддерживает. Примеры ниже не запускаются в учебнике: их можно собрать gcc на своём компьютере. Часть заголовков стандарт объявляет необязательными: если компилятор определяет макрос `__STDC_NO_THREADS__`, `__STDC_NO_ATOMICS__` или `__STDC_NO_COMPLEX__`, соответствующего заголовка нет.\n"
+    }
+   ],
+   "entries": [
+    {
+     "id": "complex",
+     "names": [
+      "complex",
+      "I",
+      "creal",
+      "cimag",
+      "cabs",
+      "cexp"
+     ],
+     "brief": "комплексные числа (complex.h)",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#include <complex.h>           /* C99 */\ndouble complex z = 3.0 + 4.0 * I;\ndouble creal(double complex z);   double cimag(double complex z);\ndouble cabs(double complex z);    double carg(double complex z);\ndouble complex conj(double complex z);\ndouble complex cexp(double complex z);   csqrt, cpow, clog, csin, ...\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nТип `double complex` хранит действительную и мнимую части; `I` — мнимая единица. С комплексными числами работают обычные операции `+ - * /`. Функции названы как в `<math.h>` с буквой `c` впереди.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <complex.h>\n#include <stdio.h>\n\nint main(void) {\n    double complex z = 3.0 + 4.0 * I;\n    double complex w = z * conj(z);                 /* 25 + 0i */\n    printf(\"|z| = %g, arg = %g\\n\", cabs(z), carg(z));\n    printf(\"z * conj(z) = %g%+gi\\n\", creal(w), cimag(w));\n    double complex e = cexp(I * 3.14159265358979);  /* about -1 */\n    printf(\"e^(i*pi) = %.3f%+.3fi\\n\", creal(e), cimag(e));\n    return 0;\n}\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "fenv",
+     "names": [
+      "fenv",
+      "fetestexcept",
+      "fesetround"
+     ],
+     "brief": "среда плавающей точки (fenv.h)",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#include <fenv.h>              /* C99 */\nint feclearexcept(int excepts);\nint fetestexcept(int excepts);     /* FE_DIVBYZERO, FE_OVERFLOW, FE_INVALID, FE_INEXACT, FE_UNDERFLOW */\nint fegetround(void);\nint fesetround(int mode);          /* FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nПроцессор отмечает особые события арифметики флагами: деление на ноль, переполнение, недопустимая операция, потеря точности. `fetestexcept` их читает, `feclearexcept` сбрасывает. `fesetround` меняет режим округления — от него зависят `rint` и результаты всех операций.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <fenv.h>\n#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    feclearexcept(FE_ALL_EXCEPT);\n    volatile double zero = 0.0;\n    double r = 1.0 / zero;\n    if (fetestexcept(FE_DIVBYZERO)) printf(\"division by zero, result %g\\n\", r);\n\n    fesetround(FE_UPWARD);\n    printf(\"rint(2.1) rounding up: %g\\n\", rint(2.1));\n    fesetround(FE_TONEAREST);\n    return 0;\n}\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "tgmath",
+     "names": [
+      "tgmath"
+     ],
+     "brief": "математика для любого типа (tgmath.h)",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#include <tgmath.h>            /* C99 */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nПодключает `<math.h>` и `<complex.h>` и делает из имён функций **типонезависимые** макросы: `sqrt(x)` вызывает `sqrtf` для `float`, `sqrt` для `double`, `sqrtl` для `long double` и `csqrt` для комплексного аргумента. Сделано через `_Generic` (C11) или встроенные средства компилятора.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <tgmath.h>\nfloat f = sqrt(2.0f);          /* calls sqrtf */\nlong double l = sqrt(2.0L);    /* calls sqrtl */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "threads",
+     "names": [
+      "thrd_create",
+      "mtx_lock",
+      "cnd_wait"
+     ],
+     "brief": "потоки (threads.h)",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#include <threads.h>           /* C11, optional */\nint thrd_create(thrd_t *thr, int (*func)(void *), void *arg);\nint thrd_join(thrd_t thr, int *res);\nint mtx_init(mtx_t *mtx, int type);   int mtx_lock(mtx_t *mtx);   int mtx_unlock(mtx_t *mtx);\nint cnd_wait(cnd_t *cond, mtx_t *mtx);   int cnd_signal(cnd_t *cond);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nПереносимый интерфейс потоков: создание и ожидание потока, мьютексы, условные переменные, переменные с хранением на поток (`thread_local`). Его поддерживают не все библиотеки: в MinGW и старых glibc его нет, и вместо него пользуются POSIX threads (`pthread_create`) или Windows API (`CreateThread`).\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <threads.h>\n\nstatic int counter = 0;\nstatic mtx_t lock;\n\nstatic int worker(void *arg) {\n    for (int i = 0; i < 100000; i++) {\n        mtx_lock(&lock);\n        counter++;\n        mtx_unlock(&lock);\n    }\n    (void)arg;\n    return 0;\n}\n\nint main(void) {\n    thrd_t a, b;\n    mtx_init(&lock, mtx_plain);\n    thrd_create(&a, worker, NULL);\n    thrd_create(&b, worker, NULL);\n    thrd_join(a, NULL);\n    thrd_join(b, NULL);\n    printf(\"counter = %d\\n\", counter);     /* 200000 thanks to the mutex */\n    mtx_destroy(&lock);\n    return 0;\n}\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "stdatomic",
+     "names": [
+      "atomic_int",
+      "atomic_fetch_add",
+      "atomic_load"
+     ],
+     "brief": "атомарные операции (stdatomic.h)",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#include <stdatomic.h>         /* C11, optional */\natomic_int counter = ATOMIC_VAR_INIT(0);\nint atomic_fetch_add(atomic_int *obj, int arg);\nint atomic_load(const atomic_int *obj);\nvoid atomic_store(atomic_int *obj, int desired);\nbool atomic_compare_exchange_strong(atomic_int *obj, int *expected, int desired);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nАтомарная операция выполняется целиком, и другой поток не увидит её наполовину. `atomic_fetch_add(&counter, 1)` — счётчик без мьютекса. Кроме того, атомарные операции задают **порядок памяти**: что другой поток гарантированно увидит после чтения флага. Во встраиваемых системах так же обмениваются данными с обработчиками прерываний.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdatomic.h>\nstatic atomic_int ready = 0;\n/* producer */  data = 42; atomic_store(&ready, 1);\n/* consumer */  while (!atomic_load(&ready)) { } use(data);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "uchar",
+     "names": [
+      "char16_t",
+      "char32_t",
+      "mbrtoc32"
+     ],
+     "brief": "символы Юникода (uchar.h)",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#include <uchar.h>             /* C11 */\ntypedef ... char16_t;          /* UTF-16 code unit, literals u\"...\" */\ntypedef ... char32_t;          /* UTF-32 code point, literals U\"...\" */\nsize_t mbrtoc32(char32_t *pc32, const char *s, size_t n, mbstate_t *ps);\nsize_t c32rtomb(char *s, char32_t c32, mbstate_t *ps);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nТипы с известной кодировкой, в отличие от `wchar_t`: `char16_t` — UTF-16, `char32_t` — UTF-32. Строки `u8\"…\"` — UTF-8, `u\"…\"` — UTF-16, `U\"…\"` — UTF-32. Функции переводят между многобайтовой записью текущей локали и этими типами. В C23 добавлен тип `char8_t` для UTF-8.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <uchar.h>\nconst char32_t *s = U\"Привет\";     /* 6 code points, 4 bytes each */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    }
+   ]
+  }
+ ]
 };

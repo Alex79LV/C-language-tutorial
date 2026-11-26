@@ -45,6 +45,13 @@ Lessons are Markdown files in content/ with a few special fenced blocks:
     ---hint
     hint text
 
+Library reference: content/ref/NN-name.md, one file per header.
+    Front matter: id (used in #/ref/<id>), title ("<stdio.h>"), group, summary.
+    Text before the first "## " heading is the header's introduction.
+    "## name1, name2 — what it does" starts an entry; "{#entry-id}" at the end sets its id
+    (by default the first name). Entries use the same blocks as lessons (```c examples and so on).
+    Links: #/ref/<id> and #/ref/<id>/<entry>, checked at build time like #/l/ links.
+
 Usage:
     python build.py           # writes web/content.js
     python build.py --check   # also compiles every example and solution with gcc
@@ -63,6 +70,7 @@ OUT = ROOT / "web" / "content.js"
 BOARD = CONTENT / "board"                 # учебная плата: board.h и board.c
 BOARD_OUT = ROOT / "web" / "board.js"
 CASES = ROOT / "web" / "tests" / "lesson-cases.json"
+REF = CONTENT / "ref"                     # справочник стандартной библиотеки, по файлу на заголовок
 
 
 class BuildError(Exception):
@@ -282,8 +290,20 @@ def parse_bits(opts, path):
 
 
 def parse_lesson(path):
+    """Читает урок: front matter (id, title, summary, sources) и блоки текста, примеров, тестов и задач."""
     text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
     meta, body = parse_front_matter(text, path)
+    blocks, files = parse_blocks(body, path)
+    return {"id": meta["id"], "title": meta["title"], "summary": meta.get("summary", ""),
+            "sources": meta.get("sources", ""), "blocks": blocks, "files": files}
+
+
+def parse_blocks(body, path):
+    """Делит Markdown на блоки: текст и огороженные блоки ```c, ```quiz, ```task и другие (см. начало файла).
+
+    Возвращает (blocks, files): список блоков для app.js и виртуальные файлы ```file name.
+    Ошибка в блоке — BuildError с именем файла path.
+    """
     blocks, pos, files = [], 0, {}
     for m in FENCE.finditer(body):
         md = body[pos:m.start()]
@@ -322,12 +342,86 @@ def parse_lesson(path):
         pos = m.end()
     if body[pos:].strip():
         blocks.append({"type": "md", "text": body[pos:]})
-    return {"id": meta["id"], "title": meta["title"], "summary": meta.get("summary", ""),
-            "sources": meta.get("sources", ""), "blocks": blocks, "files": files}
+    return blocks, files
 
 
-def check_names(lessons):
-    """Проверяет, что id задач не повторяются, а ссылки #/l/… ведут на существующие уроки. Нарушение — BuildError."""
+# Заголовок статьи справочника: «## имя1, имя2 — назначение {#id}»; назначение и id необязательны.
+REF_HEAD = re.compile(r"^## +(.+?)(?: +— +(.+?))?(?: +\{#([\w-]+)\})? *$")
+
+
+def split_ref_sections(body):
+    """Делит текст файла справочника по строкам «## …», пропуская такие строки внутри блоков ```.
+
+    Возвращает (вступление, [(строка заголовка, текст раздела), ...]).
+    """
+    intro, sections, fence = [], [], None
+    for line in body.split("\n"):
+        m = re.match(r"^(`{3,})", line)
+        if m and fence is None:
+            fence = m.group(1)
+        elif fence and line.strip() == fence:
+            fence = None
+        if fence is None and line.startswith("## "):
+            sections.append([line, []])
+        elif sections:
+            sections[-1][1].append(line)
+        else:
+            intro.append(line)
+    return "\n".join(intro), [(h, "\n".join(t)) for h, t in sections]
+
+
+def parse_ref(path):
+    """Читает файл справочника об одном заголовке библиотеки.
+
+    Возвращает {id, title, group, summary, intro (блоки), entries: [{id, names, brief, blocks}]}.
+    Неверная строка «## …», повтор id статьи в файле, задача или ```file в статье — BuildError.
+    """
+    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    meta, body = parse_front_matter(text, path)
+    intro, sections = split_ref_sections(body)
+    entries, seen = [], set()
+    for head, chunk in sections:
+        m = REF_HEAD.match(head)
+        if not m:
+            raise BuildError(f"{path}: bad reference heading: {head}")
+        names = [n.strip() for n in m.group(1).split(",") if n.strip()]
+        eid = m.group(3) or re.sub(r"[^\w-]", "", names[0]).lower()
+        if not eid or eid in seen:
+            raise BuildError(f"{path}: empty or repeated entry id in: {head}")
+        seen.add(eid)
+        blocks, files = parse_blocks(chunk, path)
+        if any(b["type"] in ("task", "file") for b in blocks) or files:
+            raise BuildError(f"{path}: {eid}: tasks and files are not used in the reference")
+        entries.append({"id": eid, "names": names, "brief": m.group(2) or "", "blocks": blocks})
+    return {"id": meta["id"], "title": meta["title"], "group": meta.get("group", ""),
+            "summary": meta.get("summary", ""), "intro": parse_blocks(intro, path)[0], "entries": entries}
+
+
+def ref_blocks(ref):
+    """Перечисляет блоки справочника парами (имя для сообщений, блок): вступления и статьи всех заголовков."""
+    for h in ref:
+        for i, b in enumerate(h["intro"]):
+            yield f"ref-{h['id']}#{i}", b
+        for e in h["entries"]:
+            for i, b in enumerate(e["blocks"]):
+                yield f"ref-{h['id']}/{e['id']}#{i}", b
+
+
+def check_names(lessons, ref=()):
+    """Проверяет, что id задач не повторяются, а ссылки #/l/… и #/ref/… ведут на существующие уроки
+    и статьи справочника — и в уроках, и в самом справочнике. Нарушение — BuildError."""
+    if len({h["id"] for h in ref}) != len(ref):
+        raise BuildError("two reference files have the same id")
+    targets = {h["id"] for h in ref} | {f"{h['id']}/{e['id']}" for h in ref for e in h["entries"]}
+    texts = [(lid, b.get("text", "")) for lid, l in lessons.items() for b in l["blocks"]]
+    texts += [(name, b.get("text", "")) for name, b in ref_blocks(ref)]
+    for where, text in texts:
+        for link in re.findall(r"#/ref/([\w-]+(?:/[\w-]+)?)", text):
+            if link not in targets:
+                raise BuildError(f"{where}: link to an unknown reference entry #/ref/{link}")
+        for link in re.findall(r"#/l/([\w-]+)", text):
+            if link not in lessons:
+                raise BuildError(f"{where}: link to an unknown lesson #/l/{link}")
     seen = {}
     for lid, lesson in lessons.items():
         for b in lesson["blocks"]:
@@ -335,9 +429,6 @@ def check_names(lessons):
                 if b["id"] in seen:
                     raise BuildError(f"task id {b['id']} is used in {seen[b['id']]} and {lid}")
                 seen[b["id"]] = lid
-            for link in re.findall(r"#/l/([\w-]+)", b.get("text", "")):
-                if link not in lessons:
-                    raise BuildError(f"{lid}: link to an unknown lesson #/l/{link}")
 
 
 def build():
@@ -354,8 +445,9 @@ def build():
                 lessons[lesson["id"]] = lesson
                 refs.append(lesson["id"])
             part["lessons"] = refs
-    check_names(lessons)
-    data = {"course": course, "lessons": lessons}
+    ref = [parse_ref(p) for p in sorted(REF.glob("*.md"))] if REF.is_dir() else []
+    check_names(lessons, ref)
+    data = {"course": course, "lessons": lessons, "ref": ref}
     js = "// Generated by build.py — do not edit.\nwindow.COURSE_DATA = " + \
          json.dumps(data, ensure_ascii=False, indent=1) + ";\n"
     OUT.write_text(js, encoding="utf-8", newline="\n")
@@ -363,7 +455,8 @@ def build():
     BOARD_OUT.write_text("// Generated by build.py from content/board - do not edit.\nCVM.boardFiles = "
                          + json.dumps(board, ensure_ascii=False, indent=1) + ";\n", encoding="utf-8", newline="\n")
     ntask = sum(1 for l in lessons.values() for b in l["blocks"] if b["type"] == "task")
-    print(f"content.js: {len(lessons)} lessons, {ntask} tasks")
+    nentry = sum(len(h["entries"]) for h in ref)
+    print(f"content.js: {len(lessons)} lessons, {ntask} tasks; reference: {len(ref)} headers, {nentry} entries")
     return data
 
 
@@ -462,6 +555,19 @@ def check(data):
                         cases[-1]["lang"] = b["lang"]
                 if r.get("compiler"):
                     print(f"WARN {name}: gcc warnings in solution:\n{r['compiler']}")
+    for name, b in ref_blocks(data.get("ref", [])):
+        if b["type"] != "code" or not b["run"] or b["expectError"]:
+            continue
+        if b.get("std"):                         # C23: только машина на странице /tests/
+            cases.append({"name": name, "code": b["code"], "stdin": b["stdin"], "std": b["std"]})
+            continue
+        r = server.compile_and_run(b["code"], b["stdin"], args=b["args"])
+        if not r["ok"]:
+            failures += 1
+            print(f"FAIL {name}: {r.get('compiler') or r.get('error')}")
+        elif r.get("compiler"):
+            print(f"WARN {name}: gcc warnings:\n{r['compiler']}")
+        cases.append({"name": name, "code": b["code"], "stdin": b["stdin"], "ub": b["ub"], "args": b["args"], "files": {}})
     CASES.write_text(json.dumps(cases, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"check: {len(cases)} programs, {failures} failures; wrote {CASES.relative_to(ROOT)}")
     return failures
