@@ -508,6 +508,18 @@ window.COURSE_DATA = {
        "emb-5-7",
        "emb-5-8"
       ]
+     },
+     {
+      "title": "Часть 6. Устройства",
+      "description": "Матричная клавиатура, семисегментный индикатор с динамической индикацией, квадратурный энкодер, шаговый двигатель с разгоном, символьный дисплей HD44780, синус и корень без плавающей точки. Каждое устройство — модель на Си, которая выполняется в браузере.",
+      "lessons": [
+       "emb-6-1",
+       "emb-6-2",
+       "emb-6-3",
+       "emb-6-4",
+       "emb-6-5",
+       "emb-6-6"
+      ]
      }
     ]
    },
@@ -55054,6 +55066,1242 @@ window.COURSE_DATA = {
      ],
      "files": {},
      "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "emb-6-1": {
+   "id": "emb-6-1",
+   "title": "Матричная клавиатура",
+   "summary": "Шестнадцать кнопок на восьми выводах: сканирование строк, подтяжка столбцов, таблица символов, ложные нажатия при трёх клавишах и диоды против них, подавление дребезга для каждой клавиши.",
+   "sources": "White E. «Making Embedded Systems», 2-е изд. (2024), гл. 8 «Putting Together a System» (Key Matrices); Jiménez M., Palomera R., Couvertier I. «Introduction to Embedded Systems Using Microcontrollers and the MSP430» (2014), 8.3.11 «Interfacing Keypads»",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nЭта часть — о внешних устройствах, которые встречаются почти в каждом приборе: клавиатура, семисегментный индикатор, энкодер, шаговый двигатель, символьный дисплей. Нужны урок [Регистры и выводы](#/l/gpio-registers) (вывод, ввод, дребезг) и трек «Работа с битами». Как и в части 5, каждое устройство здесь — **модель на Си** внутри программы: функция, которая ведёт себя как микросхема или кнопки на плате. Ваш код обращается к ней так же, как обращался бы к регистрам, поэтому программы выполняются и в браузере, и в gcc.\n\n## Восемь выводов на шестнадцать кнопок\n\nЕсли каждую кнопку подключить к своему выводу, клавиатура 4×4 займёт 16 выводов. В **матрице** кнопки стоят на пересечениях четырёх строк и четырёх столбцов: нажатая кнопка соединяет свою строку со своим столбцом. Выводов нужно `M + N = 8`, а для клавиатуры 8×8 — 16 вместо 64.\n\nСтолбцы — входы с подтяжкой к питанию: без нажатия они читаются как 1. Строки — выходы. Программа по очереди **опускает одну строку в 0** и читает столбцы: если в столбце 0, значит, нажата кнопка на пересечении этой строки и этого столбца.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```\n          col0  col1  col2  col3      (inputs, pulled up to 1)\n           |     |     |     |\nrow0 ------1-----2-----3-----A\nrow1 ------4-----5-----6-----B\nrow2 ------7-----8-----9-----C\nrow3 ------*-----0-----#-----D\n(outputs: one row is driven to 0, the others are switched to inputs)\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nОстальные строки на время опроса переводят во вход — в «третье состояние». Если оставить их выходами с единицей, то две нажатые кнопки одного столбца замкнут выход с нулём на выход с единицей.\n\n## Сканирование\n\nВ программе ниже `hw_keys` и `read_cols` — это «железо»: какие кнопки нажаты и что увидит порт столбцов, когда опущена одна строка. Остальное — драйвер, как на настоящей плате.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n/* ---- the hardware model: a 4x4 keypad without diodes */\nstatic uint16_t hw_keys;                /* bit r*4+c: the key in row r, column c is pressed */\n\n/* Column inputs while row `row` is driven low and the other rows float.\n   A pressed key connects its row and its column; current can also go\n   through several pressed keys. Returns 4 bits, 0 = the column is low. */\nstatic uint8_t read_cols(unsigned row)\n{\n    unsigned rows = 1u << row, cols = 0u;\n\n    for (unsigned pass = 0u; pass < 4u; pass++) {\n        for (unsigned r = 0u; r < 4u; r++) {\n            if ((rows & (1u << r)) != 0u) {\n                cols |= (hw_keys >> (r * 4u)) & 0xFu;\n            }\n        }\n        for (unsigned r = 0u; r < 4u; r++) {\n            if (((hw_keys >> (r * 4u)) & cols) != 0u) {\n                rows |= 1u << r;\n            }\n        }\n    }\n    return (uint8_t)(~cols & 0xFu);\n}\n\n/* ---- the driver */\nstatic const char keymap[17] = \"123A456B789C*0#D\";\n\n/* Scans all rows; returns bit r*4+c for every key seen pressed. */\nstatic uint16_t scan(void)\n{\n    uint16_t seen = 0u;\n\n    for (unsigned r = 0u; r < 4u; r++) {\n        uint8_t cols = read_cols(r);    /* on real hardware: wait a few us first */\n\n        for (unsigned c = 0u; c < 4u; c++) {\n            if ((cols & (1u << c)) == 0u) {\n                seen |= (uint16_t)(1u << (r * 4u + c));\n            }\n        }\n    }\n    return seen;\n}\n\nstatic void show(const char *pressed)\n{\n    uint16_t seen;\n\n    hw_keys = 0u;\n    for (const char *p = pressed; *p != '\\0'; p++) {\n        for (unsigned k = 0u; k < 16u; k++) {\n            if (keymap[k] == *p) {\n                hw_keys |= (uint16_t)(1u << k);\n            }\n        }\n    }\n    seen = scan();\n    printf(\"pressed %-4s seen \", pressed);\n    for (unsigned k = 0u; k < 16u; k++) {\n        if ((seen & (1u << k)) != 0u) {\n            putchar(keymap[k]);\n        }\n    }\n    putchar('\\n');\n}\n\nint main(void)\n{\n    show(\"5\");\n    show(\"1D\");\n    show(\"12\");\n    show(\"125\");                        /* three corners of a rectangle */\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nОдна и две кнопки читаются верно, а три кнопки `1`, `2`, `5` дают лишнюю `4` — **ложное нажатие** (*ghosting*). Когда опущена строка 1, ток идёт от неё через `5` в столбец 1, через `2` в строку 0, через `1` в столбец 0. Столбец 0 становится нулём, и программа «видит» кнопку на пересечении строки 1 и столбца 0 — это `4`.\n\nОбратите внимание на комментарий в `scan()`: после переключения строки линиям нужно несколько микросекунд, чтобы перезарядить ёмкость проводов. На настоящей плате между записью строки и чтением столбцов делают короткую паузу, иначе прочитается прошлое состояние.\n\n## Диоды и запрет прямоугольников\n\nЛожное нажатие появляется, когда нажаты **три угла прямоугольника** строк и столбцов: четвёртый угол программа увидит, даже если он не нажат. Есть два выхода.\n\n- **Диод последовательно с каждой кнопкой.** Ток идёт только от столбца к опущенной строке и не может вернуться через другую кнопку обратно. Так устроены игровые и музыкальные клавиатуры, где важны любые сочетания клавиш (*N-key rollover*).\n- **Запрет в программе.** Если в результате сканирования есть прямоугольник с тремя или четырьмя нажатыми углами, программа не знает, какие из них настоящие, и не меняет состояние клавиш, пока прямоугольник не исчезнет. Так делают дешёвые клавиатуры: две любые клавиши читаются верно, три — не всегда.\n\nДля числового пульта прибора обычно хватает простого правила: **принимать только одну клавишу**. Если нажато больше, ничего не делать.\n\n## Дребезг для каждой клавиши\n\nКонтакт кнопки дребезжит несколько миллисекунд (урок [Регистры и выводы](#/l/gpio-registers)). В матрице дребезг подавляют для **каждой клавиши отдельно**: клавиатуру сканируют по таймеру раз в 5–10 мс, и клавиша считается нажатой, когда она видна в нескольких сканированиях подряд. Удобно хранить счётчик на клавишу:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n#define STABLE 3u                       /* scans in a row */\n\nstatic uint8_t count[16];               /* scans in a row that disagree with `state` */\nstatic uint16_t state;                  /* debounced: bit k = key k is down */\n\n/* Feeds one raw scan; returns the keys whose debounced state changed. */\nstatic uint16_t debounce(uint16_t raw)\n{\n    uint16_t changed = 0u;\n\n    for (unsigned k = 0u; k < 16u; k++) {\n        uint16_t bit = (uint16_t)(1u << k);\n\n        if (((unsigned)(raw ^ state) & bit) == 0u) {\n            count[k] = 0u;              /* agrees: nothing to do */\n        } else if (++count[k] >= STABLE) {\n            count[k] = 0u;\n            state ^= bit;\n            changed |= bit;\n        }\n    }\n    return changed;\n}\n\nint main(void)\n{\n    /* key 5 (bit 5) bounces, then stays down, then is released */\n    static const uint16_t raw[] = { 0x0000u, 0x0020u, 0x0000u, 0x0020u, 0x0020u,\n                                    0x0020u, 0x0020u, 0x0000u, 0x0000u, 0x0000u };\n\n    for (unsigned t = 0u; t < sizeof raw / sizeof raw[0]; t++) {\n        uint16_t changed = debounce(raw[t]);\n\n        if ((changed & 0x0020u) != 0u) {\n            printf(\"scan %u: key 5 %s\\n\", t, (state & 0x0020u) != 0u ? \"down\" : \"up\");\n        }\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nКнопка дважды мелькнула в сканированиях 1 и 3, но нажатием считается только с пятого сканирования, когда она видна три раза подряд. Задержка реакции — `STABLE` периодов сканирования: при 5 мс это 15 мс, человек её не замечает.\n\nЕщё две вещи, которые ожидает пользователь:\n\n- **Автоповтор**: если клавиша держится дольше 500 мс, она «нажимается» снова каждые 100 мс. Это ещё один счётчик времени удержания.\n- **Событие, а не состояние**: прикладной код получает «нажата 5», «отпущена 5» через очередь (урок [Очереди](#/l/emb-5-5)), а не опрашивает матрицу сам.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Сколько выводов нужно матричной клавиатуре 3×4?",
+       "code": "",
+       "options": [
+        {
+         "text": "7",
+         "ok": true
+        },
+        {
+         "text": "12",
+         "ok": false
+        },
+        {
+         "text": "4",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему не опрашиваемые строки переводят во вход, а не держат в единице?",
+       "code": "",
+       "options": [
+        {
+         "text": "чтобы две нажатые кнопки одного столбца не замкнули выход 0 на выход 1",
+         "ok": true
+        },
+        {
+         "text": "чтобы сэкономить энергию",
+         "ok": false
+        },
+        {
+         "text": "так быстрее читать столбцы",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "При каком сочетании нажатых клавиш матрица без диодов покажет лишнюю?",
+       "code": "",
+       "options": [
+        {
+         "text": "три угла прямоугольника из двух строк и двух столбцов",
+         "ok": true
+        },
+        {
+         "text": "две клавиши в одной строке",
+         "ok": false
+        },
+        {
+         "text": "две клавиши в разных строках и разных столбцах",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Как подавляют дребезг в матрице?",
+       "code": "",
+       "options": [
+        {
+         "text": "для каждой клавиши отдельно: она должна быть видна в нескольких сканированиях подряд",
+         "ok": true
+        },
+        {
+         "text": "одной задержкой после любого изменения",
+         "ok": false
+        },
+        {
+         "text": "конденсатором на каждом столбце, программно ничего не делают",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-6-1",
+     "title": "Упражнение E6-1. Опрос клавиатуры",
+     "text": "Клавиатура 4×4 из урока сканируется раз в тик. Ввод: число тиков `N` (до 60), затем `N` слов — что нажато на этом тике: символы клавиш (`5`, `12`, `*#`) или `-`, если ничего не нажато.\n\nНапишите `scan()`, который опрашивает все строки через `read_cols()`, и подавление дребезга: клавиша меняет состояние, когда новое состояние видно в **трёх** сканированиях подряд. Печатайте каждое изменение строкой `T: down K` или `T: up K` (`T` — тик с нуля, `K` — символ клавиши); если на одном тике меняется несколько клавиш, печатайте их в порядке `keymap`.\n\nМодель клавиатуры (`hw_keys`, `read_cols`) и разбор ввода уже написаны. Клавиатура в этом упражнении с диодами: ложных нажатий нет.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\n/* ---- the hardware model: a 4x4 keypad with diodes */\nstatic uint16_t hw_keys;                /* bit r*4+c: the key in row r, column c is pressed */\n\n/* Column inputs while row `row` is driven low; 0 = a key connects the column to this row. */\nstatic uint8_t read_cols(unsigned row)\n{\n    return (uint8_t)(~(hw_keys >> (row * 4u)) & 0xFu);\n}\n\nstatic const char keymap[17] = \"123A456B789C*0#D\";\n\n/* Scans the rows with read_cols(); returns bit r*4+c for every key seen. */\nstatic uint16_t scan(void)\n{\n    return 0u;                          /* your code */\n}\n\nint main(void)\n{\n    unsigned n;\n    char word[20];\n\n    if (scanf(\"%u\", &n) != 1) {\n        return 1;\n    }\n    for (unsigned t = 0u; t < n && scanf(\"%19s\", word) == 1; t++) {\n        hw_keys = 0u;\n        for (const char *p = word; *p != '\\0'; p++) {\n            for (unsigned k = 0u; k < 16u; k++) {\n                if (keymap[k] == *p) {\n                    hw_keys |= (uint16_t)(1u << k);\n                }\n            }\n        }\n        (void)scan();                   /* your code: debounce and print the changes */\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\n/* ---- the hardware model: a 4x4 keypad with diodes */\nstatic uint16_t hw_keys;                /* bit r*4+c: the key in row r, column c is pressed */\n\n/* Column inputs while row `row` is driven low; 0 = a key connects the column to this row. */\nstatic uint8_t read_cols(unsigned row)\n{\n    return (uint8_t)(~(hw_keys >> (row * 4u)) & 0xFu);\n}\n\nstatic const char keymap[17] = \"123A456B789C*0#D\";\n\n#define STABLE 3u\n\nstatic uint8_t count[16];\nstatic uint16_t state;\n\n/* Scans the rows with read_cols(); returns bit r*4+c for every key seen. */\nstatic uint16_t scan(void)\n{\n    uint16_t seen = 0u;\n\n    for (unsigned r = 0u; r < 4u; r++) {\n        uint8_t cols = read_cols(r);\n\n        for (unsigned c = 0u; c < 4u; c++) {\n            if ((cols & (1u << c)) == 0u) {\n                seen |= (uint16_t)(1u << (r * 4u + c));\n            }\n        }\n    }\n    return seen;\n}\n\n/* Feeds one scan; prints the keys whose debounced state changed. */\nstatic void debounce(unsigned t, uint16_t raw)\n{\n    for (unsigned k = 0u; k < 16u; k++) {\n        uint16_t bit = (uint16_t)(1u << k);\n\n        if (((unsigned)(raw ^ state) & bit) == 0u) {\n            count[k] = 0u;\n        } else if (++count[k] >= STABLE) {\n            count[k] = 0u;\n            state ^= bit;\n            printf(\"%u: %s %c\\n\", t, ((unsigned)state & bit) != 0u ? \"down\" : \"up\", keymap[k]);\n        }\n    }\n}\n\nint main(void)\n{\n    unsigned n;\n    char word[20];\n\n    if (scanf(\"%u\", &n) != 1) {\n        return 1;\n    }\n    for (unsigned t = 0u; t < n && scanf(\"%19s\", word) == 1; t++) {\n        hw_keys = 0u;\n        for (const char *p = word; *p != '\\0'; p++) {\n            for (unsigned k = 0u; k < 16u; k++) {\n                if (keymap[k] == *p) {\n                    hw_keys |= (uint16_t)(1u << k);\n                }\n            }\n        }\n        debounce(t, scan());\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "10 - 5 - 5 5 5 5 - - -\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "5: down 5\n9: up 5\n"
+      },
+      {
+       "stdin": "12 1 1 12 12 12 2 2 2 - - - -\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "2: down 1\n4: down 2\n7: up 1\n10: up 2\n"
+      },
+      {
+       "stdin": "9 *# *# *# # *# # # - #\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "2: down *\n2: down #\n7: up *\n"
+      }
+     ],
+     "hints": [
+      "`scan()` — два вложенных цикла: по строкам вызывайте `read_cols(r)`, по столбцам проверяйте нулевые биты. Для дребезга заведите счётчик на каждую из 16 клавиш: если бит скана совпадает с состоянием — обнулить счётчик, иначе увеличить и на третьем разе переключить состояние и напечатать."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "require",
+       "re": "read_cols\\s*\\(\\s*\\w+\\s*\\)",
+       "text": "Read the columns with read_cols() for every row"
+      },
+      {
+       "kind": "forbid",
+       "re": "hw_keys\\s*&|&\\s*hw_keys",
+       "text": "Do not look at hw_keys directly: scan the matrix"
+      }
+     ]
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-6-2",
+     "title": "Упражнение E6-2. Запрет прямоугольников",
+     "text": "Клавиатура без диодов, как в уроке. Ввод: несколько слов — наборы нажатых клавиш (`5`, `125`, `-` — ничего).\n\nДля каждого набора программа сканирует матрицу (`scan()` уже написан) и печатает одну строку:\n\n- `ambiguous` — если в результате сканирования есть прямоугольник: две строки и два столбца, у которых нажаты **три или четыре** угла;\n- иначе символы увиденных клавиш в порядке `keymap`, или `none`, если не видно ничего.\n\nНапишите `ambiguous(mask)`, которая ищет такие прямоугольники в 16-битной маске сканирования.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\n/* ---- the hardware model: a 4x4 keypad without diodes */\nstatic uint16_t hw_keys;\n\nstatic uint8_t read_cols(unsigned row)\n{\n    unsigned rows = 1u << row, cols = 0u;\n\n    for (unsigned pass = 0u; pass < 4u; pass++) {\n        for (unsigned r = 0u; r < 4u; r++) {\n            if ((rows & (1u << r)) != 0u) {\n                cols |= (hw_keys >> (r * 4u)) & 0xFu;\n            }\n        }\n        for (unsigned r = 0u; r < 4u; r++) {\n            if (((hw_keys >> (r * 4u)) & cols) != 0u) {\n                rows |= 1u << r;\n            }\n        }\n    }\n    return (uint8_t)(~cols & 0xFu);\n}\n\nstatic const char keymap[17] = \"123A456B789C*0#D\";\n\nstatic uint16_t scan(void)\n{\n    uint16_t seen = 0u;\n\n    for (unsigned r = 0u; r < 4u; r++) {\n        uint8_t cols = read_cols(r);\n\n        for (unsigned c = 0u; c < 4u; c++) {\n            if ((cols & (1u << c)) == 0u) {\n                seen |= (uint16_t)(1u << (r * 4u + c));\n            }\n        }\n    }\n    return seen;\n}\n\n/* 1 if two rows and two columns of `mask` have three or four corners set. */\nstatic int ambiguous(uint16_t mask)\n{\n    (void)mask;\n    return 0;                           /* your code */\n}\n\nint main(void)\n{\n    char word[20];\n\n    while (scanf(\"%19s\", word) == 1) {\n        uint16_t seen;\n\n        hw_keys = 0u;\n        for (const char *p = word; *p != '\\0'; p++) {\n            for (unsigned k = 0u; k < 16u; k++) {\n                if (keymap[k] == *p) {\n                    hw_keys |= (uint16_t)(1u << k);\n                }\n            }\n        }\n        seen = scan();\n        if (ambiguous(seen)) {\n            printf(\"%s: ambiguous\\n\", word);\n        } else {\n            printf(\"%s: \", word);\n            if (seen == 0u) {\n                printf(\"none\");\n            }\n            for (unsigned k = 0u; k < 16u; k++) {\n                if ((seen & (1u << k)) != 0u) {\n                    putchar(keymap[k]);\n                }\n            }\n            putchar('\\n');\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\n/* ---- the hardware model: a 4x4 keypad without diodes */\nstatic uint16_t hw_keys;\n\nstatic uint8_t read_cols(unsigned row)\n{\n    unsigned rows = 1u << row, cols = 0u;\n\n    for (unsigned pass = 0u; pass < 4u; pass++) {\n        for (unsigned r = 0u; r < 4u; r++) {\n            if ((rows & (1u << r)) != 0u) {\n                cols |= (hw_keys >> (r * 4u)) & 0xFu;\n            }\n        }\n        for (unsigned r = 0u; r < 4u; r++) {\n            if (((hw_keys >> (r * 4u)) & cols) != 0u) {\n                rows |= 1u << r;\n            }\n        }\n    }\n    return (uint8_t)(~cols & 0xFu);\n}\n\nstatic const char keymap[17] = \"123A456B789C*0#D\";\n\nstatic uint16_t scan(void)\n{\n    uint16_t seen = 0u;\n\n    for (unsigned r = 0u; r < 4u; r++) {\n        uint8_t cols = read_cols(r);\n\n        for (unsigned c = 0u; c < 4u; c++) {\n            if ((cols & (1u << c)) == 0u) {\n                seen |= (uint16_t)(1u << (r * 4u + c));\n            }\n        }\n    }\n    return seen;\n}\n\n/* 1 if two rows and two columns of `mask` have three or four corners set. */\nstatic int ambiguous(uint16_t mask)\n{\n    for (unsigned r1 = 0u; r1 < 4u; r1++) {\n        for (unsigned r2 = r1 + 1u; r2 < 4u; r2++) {\n            unsigned a = (mask >> (r1 * 4u)) & 0xFu;\n            unsigned b = (mask >> (r2 * 4u)) & 0xFu;\n\n            for (unsigned c1 = 0u; c1 < 4u; c1++) {\n                for (unsigned c2 = c1 + 1u; c2 < 4u; c2++) {\n                    unsigned corners = ((a >> c1) & 1u) + ((a >> c2) & 1u)\n                                     + ((b >> c1) & 1u) + ((b >> c2) & 1u);\n\n                    if (corners >= 3u) {\n                        return 1;\n                    }\n                }\n            }\n        }\n    }\n    return 0;\n}\n\nint main(void)\n{\n    char word[20];\n\n    while (scanf(\"%19s\", word) == 1) {\n        uint16_t seen;\n\n        hw_keys = 0u;\n        for (const char *p = word; *p != '\\0'; p++) {\n            for (unsigned k = 0u; k < 16u; k++) {\n                if (keymap[k] == *p) {\n                    hw_keys |= (uint16_t)(1u << k);\n                }\n            }\n        }\n        seen = scan();\n        if (ambiguous(seen)) {\n            printf(\"%s: ambiguous\\n\", word);\n        } else {\n            printf(\"%s: \", word);\n            if (seen == 0u) {\n                printf(\"none\");\n            }\n            for (unsigned k = 0u; k < 16u; k++) {\n                if ((seen & (1u << k)) != 0u) {\n                    putchar(keymap[k]);\n                }\n            }\n            putchar('\\n');\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "5 1D 12 125 -\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "5: 5\n1D: 1D\n12: 12\n125: ambiguous\n-: none\n"
+      },
+      {
+       "stdin": "159 *D 7C 14 147 23 2356\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "159: 159\n*D: *D\n7C: 7C\n14: 14\n147: 147\n23: 23\n2356: ambiguous\n"
+      }
+     ],
+     "hints": [
+      "Переберите все пары строк `r1 < r2` и пары столбцов `c1 < c2` — это 6 × 6 = 36 прямоугольников. Для каждого сложите четыре бита углов: `(mask >> (r * 4 + c)) & 1`. Если сумма 3 или 4 — набор неоднозначный."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "emb-6-2": {
+   "id": "emb-6-2",
+   "title": "Семисегментный индикатор",
+   "summary": "Сегменты как биты байта, таблица символов, вывод числа со знаком и точкой, динамическая индикация нескольких разрядов, тени при переключении и гашение, частота обновления и яркость.",
+   "sources": "White E. «Making Embedded Systems», 2-е изд. (2024), гл. 8 «Putting Together a System» (Segmented Displays); Jiménez M., Palomera R., Couvertier I. «Introduction to Embedded Systems Using Microcontrollers and the MSP430» (2014), 8.5 «Interfacing Display Devices»",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nСемисегментный индикатор — семь светодиодов-полосок и точка. Сегменты по традиции называют `a`…`g` по часовой стрелке от верхнего, `g` — средний:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```\n _a_\nf|   |b\n |_g_|\ne|   |c\n |_d_| .dp\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Сегменты — это биты\n\nВосемь сегментов — восемь битов байта. Какой бит какому сегменту, решает разводка платы; здесь `a` — бит 0, `g` — бит 6, точка — бит 7. Цифра превращается в байт по **таблице**: вычислять, какие сегменты горят у «3», незачем.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n/* bit 0 = a, 1 = b, 2 = c, 3 = d, 4 = e, 5 = f, 6 = g, 7 = dp */\nstatic const uint8_t digits[16] = {\n    0x3Fu, 0x06u, 0x5Bu, 0x4Fu, 0x66u, 0x6Du, 0x7Du, 0x07u,     /* 0..7 */\n    0x7Fu, 0x6Fu, 0x77u, 0x7Cu, 0x39u, 0x5Eu, 0x79u, 0x71u,     /* 8, 9, A, b, C, d, E, F */\n};\n\n/* Draws `n` digits as text art: three lines, four columns per digit. */\nstatic void draw(const uint8_t *seg, unsigned n)\n{\n    for (unsigned d = 0u; d < n; d++) {\n        printf(\" %c  \", (seg[d] & 0x01u) ? '_' : ' ');\n    }\n    putchar('\\n');\n    for (unsigned d = 0u; d < n; d++) {\n        printf(\"%c%c%c \", (seg[d] & 0x20u) ? '|' : ' ', (seg[d] & 0x40u) ? '_' : ' ',\n               (seg[d] & 0x02u) ? '|' : ' ');\n    }\n    putchar('\\n');\n    for (unsigned d = 0u; d < n; d++) {\n        printf(\"%c%c%c%c\", (seg[d] & 0x10u) ? '|' : ' ', (seg[d] & 0x08u) ? '_' : ' ',\n               (seg[d] & 0x04u) ? '|' : ' ', (seg[d] & 0x80u) ? '.' : ' ');\n    }\n    putchar('\\n');\n}\n\nint main(void)\n{\n    uint8_t row[8];\n\n    for (unsigned i = 0u; i < 8u; i++) {\n        row[i] = digits[i];\n    }\n    draw(row, 8u);\n    for (unsigned i = 0u; i < 8u; i++) {\n        row[i] = digits[i + 8u];\n    }\n    row[1] |= 0x80u;                    /* a decimal point after \"9\" */\n    draw(row, 8u);\n    printf(\"3 = 0x%02X\\n\", (unsigned)digits[3]);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nЕсли на другой плате сегменты разведены в обратном порядке (`a` — старший бит), та же «3» будет `0x79`. Поэтому таблица — единственное место в программе, которое знает о разводке, а остальной код работает с символами. Ещё бывают индикаторы **с общим анодом**: сегмент горит, когда на его выводе 0. Тогда в порт пишут `~digits[x]`, а таблица остаётся прежней.\n\n## Число на четырёх разрядах\n\nЧтобы вывести число, его раскладывают на цифры делением на 10 с конца. Ведущие нули гасят, а минус ставят перед первой значащей цифрой. Точка — просто бит 7 в нужном разряде, сама дробная часть хранится в целом числе: «23,5 °C» — это 235 с одним знаком после точки (урок [Эффективный код](#/l/emb-2-5), фиксированная точка). Это ваше упражнение E6-3.\n\n## Динамическая индикация\n\nУ четырёх разрядов 32 сегмента. Чтобы не тратить 32 вывода, одноимённые сегменты всех разрядов соединяют вместе (8 линий), а у каждого разряда есть свой **общий вывод** (4 линии). Программа по очереди включает один разряд и подаёт на сегменты его байт. Если перебирать разряды быстрее 50–100 раз в секунду, глаз видит все четыре сразу — это **динамическая индикация**.\n\n| | Статическая | Динамическая, 4 разряда |\n|---|---|---|\n| Выводов | 32 | 8 + 4 = 12 |\n| Каждый разряд горит | всё время | ¼ времени |\n| Ток сегмента для той же яркости | обычный | примерно в 4 раза больше в импульсе |\n| Работа процессора | записать один раз | прерывание таймера каждые 1–4 мс |\n\nПереключение — это две записи в два порта, и между ними есть короткий миг, когда **новый разряд уже включён, а сегменты ещё старые** (или наоборот). На индикаторе появляется слабая **тень** соседней цифры. Модель ниже считает такие мгновения: после каждой записи в порт она проверяет, не горит ли у включённого разряда лишний сегмент.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n/* ---- the hardware model: 4 digits, 8 shared segment lines, 4 digit lines */\nstatic uint8_t hw_seg, hw_dig;          /* 1 = on */\nstatic uint8_t want[4];                 /* what each digit must show */\nstatic unsigned shadows, lit[4];\n\n/* After every port write: a digit that is on must not show extra segments. */\nstatic void check(void)\n{\n    for (unsigned d = 0u; d < 4u; d++) {\n        if ((hw_dig & (1u << d)) != 0u && (hw_seg & ~(unsigned)want[d]) != 0u) {\n            shadows++;\n        }\n    }\n}\nstatic void seg_write(uint8_t v) { hw_seg = v; check(); }\nstatic void dig_write(uint8_t v) { hw_dig = v; check(); }\nstatic void hw_tick(void)              /* 1 ms passes */\n{\n    for (unsigned d = 0u; d < 4u; d++) {\n        if ((hw_dig & (1u << d)) != 0u) {\n            lit[d]++;\n        }\n    }\n}\n\n/* ---- two drivers, called once per millisecond */\nstatic unsigned current;\n\nstatic void refresh_naive(void)\n{\n    current = (current + 1u) % 4u;\n    seg_write(want[current]);           /* the old digit shows the new segments */\n    dig_write((uint8_t)(1u << current));\n}\n\nstatic void refresh_blank(void)\n{\n    current = (current + 1u) % 4u;\n    dig_write(0u);                      /* blank first */\n    seg_write(want[current]);\n    dig_write((uint8_t)(1u << current));\n}\n\nstatic void run(const char *name, void (*refresh)(void))\n{\n    shadows = 0u;\n    for (unsigned d = 0u; d < 4u; d++) {\n        lit[d] = 0u;\n    }\n    for (unsigned t = 0u; t < 40u; t++) {\n        refresh();\n        hw_tick();\n    }\n    printf(\"%-6s shadows %2u, lit ms: %u %u %u %u\\n\", name, shadows, lit[0], lit[1], lit[2], lit[3]);\n}\n\nint main(void)\n{\n    want[0] = 0x06u;                    /* \"1234\" */\n    want[1] = 0x5Bu;\n    want[2] = 0x4Fu;\n    want[3] = 0x66u;\n    run(\"naive\", refresh_naive);\n    run(\"blank\", refresh_blank);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nЗа 40 мс простой драйвер дал тени в 29 переключениях из 40 (не было их только там, где у новой цифры нет лишних сегментов против старой), а драйвер с **гашением** — ни одной: сначала выключить все разряды, потом сменить сегменты, потом включить новый разряд. Каждый разряд горел 10 мс из 40, то есть четверть времени.\n\nНа что ещё смотреть:\n\n- **Частота.** Четыре разряда по 2 мс — это кадр 8 мс, 125 Гц. Медленнее 50 Гц индикатор мерцает, особенно если смотреть краем глаза. Переключение делают в прерывании таймера, чтобы задержки главного цикла не меняли яркость.\n- **Яркость.** Чтобы сделать индикатор тусклее, разряд держат включённым только часть своего интервала — это ШИМ (урок [ШИМ](#/l/emb-4-1)) поверх динамической индикации.\n- **Ток.** Импульсный ток сегмента и общий ток разряда (до 8 сегментов сразу) ограничены документацией индикатора и вывода микроконтроллера. Общие выводы разрядов обычно подключают через транзисторы.\n\n> [!WARNING]\n> Если программа зависнет, пока горит один разряд, этот разряд будет светиться постоянно с током, рассчитанным на четверть времени. Индикатор может перегреться. Сторожевой таймер (урок [Сторожевой таймер](#/l/emb-3-3)) или аппаратный драйвер индикатора, например MAX7219, защищают от этого.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Что хранится в таблице digits[]?",
+       "code": "",
+       "options": [
+        {
+         "text": "какие сегменты включить для каждого символа, по одному байту на символ",
+         "ok": true
+        },
+        {
+         "text": "коды ASCII цифр",
+         "ok": false
+        },
+        {
+         "text": "номера выводов микроконтроллера",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Чем отличается индикатор с общим анодом для программы?",
+       "code": "",
+       "options": [
+        {
+         "text": "сегмент горит при нуле, в порт пишут инверсию байта из таблицы",
+         "ok": true
+        },
+        {
+         "text": "нужна другая таблица для каждой цифры",
+         "ok": false
+        },
+        {
+         "text": "ничем",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Откуда берутся тени при динамической индикации?",
+       "code": "",
+       "options": [
+        {
+         "text": "между двумя записями в порты новый разряд на миг горит со старыми сегментами или наоборот",
+         "ok": true
+        },
+        {
+         "text": "из-за слишком высокой частоты обновления",
+         "ok": false
+        },
+        {
+         "text": "из-за дребезга контактов",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Какую долю времени горит каждый разряд четырёхразрядного индикатора с динамической индикацией?",
+       "code": "",
+       "options": [
+        {
+         "text": "четверть",
+         "ok": true
+        },
+        {
+         "text": "всё время",
+         "ok": false
+        },
+        {
+         "text": "половину",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-6-3",
+     "title": "Упражнение E6-3. Число на индикаторе",
+     "text": "Напишите `format(value, decimals, seg)`: заполняет 4 байта сегментов (`seg[0]` — левый разряд) для целого `value`, у которого `decimals` (0…3) последних цифр — дробная часть.\n\n- Число выравнивается вправо, ведущие нули гасятся (байт 0). Но разрядов не меньше `decimals + 1`: 5 с двумя знаками — это `0.05`.\n- Точка (бит `0x80`) ставится в разряде **последней цифры целой части**, если `decimals > 0`.\n- Минус (`0x40`, сегмент `g`) стоит сразу слева от первой цифры.\n- Если число не помещается в 4 разряда, функция пишет `----` (четыре `0x40`) и возвращает 1, иначе возвращает 0.\n\nВвод — пары `value decimals`. Печать для каждой пары: значение, байты в шестнадцатеричном виде и рисунок (функция `draw` уже написана).",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\nstatic const uint8_t digits[10] = {\n    0x3Fu, 0x06u, 0x5Bu, 0x4Fu, 0x66u, 0x6Du, 0x7Du, 0x07u, 0x7Fu, 0x6Fu,\n};\n\n#define SEG_MINUS 0x40u\n#define SEG_DP    0x80u\n\n/* Fills seg[0..3] (left to right); returns 1 if the value does not fit. */\nstatic int format(int value, unsigned decimals, uint8_t seg[4])\n{\n    (void)value;\n    (void)decimals;\n    for (unsigned i = 0u; i < 4u; i++) {\n        seg[i] = 0u;                    /* your code */\n    }\n    return 0;\n}\n\nstatic void draw(const uint8_t *seg, unsigned n)\n{\n    for (unsigned d = 0u; d < n; d++) {\n        printf(\" %c  \", (seg[d] & 0x01u) ? '_' : ' ');\n    }\n    putchar('\\n');\n    for (unsigned d = 0u; d < n; d++) {\n        printf(\"%c%c%c \", (seg[d] & 0x20u) ? '|' : ' ', (seg[d] & 0x40u) ? '_' : ' ',\n               (seg[d] & 0x02u) ? '|' : ' ');\n    }\n    putchar('\\n');\n    for (unsigned d = 0u; d < n; d++) {\n        printf(\"%c%c%c%c\", (seg[d] & 0x10u) ? '|' : ' ', (seg[d] & 0x08u) ? '_' : ' ',\n               (seg[d] & 0x04u) ? '|' : ' ', (seg[d] & 0x80u) ? '.' : ' ');\n    }\n    putchar('\\n');\n}\n\nint main(void)\n{\n    int value;\n    unsigned decimals;\n\n    while (scanf(\"%d %u\", &value, &decimals) == 2) {\n        uint8_t seg[4];\n        int over = format(value, decimals, seg);\n\n        printf(\"%d/%u:%s %02X %02X %02X %02X\\n\", value, decimals, over ? \" overflow\" : \"\",\n               (unsigned)seg[0], (unsigned)seg[1], (unsigned)seg[2], (unsigned)seg[3]);\n        if (!over) {\n            draw(seg, 4u);\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\nstatic const uint8_t digits[10] = {\n    0x3Fu, 0x06u, 0x5Bu, 0x4Fu, 0x66u, 0x6Du, 0x7Du, 0x07u, 0x7Fu, 0x6Fu,\n};\n\n#define SEG_MINUS 0x40u\n#define SEG_DP    0x80u\n\n/* Fills seg[0..3] (left to right); returns 1 if the value does not fit. */\nstatic int format(int value, unsigned decimals, uint8_t seg[4])\n{\n    unsigned magnitude = value < 0 ? (unsigned)(-value) : (unsigned)value;\n    unsigned used = 0u;                 /* digits written from the right */\n    int pos = 3;\n\n    for (unsigned i = 0u; i < 4u; i++) {\n        seg[i] = 0u;\n    }\n    do {\n        if (pos < 0) {\n            break;\n        }\n        seg[pos] = digits[magnitude % 10u];\n        if (decimals > 0u && used == decimals) {\n            seg[pos] |= SEG_DP;         /* the last digit of the integer part */\n        }\n        magnitude /= 10u;\n        used++;\n        pos--;\n    } while (magnitude != 0u || used <= decimals);\n    if (magnitude != 0u || (value < 0 && pos < 0)) {\n        for (unsigned i = 0u; i < 4u; i++) {\n            seg[i] = SEG_MINUS;\n        }\n        return 1;\n    }\n    if (value < 0) {\n        seg[pos] = SEG_MINUS;\n    }\n    return 0;\n}\n\nstatic void draw(const uint8_t *seg, unsigned n)\n{\n    for (unsigned d = 0u; d < n; d++) {\n        printf(\" %c  \", (seg[d] & 0x01u) ? '_' : ' ');\n    }\n    putchar('\\n');\n    for (unsigned d = 0u; d < n; d++) {\n        printf(\"%c%c%c \", (seg[d] & 0x20u) ? '|' : ' ', (seg[d] & 0x40u) ? '_' : ' ',\n               (seg[d] & 0x02u) ? '|' : ' ');\n    }\n    putchar('\\n');\n    for (unsigned d = 0u; d < n; d++) {\n        printf(\"%c%c%c%c\", (seg[d] & 0x10u) ? '|' : ' ', (seg[d] & 0x08u) ? '_' : ' ',\n               (seg[d] & 0x04u) ? '|' : ' ', (seg[d] & 0x80u) ? '.' : ' ');\n    }\n    putchar('\\n');\n}\n\nint main(void)\n{\n    int value;\n    unsigned decimals;\n\n    while (scanf(\"%d %u\", &value, &decimals) == 2) {\n        uint8_t seg[4];\n        int over = format(value, decimals, seg);\n\n        printf(\"%d/%u:%s %02X %02X %02X %02X\\n\", value, decimals, over ? \" overflow\" : \"\",\n               (unsigned)seg[0], (unsigned)seg[1], (unsigned)seg[2], (unsigned)seg[3]);\n        if (!over) {\n            draw(seg, 4u);\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "42 0 235 1 -125 1 5 2\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "42/0: 00 00 66 5B\n             _\n        |_|  _|\n          | |_\n235/1: 00 5B CF 6D\n     _   _   _\n     _|  _| |_\n    |_   _|. _|\n-125/1: 40 06 DB 6D\n         _   _\n _    |  _| |_\n      | |_ . _|\n5/2: 00 BF 3F 6D\n     _   _   _\n    | | | | |_\n    |_|.|_|  _|\n"
+      },
+      {
+       "stdin": "0 0 9999 0 -999 0 -1 3 10000 0 -1000 0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0/0: 00 00 00 3F\n             _\n            | |\n            |_|\n9999/0: 6F 6F 6F 6F\n _   _   _   _\n|_| |_| |_| |_|\n _|  _|  _|  _|\n-999/0: 40 6F 6F 6F\n     _   _   _\n _  |_| |_| |_|\n     _|  _|  _|\n-1/3: overflow 40 40 40 40\n10000/0: overflow 40 40 40 40\n-1000/0: overflow 40 40 40 40\n"
+      },
+      {
+       "stdin": "7 3 -7 2 1234 3 -50 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "7/3: BF 3F 3F 07\n _   _   _   _\n| | | | | |   |\n|_|.|_| |_|   |\n-7/2: 40 BF 3F 07\n     _   _   _\n _  | | | |   |\n    |_|.|_|   |\n1234/3: 86 5B 4F 66\n     _   _\n  |  _|  _| |_|\n  |.|_   _|   |\n-50/1: 00 40 ED 3F\n         _   _\n     _  |_  | |\n         _|.|_|\n"
+      }
+     ],
+     "hints": [
+      "Пишите цифры справа налево: `seg[pos] = digits[m % 10]`, `m /= 10`, `pos--`. Продолжайте, пока число не кончилось **или** записано не больше `decimals` цифр. Точка — у цифры с номером `decimals` от правого края (счёт с нуля). Если позиций не хватило для цифр или для минуса — `----`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-6-4",
+     "title": "Упражнение E6-4. Яркость и гашение",
+     "text": "Модель индикатора из урока: `seg_write`, `dig_write` и `hw_tick` (1 мс). Модель считает тени, мгновения, когда включены **два разряда сразу**, и сколько миллисекунд горел каждый разряд.\n\nНапишите `refresh_tick()`, которую вызывают раз в миллисекунду. Каждому разряду отводится интервал 4 мс, разряды идут по кругу 0, 1, 2, 3 (кадр 16 мс). В своём интервале разряд горит первые `bright` миллисекунд (`bright` от 1 до 4), в остальные — индикатор погашен. При переключении не должно быть ни теней, ни двух разрядов сразу.\n\nВвод: четыре символа (цифры или `-`), яркость и длительность в миллисекундах. Программа печатает отчёт модели.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\n/* ---- the hardware model */\nstatic uint8_t hw_seg, hw_dig;\nstatic uint8_t want[4];\nstatic unsigned shadows, overlaps, lit[4];\n\nstatic void check(void)\n{\n    unsigned on = 0u;\n\n    for (unsigned d = 0u; d < 4u; d++) {\n        if ((hw_dig & (1u << d)) != 0u) {\n            on++;\n            if ((hw_seg & ~(unsigned)want[d]) != 0u) {\n                shadows++;\n            }\n        }\n    }\n    if (on > 1u) {\n        overlaps++;\n    }\n}\nstatic void seg_write(uint8_t v) { hw_seg = v; check(); }\nstatic void dig_write(uint8_t v) { hw_dig = v; check(); }\nstatic void hw_tick(void)\n{\n    for (unsigned d = 0u; d < 4u; d++) {\n        if ((hw_dig & (1u << d)) != 0u && hw_seg == want[d]) {\n            lit[d]++;\n        }\n    }\n}\n\n/* ---- the driver */\nstatic unsigned bright;                 /* 1..4 ms of every 4 ms slot */\nstatic unsigned tick;                   /* ms since the start */\n\n/* Called every millisecond; uses seg_write() and dig_write(). */\nstatic void refresh_tick(void)\n{\n    tick++;                             /* your code */\n}\n\nint main(void)\n{\n    static const uint8_t font[10] = {\n        0x3Fu, 0x06u, 0x5Bu, 0x4Fu, 0x66u, 0x6Du, 0x7Du, 0x07u, 0x7Fu, 0x6Fu,\n    };\n    char text[8];\n    unsigned ms;\n\n    if (scanf(\"%7s %u %u\", text, &bright, &ms) != 3) {\n        return 1;\n    }\n    for (unsigned d = 0u; d < 4u && text[d] != '\\0'; d++) {\n        want[d] = text[d] == '-' ? 0x40u : font[(text[d] - '0') % 10];\n    }\n    for (unsigned t = 0u; t < ms; t++) {\n        refresh_tick();\n        hw_tick();\n    }\n    printf(\"shadows %u, overlaps %u, lit ms: %u %u %u %u\\n\",\n           shadows, overlaps, lit[0], lit[1], lit[2], lit[3]);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\n/* ---- the hardware model */\nstatic uint8_t hw_seg, hw_dig;\nstatic uint8_t want[4];\nstatic unsigned shadows, overlaps, lit[4];\n\nstatic void check(void)\n{\n    unsigned on = 0u;\n\n    for (unsigned d = 0u; d < 4u; d++) {\n        if ((hw_dig & (1u << d)) != 0u) {\n            on++;\n            if ((hw_seg & ~(unsigned)want[d]) != 0u) {\n                shadows++;\n            }\n        }\n    }\n    if (on > 1u) {\n        overlaps++;\n    }\n}\nstatic void seg_write(uint8_t v) { hw_seg = v; check(); }\nstatic void dig_write(uint8_t v) { hw_dig = v; check(); }\nstatic void hw_tick(void)\n{\n    for (unsigned d = 0u; d < 4u; d++) {\n        if ((hw_dig & (1u << d)) != 0u && hw_seg == want[d]) {\n            lit[d]++;\n        }\n    }\n}\n\n/* ---- the driver */\nstatic unsigned bright;                 /* 1..4 ms of every 4 ms slot */\nstatic unsigned tick;                   /* ms since the start */\n\n/* Called every millisecond; uses seg_write() and dig_write(). */\nstatic void refresh_tick(void)\n{\n    unsigned digit = (tick / 4u) % 4u;\n    unsigned phase = tick % 4u;\n\n    if (phase == 0u) {\n        dig_write(0u);                  /* blank, then change the segments */\n        seg_write(want[digit]);\n        dig_write((uint8_t)(1u << digit));\n    }\n    if (phase == bright) {\n        dig_write(0u);                  /* the dark part of the slot */\n    }\n    tick++;\n}\n\nint main(void)\n{\n    static const uint8_t font[10] = {\n        0x3Fu, 0x06u, 0x5Bu, 0x4Fu, 0x66u, 0x6Du, 0x7Du, 0x07u, 0x7Fu, 0x6Fu,\n    };\n    char text[8];\n    unsigned ms;\n\n    if (scanf(\"%7s %u %u\", text, &bright, &ms) != 3) {\n        return 1;\n    }\n    for (unsigned d = 0u; d < 4u && text[d] != '\\0'; d++) {\n        want[d] = text[d] == '-' ? 0x40u : font[(text[d] - '0') % 10];\n    }\n    for (unsigned t = 0u; t < ms; t++) {\n        refresh_tick();\n        hw_tick();\n    }\n    printf(\"shadows %u, overlaps %u, lit ms: %u %u %u %u\\n\",\n           shadows, overlaps, lit[0], lit[1], lit[2], lit[3]);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "1234 4 32\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "shadows 0, overlaps 0, lit ms: 8 8 8 8\n"
+      },
+      {
+       "stdin": "8888 1 32\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "shadows 0, overlaps 0, lit ms: 2 2 2 2\n"
+      },
+      {
+       "stdin": "-205 3 40\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "shadows 0, overlaps 0, lit ms: 9 9 6 6\n"
+      },
+      {
+       "stdin": "1771 2 20\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "shadows 0, overlaps 0, lit ms: 4 2 2 2\n"
+      }
+     ],
+     "hints": [
+      "Номер разряда — `(tick / 4) % 4`, миллисекунда внутри интервала — `tick % 4`. В начале интервала: погасить (`dig_write(0)`), записать сегменты, включить разряд. Когда миллисекунда интервала равна `bright` — погасить. При `bright = 4` гасить внутри интервала не нужно: это сделает начало следующего."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "emb-6-3": {
+   "id": "emb-6-3",
+   "title": "Квадратурный энкодер",
+   "summary": "Два сигнала со сдвигом на четверть периода, код Грея, таблица переходов на 16 элементов, направление и ошибки, частота опроса, щелчки ручки и ускорение, аппаратный счётчик энкодера.",
+   "sources": "White E. «Making Embedded Systems», 2-е изд. (2024), гл. 14 «Motors and Movement» (Position Encoding); Jiménez M., Palomera R., Couvertier I. «Introduction to Embedded Systems Using Microcontrollers and the MSP430» (2014), гл. 8 «External World Interfaces»",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nЭнкодер стоит на ручке громкости, на валу двигателя, в колёсике мыши. Инкрементный энкодер не знает, где вал находится; он сообщает, **на сколько шагов и в какую сторону** вал повернулся. Абсолютное положение программа считает сама от «дома» — концевика или метки нуля (White, гл. 14).\n\n## Два сигнала со сдвигом\n\nУ энкодера два выхода, `A` и `B`. При вращении каждый даёт меандр, но `B` сдвинут на четверть периода. Если записать состояние двумя битами `AB`, при вращении в одну сторону они идут так:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```\nA  ___|‾‾‾‾‾‾‾|_______|‾‾‾‾‾‾‾|___\nB  _______|‾‾‾‾‾‾‾|_______|‾‾‾‾‾‾‾|\n\nAB   00  10  11  01  00  10  11  01     clockwise: 0 -> 2 -> 3 -> 1 -> 0\n                                       backwards: 0 -> 1 -> 3 -> 2 -> 0\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nСоседние состояния отличаются **одним битом** — это код Грея. Поэтому:\n\n- по паре «было — стало» видно направление;\n- если изменились **оба** бита, программа пропустила состояние и не знает, куда повернулся вал. Это ошибка;\n- дребезг одного контакта даёт `+1`, `−1`, `+1`, `−1`… и сам себя компенсирует.\n\n## Таблица переходов\n\nНомер перехода — `было · 4 + стало`, от 0 до 15. Для каждого номера в таблице записан шаг: `+1`, `−1`, `0` или признак ошибки. Ни одного `if` о направлении:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n#define BAD 2                           /* both bits changed: a state was missed */\n\n/* index = previous * 4 + current, state = A * 2 + B */\nstatic const int8_t step_table[16] = {\n     0, -1,  1, BAD,                    /* from 00 */\n     1,  0, BAD, -1,                    /* from 01 */\n    -1, BAD, 0,  1,                     /* from 10 */\n    BAD, 1, -1,  0,                     /* from 11 */\n};\n\nstatic uint8_t previous;\nstatic int32_t position;\nstatic uint32_t errors;\n\n/* Feeds one sample of the A and B lines. */\nstatic void encoder_sample(uint8_t a, uint8_t b)\n{\n    uint8_t current = (uint8_t)((a << 1) | b);\n    int8_t step = step_table[(previous << 2) | current];\n\n    if (step == BAD) {\n        errors++;                       /* direction unknown: count nothing */\n    } else {\n        position += step;\n    }\n    previous = current;\n}\n\n/* Feeds a string of states '0'..'3'. */\nstatic void feed(const char *name, const char *states)\n{\n    position = 0;\n    errors = 0u;\n    previous = (uint8_t)(states[0] - '0');\n    for (const char *s = states + 1; *s != '\\0'; s++) {\n        unsigned v = (unsigned)(*s - '0');\n\n        encoder_sample((uint8_t)(v >> 1), (uint8_t)(v & 1u));\n    }\n    printf(\"%-10s position %3ld, errors %lu\\n\", name, (long)position, (unsigned long)errors);\n}\n\nint main(void)\n{\n    feed(\"forward\", \"023102310\");          /* two full periods clockwise */\n    feed(\"backward\", \"01320\");\n    feed(\"bounce\", \"020202310\");           /* contact A bounces at the start */\n    feed(\"missed\", \"0310\");                /* 0 -> 3 skips a state */\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПолный период — 4 перехода, поэтому два периода вперёд дают `position 8`. Дребезг в начале строки `bounce` дважды прибавил и отнял единицу, и в итоге получился ровно один период вперёд — `position 4`. Переход `0 → 3` из строки `missed` — ошибка: программа опрашивала линии слишком редко.\n\n## Как часто опрашивать\n\nПрограмма должна увидеть **каждое** состояние, иначе появятся ошибки. Если вал делает `R` оборотов в секунду, а у диска `P` периодов на оборот, переходов в секунду `4 · P · R`. Опрашивать нужно чаще, с запасом на дребезг:\n\n| Устройство | Периодов на оборот | Скорость | Переходов в секунду | Чем читать |\n|---|---|---|---|---|\n| Ручка с щелчками | 20 | 2 оборота/с от руки | 160 | таймер 1 кГц в программе |\n| Колёсико мыши | 24 | 5 оборотов/с | 480 | таймер 1–2 кГц |\n| Энкодер на валу двигателя | 500 | 50 оборотов/с | 100 000 | аппаратный счётчик |\n\nПрерывание на каждый фронт `A` и `B` кажется экономнее опроса, но дребезг механического энкодера даёт пачки прерываний по нескольку микросекунд. Для ручек проще и надёжнее опрос по таймеру. Для двигателя программа не успеет ни так, ни так: у многих микроконтроллеров у таймера есть **режим энкодера**. Счётчик сам считает переходы `A` и `B` вверх или вниз, а программа только читает его регистр.\n\n## Щелчки ручки\n\nУ механической ручки есть **фиксации**: на каждый щелчок приходится полный период, 4 перехода, и в покое ручка стоит в одном состоянии — обычно `11`, когда оба контакта разомкнуты и подтяжки дают единицы. Делить `position` на 4 плохо: дребезг около фиксации даст лишний щелчок, если позиция колеблется около кратного 4. Надёжнее накапливать шаги и засчитывать щелчок, только когда ручка **вернулась в состояние покоя**, а накоплено хотя бы два шага в одну сторону. Это упражнение E6-5.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Почему по двум сигналам энкодера видно направление вращения?",
+       "code": "",
+       "options": [
+        {
+         "text": "сигнал B сдвинут на четверть периода, и порядок состояний в разные стороны разный",
+         "ok": true
+        },
+        {
+         "text": "у энкодера есть третий провод направления",
+         "ok": false
+        },
+        {
+         "text": "по длительности импульсов",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что значит переход, в котором изменились оба бита AB?",
+       "code": "",
+       "options": [
+        {
+         "text": "программа пропустила состояние, направление неизвестно",
+         "ok": true
+        },
+        {
+         "text": "вал повернулся на два шага вперёд",
+         "ok": false
+        },
+        {
+         "text": "вал остановился",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему дребезг одного контакта не портит счёт по таблице переходов?",
+       "code": "",
+       "options": [
+        {
+         "text": "дребезг даёт пары +1 и −1, которые компенсируют друг друга",
+         "ok": true
+        },
+        {
+         "text": "таблица пропускает быстрые изменения",
+         "ok": false
+        },
+        {
+         "text": "контакты энкодера не дребезжат",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Чем читать энкодер на валу двигателя на 100 000 переходов в секунду?",
+       "code": "",
+       "options": [
+        {
+         "text": "аппаратным счётчиком таймера в режиме энкодера",
+         "ok": true
+        },
+        {
+         "text": "опросом в главном цикле",
+         "ok": false
+        },
+        {
+         "text": "прерыванием на каждый фронт",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-6-5",
+     "title": "Упражнение E6-5. Ручка со щелчками",
+     "text": "Линии ручки опрашиваются раз в миллисекунду. Ввод: строка состояний `AB` (символы `0`…`3`, до 200 символов), первый символ — состояние на тике 0. Ручка в покое стоит в состоянии `3`.\n\nНапишите обработку отсчёта:\n\n1. Шаг перехода берётся из `step_table`; ошибочный переход увеличивает счётчик ошибок и обнуляет накопленные шаги.\n2. Шаги накапливаются в `acc`. Когда ручка приходит в состояние покоя `3`: если `acc ≥ 2` — щелчок вперёд, если `acc ≤ −2` — щелчок назад; в обоих случаях и при `|acc| < 2` накопленное обнуляется.\n3. Значение `value` начинается с 5 и меняется на ±1 за щелчок, но не выходит за 0…9. На каждый щелчок печатается `T: cw V` или `T: ccw V` (`T` — тик, `V` — новое значение), даже если значение упёрлось в границу.\n\nВ конце печатается `errors N`.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\n#define BAD 2\n\nstatic const int8_t step_table[16] = {\n     0, -1,  1, BAD,\n     1,  0, BAD, -1,\n    -1, BAD, 0,  1,\n    BAD, 1, -1,  0,\n};\n\n#define REST 3u\n\nstatic uint8_t previous = REST;\nstatic int acc;\nstatic int value = 5;\nstatic unsigned errors;\n\n/* Handles the state sampled at tick t. */\nstatic void sample(unsigned t, uint8_t current)\n{\n    (void)t;\n    previous = current;                 /* your code */\n}\n\nint main(void)\n{\n    char line[256];\n\n    if (scanf(\"%255s\", line) != 1) {\n        return 1;\n    }\n    previous = (uint8_t)(line[0] - '0');\n    for (unsigned t = 1u; line[t] != '\\0'; t++) {\n        sample(t, (uint8_t)(line[t] - '0'));\n    }\n    printf(\"errors %u\\n\", errors);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\n#define BAD 2\n\nstatic const int8_t step_table[16] = {\n     0, -1,  1, BAD,\n     1,  0, BAD, -1,\n    -1, BAD, 0,  1,\n    BAD, 1, -1,  0,\n};\n\n#define REST 3u\n\nstatic uint8_t previous = REST;\nstatic int acc;\nstatic int value = 5;\nstatic unsigned errors;\n\n/* Handles the state sampled at tick t. */\nstatic void sample(unsigned t, uint8_t current)\n{\n    int8_t step = step_table[(previous << 2) | current];\n\n    previous = current;\n    if (step == BAD) {\n        errors++;\n        acc = 0;\n        return;\n    }\n    acc += step;\n    if (current != REST) {\n        return;\n    }\n    if (acc >= 2) {\n        value = value < 9 ? value + 1 : 9;\n        printf(\"%u: cw %d\\n\", t, value);\n    } else if (acc <= -2) {\n        value = value > 0 ? value - 1 : 0;\n        printf(\"%u: ccw %d\\n\", t, value);\n    }\n    acc = 0;\n}\n\nint main(void)\n{\n    char line[256];\n\n    if (scanf(\"%255s\", line) != 1) {\n        return 1;\n    }\n    previous = (uint8_t)(line[0] - '0');\n    for (unsigned t = 1u; line[t] != '\\0'; t++) {\n        sample(t, (uint8_t)(line[t] - '0'));\n    }\n    printf(\"errors %u\\n\", errors);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "3310233102331023\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "5: cw 6\n10: cw 7\n15: cw 8\nerrors 0\n"
+      },
+      {
+       "stdin": "33132013233201323\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "7: ccw 4\n14: ccw 3\nerrors 0\n"
+      },
+      {
+       "stdin": "3131310233131023102310231023102310231\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "8: cw 6\n15: cw 7\n19: cw 8\n23: cw 9\n27: cw 9\n31: cw 9\n35: cw 9\nerrors 0\n"
+      },
+      {
+       "stdin": "3302313210233\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "4: cw 6\n11: cw 7\nerrors 2\n"
+      }
+     ],
+     "hints": [
+      "Сначала шаг по таблице и `previous = current`. Ошибка — счётчик ошибок, `acc = 0`, выход. Иначе `acc += step`; если состояние не `3`, больше ничего. В состоянии `3` сравните `acc` с ±2, измените `value` с ограничением, напечатайте и обнулите `acc`."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "require",
+       "re": "step_table\\s*\\[",
+       "text": "Take the step from step_table"
+      }
+     ]
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-6-6",
+     "title": "Упражнение E6-6. Ускорение ручки",
+     "text": "Чтобы ручкой можно было быстро пройти от 0 до 1000, шаг зависит от скорости вращения. Ввод: щелчки по одному на строке, `t d`, где `t` — время в миллисекундах (растёт), `d` — `1` или `-1`.\n\nШаг щелчка зависит от интервала с прошлым щелчком **в ту же сторону**:\n\n| Интервал | Шаг |\n|---|---|\n| меньше 40 мс | 25 |\n| от 40 до 99 мс | 5 |\n| 100 мс и больше, первый щелчок или смена направления | 1 |\n\nЗначение начинается с 0 и ограничено 0…1000. После каждого щелчка печатайте `t: value (step s)`.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\nstatic int value;\n\n/* Returns the step for a click in direction d at time t (ms). */\nstatic int click_step(unsigned long t, int d)\n{\n    (void)t;\n    (void)d;\n    return 1;                           /* your code */\n}\n\nint main(void)\n{\n    unsigned long t;\n    int d;\n\n    while (scanf(\"%lu %d\", &t, &d) == 2) {\n        int step = click_step(t, d);\n\n        value += d * step;\n        if (value < 0) {\n            value = 0;\n        }\n        if (value > 1000) {\n            value = 1000;\n        }\n        printf(\"%lu: %d (step %d)\\n\", t, value, step);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\nstatic int value;\n\nstatic unsigned long last_time;\nstatic int last_dir;                    /* 0 = no click yet */\n\n/* Returns the step for a click in direction d at time t (ms). */\nstatic int click_step(unsigned long t, int d)\n{\n    int step = 1;\n\n    if (d == last_dir) {\n        unsigned long gap = t - last_time;\n\n        if (gap < 40u) {\n            step = 25;\n        } else if (gap < 100u) {\n            step = 5;\n        }\n    }\n    last_time = t;\n    last_dir = d;\n    return step;\n}\n\nint main(void)\n{\n    unsigned long t;\n    int d;\n\n    while (scanf(\"%lu %d\", &t, &d) == 2) {\n        int step = click_step(t, d);\n\n        value += d * step;\n        if (value < 0) {\n            value = 0;\n        }\n        if (value > 1000) {\n            value = 1000;\n        }\n        printf(\"%lu: %d (step %d)\\n\", t, value, step);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "0 1 200 1 260 1 290 1 310 1 500 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0: 1 (step 1)\n200: 2 (step 1)\n260: 7 (step 5)\n290: 32 (step 25)\n310: 57 (step 25)\n500: 58 (step 1)\n"
+      },
+      {
+       "stdin": "0 1 30 1 60 1 80 -1 100 -1 130 -1 300 -1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0: 1 (step 1)\n30: 26 (step 25)\n60: 51 (step 25)\n80: 50 (step 1)\n100: 25 (step 25)\n130: 0 (step 25)\n300: 0 (step 1)\n"
+      },
+      {
+       "stdin": "0 -1 1000 1 1020 1 1040 1 1060 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0: 0 (step 1)\n1000: 1 (step 1)\n1020: 26 (step 25)\n1040: 51 (step 25)\n1060: 76 (step 25)\n"
+      }
+     ],
+     "hints": [
+      "Запомните время и направление прошлого щелчка в `static` переменных. Если направление то же — разница времени выбирает шаг 25, 5 или 1; иначе шаг 1. В конце обновите запомненные значения."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "emb-6-4": {
+   "id": "emb-6-4",
+   "title": "Шаговый двигатель",
+   "summary": "Обмотки и таблица коммутации, одна фаза, две фазы и полушаг, направление через индекс по кругу, скорость, пропуск шагов и разгон, расчёт задержек по Остину, удержание и поиск нуля, драйверы с входами STEP и DIR.",
+   "sources": "White E. «Making Embedded Systems», 2-е изд. (2024), гл. 14 «Motors and Movement» (Stepper Motors, Position Encoding); Jiménez M., Palomera R., Couvertier I. «Introduction to Embedded Systems Using Microcontrollers and the MSP430» (2014), 8.10.3–8.10.8 «Stepper Motor Interfaces»; Austin D. «Generate stepper-motor speed profiles in real time», Embedded Systems Programming, 2005",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nШаговый двигатель поворачивается на точный угол за каждую смену тока в обмотках — обычно на 1,8°, 200 шагов на оборот. Положение программа знает **без датчика**: просто считает шаги (White, гл. 14). Поэтому шаговые двигатели стоят в принтерах, станках с ЧПУ, дозаторах и заслонках.\n\n## Обмотки и таблица коммутации\n\nУ биполярного двигателя две обмотки, `A` и `B`. Каждую питает мост, который может пустить ток в одну или в другую сторону. Это четыре управляющие линии: `A+`, `A−`, `B+`, `B−`. Ротор встаёт туда, куда его тянут включённые обмотки; чтобы он шагнул, обмотки переключают в определённом порядке — это **коммутация**. Порядок хранят в таблице, как советует и учебник по MSP430 (8.10.8):\n\n| Режим | Последовательность | Шагов на оборот | Момент |\n|---|---|---|---|\n| Одна фаза (*wave*) | `A+`, `B+`, `A−`, `B−` | 200 | меньше: включена одна обмотка |\n| Две фазы (*full step*) | `A+B+`, `A−B+`, `A−B−`, `A+B−` | 200 | полный |\n| Полушаг (*half step*) | восемь состояний: чередование одной и двух фаз | 400 | неровный: то одна, то две обмотки |\n\nПрограмма держит индекс в таблице. Шаг вперёд — индекс `+1`, назад — `−1`, по кругу. Скорость задаёт таймер: чем чаще шаги, тем быстрее вращение.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n/* bit 0 = A+, 1 = A-, 2 = B+, 3 = B- */\nstatic const uint8_t half_step[8] = { 0x1u, 0x5u, 0x4u, 0x6u, 0x2u, 0xAu, 0x8u, 0x9u };\n\nstatic unsigned index_;                 /* position in the table */\nstatic long position;                   /* half-steps from home */\n\nstatic void coils_write(uint8_t v)      /* on a board: GPIO->OUT = ... */\n{\n    printf(\"%4ld  A%c%c B%c%c\\n\", position,\n           (v & 0x1u) ? '+' : ' ', (v & 0x2u) ? '-' : ' ',\n           (v & 0x4u) ? '+' : ' ', (v & 0x8u) ? '-' : ' ');\n}\n\n/* One half-step; dir is +1 or -1. Called from the timer interrupt. */\nstatic void step(int dir)\n{\n    index_ = (index_ + (dir > 0 ? 1u : 7u)) & 7u;      /* +1 or -1 modulo 8 */\n    position += dir;\n    coils_write(half_step[index_]);\n}\n\nint main(void)\n{\n    coils_write(half_step[index_]);\n    for (int i = 0; i < 5; i++) {\n        step(+1);\n    }\n    for (int i = 0; i < 3; i++) {\n        step(-1);\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nИндекс `−1` по модулю 8 записан как `+7`: беззнаковое `index_ - 1` при нуле дало бы `UINT_MAX`, а `& 7` всё равно дало бы 7, но так намерение видно сразу. Обратите внимание: при полушаге обмотка `A` проходит `+`, ничего, `−`, ничего — ток в ней меняет знак, поэтому нужен мост, а не просто ключ.\n\n## Пропуск шагов и разгон\n\nРотор с нагрузкой не может мгновенно разогнаться. Если сразу подать шаги с большой частотой, ротор не успеет за полем, начнёт дрожать на месте или проскочит шаги — и программа перестанет знать положение, ведь датчика нет. Поэтому скорость меняют по **трапеции**: разгон с постоянным ускорением, движение с постоянной скоростью, торможение.\n\nПри постоянном ускорении задержка между шагами должна уменьшаться как `1/√n`. Квадратный корень в прерывании дорог; Остин (2005) вывел приближение, где новая задержка получается из прошлой одним делением:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```\nc[n] = c[n-1] - 2 * c[n-1] / (4n + 1)\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nПервую задержку `c[0]` выбирают по нужному ускорению. По Остину её берут примерно в 0,68 раза от точного значения, иначе первый шаг выходит слишком длинным по сравнению с остальными.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\nint main(void)\n{\n    uint32_t c = 20000u;                /* the first delay, us */\n    uint32_t total = 0u;\n\n    for (uint32_t n = 1u; n <= 12u; n++) {\n        printf(\"step %2lu: %5lu us  (%4lu steps/s)\\n\", (unsigned long)(n - 1u),\n               (unsigned long)c, (unsigned long)(1000000u / c));\n        total += c;\n        c -= 2u * c / (4u * n + 1u);    /* the next delay */\n    }\n    printf(\"12 steps in %lu us\\n\", (unsigned long)total);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nСкорость растёт быстро вначале и всё медленнее потом — это и есть постоянное ускорение, если смотреть на время, а не на номер шага. Когда задержка дошла до минимальной (максимальная скорость), её перестают уменьшать. Торможение — та же таблица задержек в обратном порядке. Если путь короткий и до максимальной скорости разогнаться не успеваем, профиль получается **треугольником**: половину пути разгон, половину торможение. Это упражнение E6-8.\n\n## Удержание, ноль и драйверы\n\n- **Удержание.** Когда двигатель стоит под током, он держит положение с полным моментом, но греется. Если нагрузка не сдвинет вал, обмотки выключают или снижают ток.\n- **Ноль.** После включения программа не знает, где вал. Двигатель медленно ведут к концевику, пока тот не сработает, и называют это место нулём (White, гл. 14, *home sensor*).\n- **Драйверы.** Готовые драйверы (A4988, DRV8825 и подобные) делают коммутацию сами и ограничивают ток. У них два входа: `DIR` — направление и `STEP` — импульс на шаг. Многие умеют **микрошаг**: ток в обмотках меняется ступенями по синусу, и шаг делится на 8–256 частей. Программе остаётся то же самое: считать шаги и выдерживать задержки между импульсами.\n\n> [!WARNING]\n> Ток обмотки в сотни миллиампер вывод микроконтроллера не выдержит: обмотки включают только через мост или драйвер. При выключении ключа обмотка даёт выброс напряжения, поэтому в мосте нужны защитные диоды.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Как программа знает положение вала шагового двигателя без датчика?",
+       "code": "",
+       "options": [
+        {
+         "text": "считает выданные шаги от известного нуля",
+         "ok": true
+        },
+        {
+         "text": "по току в обмотках",
+         "ok": false
+        },
+        {
+         "text": "по таблице коммутации",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Чем полушаг отличается от режима двух фаз?",
+       "code": "",
+       "options": [
+        {
+         "text": "состояний вдвое больше, одна и две включённые обмотки чередуются, шаг вдвое меньше",
+         "ok": true
+        },
+        {
+         "text": "обмотки включаются вполсилы",
+         "ok": false
+        },
+        {
+         "text": "двигатель вращается вдвое быстрее",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему шаговый двигатель разгоняют постепенно?",
+       "code": "",
+       "options": [
+        {
+         "text": "ротор с нагрузкой не успевает за полем и пропускает шаги",
+         "ok": true
+        },
+        {
+         "text": "чтобы не перегреть микроконтроллер",
+         "ok": false
+        },
+        {
+         "text": "так требует таблица коммутации",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Как в формуле Остина меняется задержка между шагами?",
+       "code": "",
+       "options": [
+        {
+         "text": "из прошлой задержки вычитается её доля 2/(4n+1)",
+         "ok": true
+        },
+        {
+         "text": "задержка уменьшается на постоянную величину",
+         "ok": false
+        },
+        {
+         "text": "задержка вычисляется через квадратный корень на каждом шаге",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-6-7",
+     "title": "Упражнение E6-7. Позиционер",
+     "text": "Двигатель в режиме полушага, после включения он стоит в нуле с индексом таблицы 0. Ввод: целевые положения в полушагах, по одному числу. Допустимый ход — от 0 до 400.\n\nДля каждой цели:\n\n- если цель вне 0…400 — печатается `rejected X`, двигатель стоит;\n- иначе двигатель шагает к цели по одному полушагу; после каждого шага `coils_write` печатает положение и обмотки (функция уже написана); в конце — `at P`. Если двигатель уже в цели, печатается только `at P`.\n\nПосле всех целей обмотки выключаются: `coils_write(0)` и строка `off`.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\nstatic const uint8_t half_step[8] = { 0x1u, 0x5u, 0x4u, 0x6u, 0x2u, 0xAu, 0x8u, 0x9u };\n\nstatic unsigned index_;\nstatic long position;\n\nstatic void coils_write(uint8_t v)\n{\n    printf(\"%4ld  A%c%c B%c%c\\n\", position,\n           (v & 0x1u) ? '+' : ' ', (v & 0x2u) ? '-' : ' ',\n           (v & 0x4u) ? '+' : ' ', (v & 0x8u) ? '-' : ' ');\n}\n\n/* Moves to `target` half-steps, printing every step. */\nstatic void move_to(long target)\n{\n    (void)target;                       /* your code */\n}\n\nint main(void)\n{\n    long target;\n\n    while (scanf(\"%ld\", &target) == 1) {\n        move_to(target);\n    }\n    coils_write(0u);\n    printf(\"off\\n\");\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\nstatic const uint8_t half_step[8] = { 0x1u, 0x5u, 0x4u, 0x6u, 0x2u, 0xAu, 0x8u, 0x9u };\n\nstatic unsigned index_;\nstatic long position;\n\nstatic void coils_write(uint8_t v)\n{\n    printf(\"%4ld  A%c%c B%c%c\\n\", position,\n           (v & 0x1u) ? '+' : ' ', (v & 0x2u) ? '-' : ' ',\n           (v & 0x4u) ? '+' : ' ', (v & 0x8u) ? '-' : ' ');\n}\n\n/* One half-step in direction dir (+1 or -1). */\nstatic void step(int dir)\n{\n    index_ = (index_ + (dir > 0 ? 1u : 7u)) & 7u;\n    position += dir;\n    coils_write(half_step[index_]);\n}\n\n/* Moves to `target` half-steps, printing every step. */\nstatic void move_to(long target)\n{\n    if (target < 0 || target > 400) {\n        printf(\"rejected %ld\\n\", target);\n        return;\n    }\n    while (position != target) {\n        step(target > position ? +1 : -1);\n    }\n    printf(\"at %ld\\n\", position);\n}\n\nint main(void)\n{\n    long target;\n\n    while (scanf(\"%ld\", &target) == 1) {\n        move_to(target);\n    }\n    coils_write(0u);\n    printf(\"off\\n\");\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "3 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "   1  A+  B+\n   2  A   B+\n   3  A - B+\nat 3\n   2  A   B+\n   1  A+  B+\nat 1\n   1  A   B\noff\n"
+      },
+      {
+       "stdin": "0 -5 9 401 9 7\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "at 0\nrejected -5\n   1  A+  B+\n   2  A   B+\n   3  A - B+\n   4  A - B\n   5  A - B -\n   6  A   B -\n   7  A+  B -\n   8  A+  B\n   9  A+  B+\nat 9\nrejected 401\nat 9\n   8  A+  B\n   7  A+  B -\nat 7\n   7  A   B\noff\n"
+      }
+     ],
+     "hints": [
+      "Пока `position != target`, делайте шаг в сторону цели: индекс `+1` или `+7` по модулю 8 (`& 7`), `position` плюс или минус один, `coils_write(half_step[index_])`. Проверку диапазона сделайте до движения."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "require",
+       "re": "half_step\\s*\\[",
+       "text": "Take the coil states from the half_step table"
+      }
+     ]
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-6-8",
+     "title": "Упражнение E6-8. Профиль скорости",
+     "text": "Ввод: `N c0 cmin` — число шагов (1…200), первая и минимальная задержки в микросекундах (`c0 ≥ cmin`).\n\nПостройте задержки всех `N` шагов:\n\n1. **Разгон**: `d[0] = c0`, следующая `c = d[n−1] − 2·d[n−1] / (4n + 1)` (целочисленно). Разгон продолжается, пока новая `c` не меньше `cmin` и число шагов разгона `A` меньше `N / 2` (целочисленно). Если очередная `c` меньше `cmin`, скорость достигнута.\n2. **Движение**: `N − 2A` шагов с задержкой `cmin`, если скорость достигнута, иначе с последней задержкой разгона (или с `c0`, если `A = 0`).\n3. **Торможение**: задержки разгона в обратном порядке.\n\nПечатайте все задержки через пробел, затем строку `accel A, cruise C, total T us`.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\n#define MAX_STEPS 200u\n\nint main(void)\n{\n    unsigned long n, c0, cmin;\n    unsigned long delay[MAX_STEPS];\n\n    if (scanf(\"%lu %lu %lu\", &n, &c0, &cmin) != 3 || n == 0u || n > MAX_STEPS || c0 < cmin) {\n        return 1;\n    }\n    (void)delay;                        /* your code */\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\n#define MAX_STEPS 200u\n\nint main(void)\n{\n    unsigned long n, c0, cmin;\n    unsigned long delay[MAX_STEPS];\n    unsigned long accel = 0u, cruise_delay, total = 0u;\n    int reached = 0;\n\n    if (scanf(\"%lu %lu %lu\", &n, &c0, &cmin) != 3 || n == 0u || n > MAX_STEPS || c0 < cmin) {\n        return 1;\n    }\n    /* the ramp: Austin's approximation of constant acceleration */\n    if (n / 2u > 0u) {\n        delay[0] = c0;\n        accel = 1u;\n        while (accel < n / 2u) {\n            unsigned long prev = delay[accel - 1u];\n            unsigned long c = prev - 2u * prev / (4u * accel + 1u);\n\n            if (c < cmin) {\n                reached = 1;\n                break;\n            }\n            delay[accel] = c;\n            accel++;\n        }\n    }\n    cruise_delay = accel == 0u ? c0 : reached ? cmin : delay[accel - 1u];\n    for (unsigned long i = accel; i < n - accel; i++) {\n        delay[i] = cruise_delay;\n    }\n    for (unsigned long i = 0u; i < accel; i++) {\n        delay[n - 1u - i] = delay[i];   /* braking mirrors the ramp */\n    }\n    for (unsigned long i = 0u; i < n; i++) {\n        printf(i == 0u ? \"%lu\" : \" %lu\", delay[i]);\n        total += delay[i];\n    }\n    printf(\"\\naccel %lu, cruise %lu, total %lu us\\n\", accel, n - 2u * accel, total);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "20 10000 3000\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "10000 6000 4667 3949 3485 3154 3000 3000 3000 3000 3000 3000 3000 3000 3154 3485 3949 4667 6000 10000\naccel 6, cruise 8, total 86510 us\n"
+      },
+      {
+       "stdin": "8 10000 1000\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "10000 6000 4667 3949 3949 4667 6000 10000\naccel 4, cruise 0, total 49232 us\n"
+      },
+      {
+       "stdin": "1 5000 1000\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "5000\naccel 0, cruise 1, total 5000 us\n"
+      },
+      {
+       "stdin": "5 4000 4000\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "4000 4000 4000 4000 4000\naccel 1, cruise 3, total 20000 us\n"
+      }
+     ],
+     "hints": [
+      "Заполняйте `delay[]` в три приёма: разгон от индекса 0, середину — одинаковой задержкой, торможение — копией разгона с конца массива (`delay[n − 1 − i] = delay[i]`). Номер в формуле — номер вычисляемого шага: для `d[1]` это `4·1 + 1 = 5`."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "emb-6-5": {
+   "id": "emb-6-5",
+   "title": "Символьный дисплей HD44780",
+   "summary": "Контроллер HD44780 на четырёх линиях данных: сигналы RS и E, передача байта двумя полубайтами, команды, время выполнения и потерянные команды, инициализация тремя 0x3 из любого состояния, адреса строк, вывод полей без мерцания, свои символы в CGRAM.",
+   "sources": "Jiménez M., Palomera R., Couvertier I. «Introduction to Embedded Systems Using Microcontrollers and the MSP430» (2014), 8.6.6 «Commercial LCD Modules»; White E. «Making Embedded Systems», 2-е изд. (2024), гл. 8 «Putting Together a System» (Pixel Displays, Display Assets); документация Hitachi HD44780U",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nДисплей «16 символов на 2 строки» с контроллером HD44780 или совместимым — самый распространённый текстовый дисплей в приборах. Внутри у контроллера память на 80 символов (DDRAM), знакогенератор с готовым шрифтом и 64 байта для своих символов (CGRAM). Программа посылает ему **команды** и **данные** — коды символов.\n\n## Сигналы\n\n| Линия | Назначение |\n|---|---|\n| `RS` | 0 — команда, 1 — данные (символ) |\n| `R/W` | 0 — запись, 1 — чтение; часто просто соединена с землёй |\n| `E` | строб: контроллер забирает данные по спаду импульса |\n| `D7`…`D0` | данные; в четырёхбитном режиме подключают только `D7`…`D4` |\n\nЧтобы сберечь выводы, обычно подключают только четыре линии данных. Тогда байт передают двумя импульсами `E`: сначала старшие четыре бита, потом младшие.\n\n## Время выполнения\n\nКонтроллер медленный. Обычная команда выполняется около 37 мкс, запись символа — 43 мкс, очистка экрана и возврат курсора — **1,52 мс**. Пока он занят, новые команды он **просто не принимает**: никакой ошибки программа не увидит. Есть два способа не торопиться:\n\n- читать флаг занятости (`BF`, бит `D7` при `RS = 0`, `R/W = 1`) — но для этого нужна линия `R/W` и переключение линий данных на вход;\n- выдерживать **паузы не меньше худшего времени** из документации. При соединённой с землёй `R/W` другого способа нет.\n\n## Модель и драйвер\n\nВ программе ниже `hw_write` — один импульс `E` с четырьмя битами данных, `delay_us` — пауза. Модель контроллера выполняет команды, следит за временем и печатает потерянные полубайты, а `lcd_dump` показывает экран. Символы с кодами 0…7 (свои, из CGRAM) на рисунке экрана показаны цифрами.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n/* ---- the hardware model: HD44780, 16x2, data lines D7..D4 only */\nstatic struct {\n    unsigned long now, busy_until;      /* us */\n    int four_bit, half, sets;           /* half: the high nibble is waiting */\n    uint8_t hold, ac;                   /* ac: the address counter */\n    int cg, display_on;                 /* cg: ac points to CGRAM */\n    char ddram[128];\n    uint8_t cgram[64];\n    unsigned commands, data, clears, lost;\n} lcd;\n\nstatic void delay_us(unsigned long us) { lcd.now += us; }\n\nstatic void execute(uint8_t rs, uint8_t b)\n{\n    unsigned long busy = 37u;\n\n    if (rs != 0u) {\n        lcd.data++;\n        busy = 43u;\n        if (lcd.cg) {\n            lcd.cgram[lcd.ac & 0x3Fu] = (uint8_t)(b & 0x1Fu);\n            lcd.ac = (uint8_t)((lcd.ac + 1u) & 0x3Fu);\n        } else {\n            lcd.ddram[lcd.ac] = (char)b;\n            lcd.ac = (uint8_t)(lcd.ac + 1u);\n            lcd.ac = lcd.ac == 0x28u ? 0x40u : lcd.ac == 0x68u ? 0x00u : lcd.ac;\n        }\n    } else {\n        lcd.commands++;\n        if ((b & 0x80u) != 0u) {                        /* set DDRAM address */\n            lcd.ac = (uint8_t)(b & 0x7Fu);\n            lcd.cg = 0;\n        } else if ((b & 0x40u) != 0u) {                 /* set CGRAM address */\n            lcd.ac = (uint8_t)(b & 0x3Fu);\n            lcd.cg = 1;\n        } else if ((b & 0x20u) != 0u) {                 /* function set */\n            lcd.four_bit = (b & 0x10u) == 0u;\n            lcd.half = 0;\n            busy = lcd.sets == 0 ? 4100u : lcd.sets == 1 ? 100u : 37u;\n            lcd.sets++;\n        } else if ((b & 0x08u) != 0u) {                 /* display on/off */\n            lcd.display_on = (b & 0x04u) != 0u;\n        } else if (b == 0x01u || (b & 0xFEu) == 0x02u) { /* clear, home */\n            if (b == 0x01u) {\n                memset(lcd.ddram, ' ', sizeof lcd.ddram);\n                lcd.clears++;\n            }\n            lcd.ac = 0u;\n            lcd.cg = 0;\n            busy = 1520u;\n        }\n    }\n    lcd.busy_until = lcd.now + busy;\n}\n\n/* One pulse on E with RS and four data bits; it takes 1 us. */\nstatic void hw_write(uint8_t rs, uint8_t nibble)\n{\n    nibble &= 0x0Fu;\n    if (lcd.now < lcd.busy_until) {\n        lcd.lost++;\n        printf(\"  lost: RS=%u nibble %X at %lu us\\n\", (unsigned)rs, (unsigned)nibble, lcd.now);\n    } else if (!lcd.four_bit) {\n        execute(rs, (uint8_t)(nibble << 4));            /* D3..D0 read as 0 */\n    } else if (!lcd.half) {\n        lcd.hold = nibble;\n        lcd.half = 1;\n    } else {\n        lcd.half = 0;\n        execute(rs, (uint8_t)((lcd.hold << 4) | nibble));\n    }\n    lcd.now++;\n}\n\nstatic void hw_power_on(void)\n{\n    memset(&lcd, 0, sizeof lcd);\n    memset(lcd.ddram, ' ', sizeof lcd.ddram);\n    lcd.busy_until = 40000u;            /* the internal reset after power-on */\n}\n\nstatic void lcd_dump(void)\n{\n    printf(\"+----------------+\\n\");\n    for (unsigned row = 0u; row < 2u; row++) {\n        putchar('|');\n        for (unsigned col = 0u; col < 16u; col++) {\n            unsigned char ch = (unsigned char)lcd.ddram[row * 0x40u + col];\n\n            putchar(!lcd.display_on ? ' ' : ch < 8u ? (int)('0' + ch) : (int)ch);\n        }\n        printf(\"|\\n\");\n    }\n    printf(\"+----------------+\\n\");\n    printf(\"commands %u, data %u, clears %u, lost %u, %lu us\\n\",\n           lcd.commands, lcd.data, lcd.clears, lcd.lost, lcd.now);\n}\n\n/* ---- the driver */\n#define LCD_CLEAR 0x01u\n\nstatic void lcd_byte(uint8_t rs, uint8_t b)\n{\n    hw_write(rs, (uint8_t)(b >> 4));    /* the high nibble first */\n    hw_write(rs, (uint8_t)(b & 0x0Fu));\n    delay_us(rs != 0u ? 43u : 37u);\n}\n\nstatic void lcd_cmd(uint8_t c)\n{\n    lcd_byte(0u, c);\n    if (c <= 0x03u) {\n        delay_us(1520u);                /* clear and home are slow */\n    }\n}\n\nstatic void lcd_init(void)\n{\n    delay_us(40000u);\n    hw_write(0u, 0x3u);                 /* \"8-bit\" three times: works from any state */\n    delay_us(4100u);\n    hw_write(0u, 0x3u);\n    delay_us(100u);\n    hw_write(0u, 0x3u);\n    delay_us(37u);\n    hw_write(0u, 0x2u);                 /* now 4-bit */\n    delay_us(37u);\n    lcd_cmd(0x28u);                     /* 4-bit, 2 lines, 5x8 dots */\n    lcd_cmd(0x0Cu);                     /* display on, cursor off */\n    lcd_cmd(LCD_CLEAR);\n    lcd_cmd(0x06u);                     /* the address goes up after each character */\n}\n\nstatic void lcd_goto(unsigned col, unsigned row)\n{\n    lcd_cmd((uint8_t)(0x80u | (row * 0x40u + col)));\n}\n\nstatic void lcd_puts(const char *s)\n{\n    while (*s != '\\0') {\n        lcd_byte(1u, (uint8_t)*s++);\n    }\n}\n\nint main(void)\n{\n    hw_power_on();\n    lcd_init();\n    lcd_puts(\"Hello,\");\n    lcd_goto(5u, 1u);\n    lcd_puts(\"HD44780!\");\n    lcd_dump();\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nВторая строка начинается с адреса `0x40`, а не с 16: память разбита на две строки по 40 символов, из которых видны первые 16. У дисплеев 20×4 строки начинаются с `0x00`, `0x40`, `0x14`, `0x54` — третья строка продолжает первую в памяти.\n\n## Почему три раза 0x3\n\nПосле включения контроллер в восьмибитном режиме. Но микроконтроллер может перезагрузиться, пока дисплей остаётся под питанием — например, по сторожевому таймеру. Тогда контроллер уже в четырёхбитном режиме и, возможно, ждёт второй половины байта. Последовательность `0x3`, `0x3`, `0x3`, `0x2` приводит его в известное состояние из любого из трёх случаев: какой бы полубайт ни ждал контроллер, одна из пар `0x33` или одиночная `0x3` станет командой «восьмибитный режим», и только после этого `0x2` переключит его в четырёхбитный. Если первый `0x3` дополнил чужую половину байта, получится случайная команда — даже медленная очистка; пауза 4,1 мс после него покрывает и её.\n\nПрограмма ниже проверяет это и показывает ещё одну частую ошибку — очистку экрана без паузы:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n/* ---- the hardware model (the same as above, shortened: no CGRAM) */\nstatic struct {\n    unsigned long now, busy_until;\n    int four_bit, half, sets;\n    uint8_t hold, ac;\n    char ddram[128];\n    unsigned lost;\n} lcd;\n\nstatic void delay_us(unsigned long us) { lcd.now += us; }\n\nstatic void execute(uint8_t rs, uint8_t b)\n{\n    unsigned long busy = 37u;\n\n    if (rs != 0u) {\n        busy = 43u;\n        lcd.ddram[lcd.ac] = (char)b;\n        lcd.ac = (uint8_t)((lcd.ac + 1u) & 0x7Fu);\n    } else if ((b & 0x80u) != 0u) {\n        lcd.ac = (uint8_t)(b & 0x7Fu);\n    } else if ((b & 0xE0u) == 0x20u) {\n        lcd.four_bit = (b & 0x10u) == 0u;\n        lcd.half = 0;\n        busy = lcd.sets == 0 ? 4100u : lcd.sets == 1 ? 100u : 37u;\n        lcd.sets++;\n    } else if (b == 0x01u || (b & 0xFEu) == 0x02u) {\n        if (b == 0x01u) {\n            memset(lcd.ddram, ' ', sizeof lcd.ddram);\n        }\n        lcd.ac = 0u;\n        busy = 1520u;\n    }\n    lcd.busy_until = lcd.now + busy;\n}\n\nstatic void hw_write(uint8_t rs, uint8_t nibble)\n{\n    nibble &= 0x0Fu;\n    if (lcd.now < lcd.busy_until) {\n        lcd.lost++;\n    } else if (!lcd.four_bit) {\n        execute(rs, (uint8_t)(nibble << 4));\n    } else if (!lcd.half) {\n        lcd.hold = nibble;\n        lcd.half = 1;\n    } else {\n        lcd.half = 0;\n        execute(rs, (uint8_t)((lcd.hold << 4) | nibble));\n    }\n    lcd.now++;\n}\n\n/* state: 0 = power-on, 1 = 4-bit, 2 = 4-bit with a high nibble waiting */\nstatic void hw_start(int state)\n{\n    memset(&lcd, 0, sizeof lcd);\n    memset(lcd.ddram, ' ', sizeof lcd.ddram);\n    if (state == 0) {\n        lcd.busy_until = 40000u;\n    } else {\n        lcd.sets = 2;                   /* it was set up long ago */\n        lcd.four_bit = 1;\n        lcd.half = state == 2;\n        lcd.hold = 0x4u;\n    }\n}\n\n/* Prints the first line; bytes that are not printable ASCII are shown as '?'. */\nstatic void show(const char *name)\n{\n    printf(\"%-13s |\", name);\n    for (unsigned i = 0u; i < 16u; i++) {\n        unsigned char c = (unsigned char)lcd.ddram[i];\n\n        putchar(c >= 32u && c < 127u ? (int)c : '?');\n    }\n    printf(\"| lost %u\\n\", lcd.lost);\n}\n\n/* ---- the driver */\nstatic void lcd_byte(uint8_t rs, uint8_t b)\n{\n    hw_write(rs, (uint8_t)(b >> 4));\n    hw_write(rs, (uint8_t)(b & 0x0Fu));\n    delay_us(rs != 0u ? 43u : 37u);\n}\n\nstatic void lcd_puts(const char *s)\n{\n    while (*s != '\\0') {\n        lcd_byte(1u, (uint8_t)*s++);\n    }\n}\n\nstatic void lcd_init(void)\n{\n    delay_us(40000u);\n    hw_write(0u, 0x3u);\n    delay_us(4100u);\n    hw_write(0u, 0x3u);\n    delay_us(100u);\n    hw_write(0u, 0x3u);\n    delay_us(37u);\n    hw_write(0u, 0x2u);\n    delay_us(37u);\n    lcd_byte(0u, 0x28u);\n    lcd_byte(0u, 0x01u);\n    delay_us(1520u);\n}\n\nint main(void)\n{\n    static const char *const names[3] = { \"power-on\", \"4-bit\", \"half a byte\" };\n\n    for (int state = 0; state < 3; state++) {\n        hw_start(state);\n        lcd_init();\n        lcd_puts(\"Ready\");\n        show(names[state]);\n    }\n    hw_start(0);\n    lcd_init();\n    lcd_puts(\"Old text\");\n    lcd_byte(0u, 0x01u);                /* clear, but no 1.52 ms pause */\n    lcd_puts(\"New text\");\n    show(\"no pause\");\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nВо всех трёх начальных состояниях на экране `Ready`. А после очистки без паузы все 16 полубайтов нового текста пришли, пока контроллер ещё очищал экран, и пропали: экран пуст, хотя программа ни одной ошибки не получила. Будь текст длиннее, конец занятости мог бы прийтись между двумя половинами байта — тогда контроллер начал бы собирать символы из чужих половинок, и на экране появился бы мусор.\n\n## Поля без мерцания\n\nОчистка экрана перед каждым обновлением — частая причина мерцания: на 1,5 мс экран пустеет, а потом заполняется заново. Лучше держать на экране **постоянные поля**: перейти в начало поля и записать его на всю ширину, дополнив пробелами. Тогда «9» на месте «10» не оставит лишний «0» — это упражнение E6-9. Разметку экрана (где какое поле) White советует держать в данных отдельно от кода, который их заполняет.\n\n## Свои символы\n\nВ CGRAM помещаются восемь символов 5×8 точек, коды 0…7. Символ — 8 байтов, по одному на строку точек, используются младшие 5 битов, бит 4 — левая точка. Запись: команда `0x40 | (код << 3)` ставит счётчик адреса в CGRAM, потом 8 байтов данных. После этого **обязательно** снова задать адрес DDRAM командой `0x80 | адрес`, иначе следующий текст тоже уйдёт в CGRAM и испортит символы. Так рисуют индикатор уровня, значки батареи, буквы, которых нет в шрифте, — например, кириллицу на дисплеях без русского знакогенератора.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Что делает контроллер HD44780 с командой, пришедшей, пока он занят?",
+       "code": "",
+       "options": [
+        {
+         "text": "не принимает её, а программа об этом не узнаёт",
+         "ok": true
+        },
+        {
+         "text": "ставит в очередь",
+         "ok": false
+        },
+        {
+         "text": "выдаёт ошибку на линии R/W",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Сколько длится очистка экрана по документации?",
+       "code": "",
+       "options": [
+        {
+         "text": "1,52 мс",
+         "ok": true
+        },
+        {
+         "text": "37 мкс",
+         "ok": false
+        },
+        {
+         "text": "43 мкс",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему инициализация начинается с трёх полубайтов 0x3?",
+       "code": "",
+       "options": [
+        {
+         "text": "они приводят контроллер к восьмибитному режиму из любого состояния, даже если он ждал половину байта",
+         "ok": true
+        },
+        {
+         "text": "так контроллер проверяет линии данных",
+         "ok": false
+        },
+        {
+         "text": "три раза нужно, чтобы прогреть жидкие кристаллы",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "С какого адреса DDRAM начинается вторая строка дисплея 16×2?",
+       "code": "",
+       "options": [
+        {
+         "text": "0x40",
+         "ok": true
+        },
+        {
+         "text": "0x10",
+         "ok": false
+        },
+        {
+         "text": "0x20",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-6-9",
+     "title": "Упражнение E6-9. Поля на экране",
+     "text": "Модель и драйвер из урока уже написаны. Напишите две функции:\n\n- `lcd_goto(col, row)` — команда `0x80 | адрес`, вторая строка начинается с `0x40`;\n- `lcd_field(col, row, width, text)` — записывает текст в поле шириной `width` с позиции `col` строки `row`: текст слева, остаток поля — пробелы, лишние символы текста отбрасываются. Ничего не пишется за 16-й столбец; если `col ≥ 16`, функция не делает ничего.\n\nОчищать экран нельзя: модель считает очистки. Ввод: строки `col row width text` (`text` без пробелов, `_` в нём означает пробел — так уже сделано в `main`). После всех строк печатается экран.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n/* ---- the hardware model: HD44780, 16x2, data lines D7..D4 only */\nstatic struct {\n    unsigned long now, busy_until;\n    int four_bit, half, sets;\n    uint8_t hold, ac;\n    int cg, display_on;\n    char ddram[128];\n    uint8_t cgram[64];\n    unsigned commands, data, clears, lost;\n} lcd;\n\nstatic void delay_us(unsigned long us) { lcd.now += us; }\n\nstatic void execute(uint8_t rs, uint8_t b)\n{\n    unsigned long busy = 37u;\n\n    if (rs != 0u) {\n        lcd.data++;\n        busy = 43u;\n        if (lcd.cg) {\n            lcd.cgram[lcd.ac & 0x3Fu] = (uint8_t)(b & 0x1Fu);\n            lcd.ac = (uint8_t)((lcd.ac + 1u) & 0x3Fu);\n        } else {\n            lcd.ddram[lcd.ac] = (char)b;\n            lcd.ac = (uint8_t)(lcd.ac + 1u);\n            lcd.ac = lcd.ac == 0x28u ? 0x40u : lcd.ac == 0x68u ? 0x00u : lcd.ac;\n        }\n    } else {\n        lcd.commands++;\n        if ((b & 0x80u) != 0u) {\n            lcd.ac = (uint8_t)(b & 0x7Fu);\n            lcd.cg = 0;\n        } else if ((b & 0x40u) != 0u) {\n            lcd.ac = (uint8_t)(b & 0x3Fu);\n            lcd.cg = 1;\n        } else if ((b & 0x20u) != 0u) {\n            lcd.four_bit = (b & 0x10u) == 0u;\n            lcd.half = 0;\n            busy = lcd.sets == 0 ? 4100u : lcd.sets == 1 ? 100u : 37u;\n            lcd.sets++;\n        } else if ((b & 0x08u) != 0u) {\n            lcd.display_on = (b & 0x04u) != 0u;\n        } else if (b == 0x01u || (b & 0xFEu) == 0x02u) {\n            if (b == 0x01u) {\n                memset(lcd.ddram, ' ', sizeof lcd.ddram);\n                lcd.clears++;\n            }\n            lcd.ac = 0u;\n            lcd.cg = 0;\n            busy = 1520u;\n        }\n    }\n    lcd.busy_until = lcd.now + busy;\n}\n\nstatic void hw_write(uint8_t rs, uint8_t nibble)\n{\n    nibble &= 0x0Fu;\n    if (lcd.now < lcd.busy_until) {\n        lcd.lost++;\n    } else if (!lcd.four_bit) {\n        execute(rs, (uint8_t)(nibble << 4));\n    } else if (!lcd.half) {\n        lcd.hold = nibble;\n        lcd.half = 1;\n    } else {\n        lcd.half = 0;\n        execute(rs, (uint8_t)((lcd.hold << 4) | nibble));\n    }\n    lcd.now++;\n}\n\nstatic void hw_power_on(void)\n{\n    memset(&lcd, 0, sizeof lcd);\n    memset(lcd.ddram, ' ', sizeof lcd.ddram);\n    lcd.busy_until = 40000u;\n}\n\nstatic void lcd_dump(void)\n{\n    printf(\"+----------------+\\n\");\n    for (unsigned row = 0u; row < 2u; row++) {\n        putchar('|');\n        for (unsigned col = 0u; col < 16u; col++) {\n            unsigned char ch = (unsigned char)lcd.ddram[row * 0x40u + col];\n\n            putchar(!lcd.display_on ? ' ' : ch < 8u ? (int)('0' + ch) : (int)ch);\n        }\n        printf(\"|\\n\");\n    }\n    printf(\"+----------------+\\n\");\n    printf(\"commands %u, data %u, clears %u, lost %u\\n\", lcd.commands, lcd.data, lcd.clears, lcd.lost);\n}\n\n/* ---- the driver */\n#define LCD_CLEAR 0x01u\n\nstatic void lcd_byte(uint8_t rs, uint8_t b)\n{\n    hw_write(rs, (uint8_t)(b >> 4));\n    hw_write(rs, (uint8_t)(b & 0x0Fu));\n    delay_us(rs != 0u ? 43u : 37u);\n}\n\nstatic void lcd_cmd(uint8_t c)\n{\n    lcd_byte(0u, c);\n    if (c <= 0x03u) {\n        delay_us(1520u);\n    }\n}\n\nstatic void lcd_init(void)\n{\n    delay_us(40000u);\n    hw_write(0u, 0x3u);\n    delay_us(4100u);\n    hw_write(0u, 0x3u);\n    delay_us(100u);\n    hw_write(0u, 0x3u);\n    delay_us(37u);\n    hw_write(0u, 0x2u);\n    delay_us(37u);\n    lcd_cmd(0x28u);\n    lcd_cmd(0x0Cu);\n    lcd_cmd(LCD_CLEAR);\n    lcd_cmd(0x06u);\n}\n\nstatic void lcd_goto(unsigned col, unsigned row)\n{\n    (void)col;\n    (void)row;                          /* your code */\n}\n\n/* Writes `text` into a field of `width` characters, padded with spaces. */\nstatic void lcd_field(unsigned col, unsigned row, unsigned width, const char *text)\n{\n    (void)col;\n    (void)row;\n    (void)width;\n    (void)text;                         /* your code */\n}\n\nint main(void)\n{\n    unsigned col, row, width;\n    char text[40];\n\n    hw_power_on();\n    lcd_init();\n    while (scanf(\"%u %u %u %39s\", &col, &row, &width, text) == 4) {\n        for (char *p = text; *p != '\\0'; p++) {\n            if (*p == '_') {\n                *p = ' ';\n            }\n        }\n        lcd_field(col, row % 2u, width, text);\n    }\n    lcd_dump();\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n/* ---- the hardware model: HD44780, 16x2, data lines D7..D4 only */\nstatic struct {\n    unsigned long now, busy_until;\n    int four_bit, half, sets;\n    uint8_t hold, ac;\n    int cg, display_on;\n    char ddram[128];\n    uint8_t cgram[64];\n    unsigned commands, data, clears, lost;\n} lcd;\n\nstatic void delay_us(unsigned long us) { lcd.now += us; }\n\nstatic void execute(uint8_t rs, uint8_t b)\n{\n    unsigned long busy = 37u;\n\n    if (rs != 0u) {\n        lcd.data++;\n        busy = 43u;\n        if (lcd.cg) {\n            lcd.cgram[lcd.ac & 0x3Fu] = (uint8_t)(b & 0x1Fu);\n            lcd.ac = (uint8_t)((lcd.ac + 1u) & 0x3Fu);\n        } else {\n            lcd.ddram[lcd.ac] = (char)b;\n            lcd.ac = (uint8_t)(lcd.ac + 1u);\n            lcd.ac = lcd.ac == 0x28u ? 0x40u : lcd.ac == 0x68u ? 0x00u : lcd.ac;\n        }\n    } else {\n        lcd.commands++;\n        if ((b & 0x80u) != 0u) {\n            lcd.ac = (uint8_t)(b & 0x7Fu);\n            lcd.cg = 0;\n        } else if ((b & 0x40u) != 0u) {\n            lcd.ac = (uint8_t)(b & 0x3Fu);\n            lcd.cg = 1;\n        } else if ((b & 0x20u) != 0u) {\n            lcd.four_bit = (b & 0x10u) == 0u;\n            lcd.half = 0;\n            busy = lcd.sets == 0 ? 4100u : lcd.sets == 1 ? 100u : 37u;\n            lcd.sets++;\n        } else if ((b & 0x08u) != 0u) {\n            lcd.display_on = (b & 0x04u) != 0u;\n        } else if (b == 0x01u || (b & 0xFEu) == 0x02u) {\n            if (b == 0x01u) {\n                memset(lcd.ddram, ' ', sizeof lcd.ddram);\n                lcd.clears++;\n            }\n            lcd.ac = 0u;\n            lcd.cg = 0;\n            busy = 1520u;\n        }\n    }\n    lcd.busy_until = lcd.now + busy;\n}\n\nstatic void hw_write(uint8_t rs, uint8_t nibble)\n{\n    nibble &= 0x0Fu;\n    if (lcd.now < lcd.busy_until) {\n        lcd.lost++;\n    } else if (!lcd.four_bit) {\n        execute(rs, (uint8_t)(nibble << 4));\n    } else if (!lcd.half) {\n        lcd.hold = nibble;\n        lcd.half = 1;\n    } else {\n        lcd.half = 0;\n        execute(rs, (uint8_t)((lcd.hold << 4) | nibble));\n    }\n    lcd.now++;\n}\n\nstatic void hw_power_on(void)\n{\n    memset(&lcd, 0, sizeof lcd);\n    memset(lcd.ddram, ' ', sizeof lcd.ddram);\n    lcd.busy_until = 40000u;\n}\n\nstatic void lcd_dump(void)\n{\n    printf(\"+----------------+\\n\");\n    for (unsigned row = 0u; row < 2u; row++) {\n        putchar('|');\n        for (unsigned col = 0u; col < 16u; col++) {\n            unsigned char ch = (unsigned char)lcd.ddram[row * 0x40u + col];\n\n            putchar(!lcd.display_on ? ' ' : ch < 8u ? (int)('0' + ch) : (int)ch);\n        }\n        printf(\"|\\n\");\n    }\n    printf(\"+----------------+\\n\");\n    printf(\"commands %u, data %u, clears %u, lost %u\\n\", lcd.commands, lcd.data, lcd.clears, lcd.lost);\n}\n\n/* ---- the driver */\n#define LCD_CLEAR 0x01u\n\nstatic void lcd_byte(uint8_t rs, uint8_t b)\n{\n    hw_write(rs, (uint8_t)(b >> 4));\n    hw_write(rs, (uint8_t)(b & 0x0Fu));\n    delay_us(rs != 0u ? 43u : 37u);\n}\n\nstatic void lcd_cmd(uint8_t c)\n{\n    lcd_byte(0u, c);\n    if (c <= 0x03u) {\n        delay_us(1520u);\n    }\n}\n\nstatic void lcd_init(void)\n{\n    delay_us(40000u);\n    hw_write(0u, 0x3u);\n    delay_us(4100u);\n    hw_write(0u, 0x3u);\n    delay_us(100u);\n    hw_write(0u, 0x3u);\n    delay_us(37u);\n    hw_write(0u, 0x2u);\n    delay_us(37u);\n    lcd_cmd(0x28u);\n    lcd_cmd(0x0Cu);\n    lcd_cmd(LCD_CLEAR);\n    lcd_cmd(0x06u);\n}\n\nstatic void lcd_goto(unsigned col, unsigned row)\n{\n    lcd_cmd((uint8_t)(0x80u | (row * 0x40u + col)));\n}\n\n/* Writes `text` into a field of `width` characters, padded with spaces. */\nstatic void lcd_field(unsigned col, unsigned row, unsigned width, const char *text)\n{\n    if (col >= 16u) {\n        return;\n    }\n    if (width > 16u - col) {\n        width = 16u - col;              /* never past the visible line */\n    }\n    lcd_goto(col, row);\n    for (unsigned i = 0u; i < width; i++) {\n        char c = ' ';\n\n        if (*text != '\\0') {\n            c = *text++;\n        }\n        lcd_byte(1u, (uint8_t)c);\n    }\n}\n\nint main(void)\n{\n    unsigned col, row, width;\n    char text[40];\n\n    hw_power_on();\n    lcd_init();\n    while (scanf(\"%u %u %u %39s\", &col, &row, &width, text) == 4) {\n        for (char *p = text; *p != '\\0'; p++) {\n            if (*p == '_') {\n                *p = ' ';\n            }\n        }\n        lcd_field(col, row % 2u, width, text);\n    }\n    lcd_dump();\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "0 0 5 Temp: 6 0 4 10 6 0 4 9 0 1 16 Ready\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "+----------------+\n|Temp: 9         |\n|Ready           |\n+----------------+\ncommands 12, data 29, clears 1, lost 0\n"
+      },
+      {
+       "stdin": "12 1 8 overflow 16 0 3 abc 0 0 3 abcdef 3 0 2 xy_z\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "+----------------+\n|abcxy           |\n|            over|\n+----------------+\ncommands 11, data 9, clears 1, lost 0\n"
+      }
+     ],
+     "hints": [
+      "Адрес — `row * 0x40 + col`. В `lcd_field` сначала проверьте `col` и урежьте `width` до `16 − col`, потом `lcd_goto` и ровно `width` вызовов `lcd_byte(1, …)`: символ текста, пока он не кончился, потом пробелы."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-6-10",
+     "title": "Упражнение E6-10. Индикатор уровня",
+     "text": "Нарисуйте на второй строке полосу уровня от 0 до 80: 16 клеток по 5 столбцов точек.\n\n1. `lcd_define(code, rows)` — записывает символ с кодом `code` (0…7) в CGRAM: команда `0x40 | (code << 3)`, затем 8 байтов `rows`.\n2. В `bar_init()` определите символы 1…5: у символа `k` горят `k` **левых** столбцов во всех 8 строках (бит 4 — левый столбец, в символе 5 горят все).\n3. `bar(level)` пишет первую строку `level NN` (поле на 16 символов, `NN` — число, как печатает `%u`) и вторую: `level / 5` полных клеток (символ 5), затем клетка с символом `level % 5`, если остаток не 0, остальное — пробелы.\n\nВвод — уровни, по одному числу. После каждого `bar` программа печатает экран (свои символы показаны цифрами), в конце — байты символов 1…5.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n/* ---- the hardware model: HD44780, 16x2, data lines D7..D4 only */\nstatic struct {\n    unsigned long now, busy_until;\n    int four_bit, half, sets;\n    uint8_t hold, ac;\n    int cg, display_on;\n    char ddram[128];\n    uint8_t cgram[64];\n    unsigned commands, data, clears, lost;\n} lcd;\n\nstatic void delay_us(unsigned long us) { lcd.now += us; }\n\nstatic void execute(uint8_t rs, uint8_t b)\n{\n    unsigned long busy = 37u;\n\n    if (rs != 0u) {\n        lcd.data++;\n        busy = 43u;\n        if (lcd.cg) {\n            lcd.cgram[lcd.ac & 0x3Fu] = (uint8_t)(b & 0x1Fu);\n            lcd.ac = (uint8_t)((lcd.ac + 1u) & 0x3Fu);\n        } else {\n            lcd.ddram[lcd.ac] = (char)b;\n            lcd.ac = (uint8_t)(lcd.ac + 1u);\n            lcd.ac = lcd.ac == 0x28u ? 0x40u : lcd.ac == 0x68u ? 0x00u : lcd.ac;\n        }\n    } else {\n        lcd.commands++;\n        if ((b & 0x80u) != 0u) {\n            lcd.ac = (uint8_t)(b & 0x7Fu);\n            lcd.cg = 0;\n        } else if ((b & 0x40u) != 0u) {\n            lcd.ac = (uint8_t)(b & 0x3Fu);\n            lcd.cg = 1;\n        } else if ((b & 0x20u) != 0u) {\n            lcd.four_bit = (b & 0x10u) == 0u;\n            lcd.half = 0;\n            busy = lcd.sets == 0 ? 4100u : lcd.sets == 1 ? 100u : 37u;\n            lcd.sets++;\n        } else if ((b & 0x08u) != 0u) {\n            lcd.display_on = (b & 0x04u) != 0u;\n        } else if (b == 0x01u || (b & 0xFEu) == 0x02u) {\n            if (b == 0x01u) {\n                memset(lcd.ddram, ' ', sizeof lcd.ddram);\n                lcd.clears++;\n            }\n            lcd.ac = 0u;\n            lcd.cg = 0;\n            busy = 1520u;\n        }\n    }\n    lcd.busy_until = lcd.now + busy;\n}\n\nstatic void hw_write(uint8_t rs, uint8_t nibble)\n{\n    nibble &= 0x0Fu;\n    if (lcd.now < lcd.busy_until) {\n        lcd.lost++;\n    } else if (!lcd.four_bit) {\n        execute(rs, (uint8_t)(nibble << 4));\n    } else if (!lcd.half) {\n        lcd.hold = nibble;\n        lcd.half = 1;\n    } else {\n        lcd.half = 0;\n        execute(rs, (uint8_t)((lcd.hold << 4) | nibble));\n    }\n    lcd.now++;\n}\n\nstatic void hw_power_on(void)\n{\n    memset(&lcd, 0, sizeof lcd);\n    memset(lcd.ddram, ' ', sizeof lcd.ddram);\n    lcd.busy_until = 40000u;\n}\n\nstatic void lcd_dump(void)\n{\n    printf(\"+----------------+\\n\");\n    for (unsigned row = 0u; row < 2u; row++) {\n        putchar('|');\n        for (unsigned col = 0u; col < 16u; col++) {\n            unsigned char ch = (unsigned char)lcd.ddram[row * 0x40u + col];\n\n            putchar(!lcd.display_on ? ' ' : ch < 8u ? (int)('0' + ch) : (int)ch);\n        }\n        printf(\"|\\n\");\n    }\n    printf(\"+----------------+\\n\");\n}\n\n/* ---- the driver */\n#define LCD_CLEAR 0x01u\n\nstatic void lcd_byte(uint8_t rs, uint8_t b)\n{\n    hw_write(rs, (uint8_t)(b >> 4));\n    hw_write(rs, (uint8_t)(b & 0x0Fu));\n    delay_us(rs != 0u ? 43u : 37u);\n}\n\nstatic void lcd_cmd(uint8_t c)\n{\n    lcd_byte(0u, c);\n    if (c <= 0x03u) {\n        delay_us(1520u);\n    }\n}\n\nstatic void lcd_init(void)\n{\n    delay_us(40000u);\n    hw_write(0u, 0x3u);\n    delay_us(4100u);\n    hw_write(0u, 0x3u);\n    delay_us(100u);\n    hw_write(0u, 0x3u);\n    delay_us(37u);\n    hw_write(0u, 0x2u);\n    delay_us(37u);\n    lcd_cmd(0x28u);\n    lcd_cmd(0x0Cu);\n    lcd_cmd(LCD_CLEAR);\n    lcd_cmd(0x06u);\n}\n\nstatic void lcd_goto(unsigned col, unsigned row)\n{\n    lcd_cmd((uint8_t)(0x80u | (row * 0x40u + col)));\n}\n\n/* Writes the 8 rows of custom character `code` (0..7) to CGRAM. */\nstatic void lcd_define(unsigned code, const uint8_t rows[8])\n{\n    (void)code;\n    (void)rows;                         /* your code */\n}\n\nstatic void bar_init(void)\n{\n    /* your code: characters 1..5 */\n}\n\nstatic void bar(unsigned level)\n{\n    (void)level;                        /* your code */\n}\n\nint main(void)\n{\n    unsigned level;\n\n    hw_power_on();\n    lcd_init();\n    bar_init();\n    while (scanf(\"%u\", &level) == 1) {\n        bar(level > 80u ? 80u : level);\n        lcd_dump();\n    }\n    for (unsigned code = 1u; code <= 5u; code++) {\n        printf(\"char %u:\", code);\n        for (unsigned r = 0u; r < 8u; r++) {\n            printf(\" %02X\", (unsigned)lcd.cgram[code * 8u + r]);\n        }\n        putchar('\\n');\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n/* ---- the hardware model: HD44780, 16x2, data lines D7..D4 only */\nstatic struct {\n    unsigned long now, busy_until;\n    int four_bit, half, sets;\n    uint8_t hold, ac;\n    int cg, display_on;\n    char ddram[128];\n    uint8_t cgram[64];\n    unsigned commands, data, clears, lost;\n} lcd;\n\nstatic void delay_us(unsigned long us) { lcd.now += us; }\n\nstatic void execute(uint8_t rs, uint8_t b)\n{\n    unsigned long busy = 37u;\n\n    if (rs != 0u) {\n        lcd.data++;\n        busy = 43u;\n        if (lcd.cg) {\n            lcd.cgram[lcd.ac & 0x3Fu] = (uint8_t)(b & 0x1Fu);\n            lcd.ac = (uint8_t)((lcd.ac + 1u) & 0x3Fu);\n        } else {\n            lcd.ddram[lcd.ac] = (char)b;\n            lcd.ac = (uint8_t)(lcd.ac + 1u);\n            lcd.ac = lcd.ac == 0x28u ? 0x40u : lcd.ac == 0x68u ? 0x00u : lcd.ac;\n        }\n    } else {\n        lcd.commands++;\n        if ((b & 0x80u) != 0u) {\n            lcd.ac = (uint8_t)(b & 0x7Fu);\n            lcd.cg = 0;\n        } else if ((b & 0x40u) != 0u) {\n            lcd.ac = (uint8_t)(b & 0x3Fu);\n            lcd.cg = 1;\n        } else if ((b & 0x20u) != 0u) {\n            lcd.four_bit = (b & 0x10u) == 0u;\n            lcd.half = 0;\n            busy = lcd.sets == 0 ? 4100u : lcd.sets == 1 ? 100u : 37u;\n            lcd.sets++;\n        } else if ((b & 0x08u) != 0u) {\n            lcd.display_on = (b & 0x04u) != 0u;\n        } else if (b == 0x01u || (b & 0xFEu) == 0x02u) {\n            if (b == 0x01u) {\n                memset(lcd.ddram, ' ', sizeof lcd.ddram);\n                lcd.clears++;\n            }\n            lcd.ac = 0u;\n            lcd.cg = 0;\n            busy = 1520u;\n        }\n    }\n    lcd.busy_until = lcd.now + busy;\n}\n\nstatic void hw_write(uint8_t rs, uint8_t nibble)\n{\n    nibble &= 0x0Fu;\n    if (lcd.now < lcd.busy_until) {\n        lcd.lost++;\n    } else if (!lcd.four_bit) {\n        execute(rs, (uint8_t)(nibble << 4));\n    } else if (!lcd.half) {\n        lcd.hold = nibble;\n        lcd.half = 1;\n    } else {\n        lcd.half = 0;\n        execute(rs, (uint8_t)((lcd.hold << 4) | nibble));\n    }\n    lcd.now++;\n}\n\nstatic void hw_power_on(void)\n{\n    memset(&lcd, 0, sizeof lcd);\n    memset(lcd.ddram, ' ', sizeof lcd.ddram);\n    lcd.busy_until = 40000u;\n}\n\nstatic void lcd_dump(void)\n{\n    printf(\"+----------------+\\n\");\n    for (unsigned row = 0u; row < 2u; row++) {\n        putchar('|');\n        for (unsigned col = 0u; col < 16u; col++) {\n            unsigned char ch = (unsigned char)lcd.ddram[row * 0x40u + col];\n\n            putchar(!lcd.display_on ? ' ' : ch < 8u ? (int)('0' + ch) : (int)ch);\n        }\n        printf(\"|\\n\");\n    }\n    printf(\"+----------------+\\n\");\n}\n\n/* ---- the driver */\n#define LCD_CLEAR 0x01u\n\nstatic void lcd_byte(uint8_t rs, uint8_t b)\n{\n    hw_write(rs, (uint8_t)(b >> 4));\n    hw_write(rs, (uint8_t)(b & 0x0Fu));\n    delay_us(rs != 0u ? 43u : 37u);\n}\n\nstatic void lcd_cmd(uint8_t c)\n{\n    lcd_byte(0u, c);\n    if (c <= 0x03u) {\n        delay_us(1520u);\n    }\n}\n\nstatic void lcd_init(void)\n{\n    delay_us(40000u);\n    hw_write(0u, 0x3u);\n    delay_us(4100u);\n    hw_write(0u, 0x3u);\n    delay_us(100u);\n    hw_write(0u, 0x3u);\n    delay_us(37u);\n    hw_write(0u, 0x2u);\n    delay_us(37u);\n    lcd_cmd(0x28u);\n    lcd_cmd(0x0Cu);\n    lcd_cmd(LCD_CLEAR);\n    lcd_cmd(0x06u);\n}\n\nstatic void lcd_goto(unsigned col, unsigned row)\n{\n    lcd_cmd((uint8_t)(0x80u | (row * 0x40u + col)));\n}\n\n/* Writes the 8 rows of custom character `code` (0..7) to CGRAM. */\nstatic void lcd_define(unsigned code, const uint8_t rows[8])\n{\n    lcd_cmd((uint8_t)(0x40u | ((code & 7u) << 3)));\n    for (unsigned r = 0u; r < 8u; r++) {\n        lcd_byte(1u, rows[r]);\n    }\n    lcd_goto(0u, 0u);                   /* back to DDRAM */\n}\n\nstatic void bar_init(void)\n{\n    for (unsigned k = 1u; k <= 5u; k++) {\n        uint8_t rows[8];\n\n        memset(rows, (int)((0x1Fu << (5u - k)) & 0x1Fu), sizeof rows);\n        lcd_define(k, rows);\n    }\n}\n\nstatic void bar(unsigned level)\n{\n    char text[17];\n    unsigned full = level / 5u, rest = level % 5u;\n\n    snprintf(text, sizeof text, \"level %-10u\", level);\n    lcd_goto(0u, 0u);\n    for (unsigned i = 0u; i < 16u; i++) {\n        lcd_byte(1u, (uint8_t)text[i]);\n    }\n    lcd_goto(0u, 1u);\n    for (unsigned i = 0u; i < 16u; i++) {\n        uint8_t c = ' ';\n\n        if (i < full) {\n            c = 5u;\n        } else if (i == full && rest != 0u) {\n            c = (uint8_t)rest;\n        }\n        lcd_byte(1u, c);\n    }\n}\n\nint main(void)\n{\n    unsigned level;\n\n    hw_power_on();\n    lcd_init();\n    bar_init();\n    while (scanf(\"%u\", &level) == 1) {\n        bar(level > 80u ? 80u : level);\n        lcd_dump();\n    }\n    for (unsigned code = 1u; code <= 5u; code++) {\n        printf(\"char %u:\", code);\n        for (unsigned r = 0u; r < 8u; r++) {\n            printf(\" %02X\", (unsigned)lcd.cgram[code * 8u + r]);\n        }\n        putchar('\\n');\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "0 23\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "+----------------+\n|level 0         |\n|                |\n+----------------+\n+----------------+\n|level 23        |\n|55553           |\n+----------------+\nchar 1: 10 10 10 10 10 10 10 10\nchar 2: 18 18 18 18 18 18 18 18\nchar 3: 1C 1C 1C 1C 1C 1C 1C 1C\nchar 4: 1E 1E 1E 1E 1E 1E 1E 1E\nchar 5: 1F 1F 1F 1F 1F 1F 1F 1F\n"
+      },
+      {
+       "stdin": "80 4 77\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "+----------------+\n|level 80        |\n|5555555555555555|\n+----------------+\n+----------------+\n|level 4         |\n|4               |\n+----------------+\n+----------------+\n|level 77        |\n|5555555555555552|\n+----------------+\nchar 1: 10 10 10 10 10 10 10 10\nchar 2: 18 18 18 18 18 18 18 18\nchar 3: 1C 1C 1C 1C 1C 1C 1C 1C\nchar 4: 1E 1E 1E 1E 1E 1E 1E 1E\nchar 5: 1F 1F 1F 1F 1F 1F 1F 1F\n"
+      }
+     ],
+     "hints": [
+      "Байт строки символа `k` — `(0x1F << (5 − k)) & 0x1F`: для 1 это `0x10`, для 5 — `0x1F`. После записи в CGRAM задайте адрес DDRAM, иначе текст уйдёт в символы. В `bar` пишите обе строки целиком, по 16 символов: так старые клетки затрутся сами."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "emb-6-6": {
+   "id": "emb-6-6",
+   "title": "Синус и корень без плавающей точки",
+   "summary": "Угол в двоичных единицах, таблица четверти периода синуса и симметрия, линейная интерполяция и её точность, генератор на аккумуляторе фазы (DDS) и двухтональный сигнал DTMF, целый квадратный корень по битам и сравнение квадратов вместо корня.",
+   "sources": "White E. «Making Embedded Systems», 2-е изд. (2024), гл. 12 «Math» (Taylor Series, Lookup Tables, Fake Floating-Point Numbers); Jiménez M., Palomera R., Couvertier I. «Introduction to Embedded Systems Using Microcontrollers and the MSP430» (2014), гл. 2 «Number Systems and Data Formats»",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nУстройствам из прошлых уроков нужна математика: синус для микрошага двигателя и для звука, корень для модуля вектора акселерометра. На микроконтроллере без блока плавающей точки `sin()` из `<math.h>` занимает тысячи тактов и килобайты флеша. Урок [Эффективный код](#/l/emb-2-5) уже показал фиксированную точку и таблицу термистора; здесь — приёмы для периодических функций и корня.\n\n## Угол в двоичных единицах\n\nУгол удобно мерить не в градусах и не в радианах, а в долях оборота, где **полный оборот — степень двойки**. Здесь оборот — 1024 единицы: четверть — 256, 1 единица ≈ 0,35°. Переполнение такого угла бесплатно и правильно: `(angle + step) & 1023` — это тот же угол плюс шаг по кругу. Для 16-битного угла с оборотом 65536 не нужна даже маска: `uint16_t` переполняется сам.\n\n## Таблица четверти периода\n\nСинус симметричен: вторая четверть — зеркало первой, вторая половина — первая со знаком минус. Поэтому в таблице достаточно четверти: от 0 до 90°. Значения — в формате Q15, `32767` соответствует 1,0.\n\nМежду узлами таблицы значение получают **линейной интерполяцией**: берут два соседних узла и делят отрезок пропорционально. Программа сравнивает таблицу без интерполяции и с ней с точным `sin()` по всем 1024 углам:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n#include <math.h>\n\n/* sin(i * 90 / 64 degrees) in Q15, i = 0..64 */\nstatic const int16_t quarter[65] = {\n    0, 804, 1608, 2410, 3212, 4011, 4808, 5602,\n    6393, 7179, 7962, 8739, 9512, 10278, 11039, 11793,\n    12539, 13279, 14010, 14732, 15446, 16151, 16846, 17530,\n    18204, 18868, 19519, 20159, 20787, 21403, 22005, 22594,\n    23170, 23731, 24279, 24811, 25329, 25832, 26319, 26790,\n    27245, 27683, 28105, 28510, 28898, 29268, 29621, 29956,\n    30273, 30571, 30852, 31113, 31356, 31580, 31785, 31971,\n    32137, 32285, 32412, 32521, 32609, 32678, 32728, 32757,\n    32767,\n};\n\n/* sin of `angle` (1024 = a full turn) in Q15; interpolate = 0 takes the lower node. */\nstatic int32_t isin(unsigned angle, int interpolate)\n{\n    unsigned quadrant = (angle >> 8) & 3u;\n    unsigned a = angle & 255u;              /* 0..255 inside the quadrant */\n    int32_t v;\n\n    if ((quadrant & 1u) != 0u) {\n        a = 256u - a;                       /* the 2nd and 4th quadrants are mirrored */\n    }\n    v = quarter[a >> 2];\n    if (interpolate && (a & 3u) != 0u) {\n        v += (quarter[(a >> 2) + 1u] - v) * (int32_t)(a & 3u) / 4;\n    }\n    return quadrant >= 2u ? -v : v;\n}\n\nint main(void)\n{\n    const double pi = 3.14159265358979;\n\n    for (int mode = 0; mode < 2; mode++) {\n        double worst = 0.0;\n        unsigned at = 0u;\n\n        for (unsigned angle = 0u; angle < 1024u; angle++) {\n            double exact = 32767.0 * sin(angle * 2.0 * pi / 1024.0);\n            double error = fabs(isin(angle, mode) - exact);\n\n            if (error > worst) {\n                worst = error;\n                at = angle;\n            }\n        }\n        printf(\"%-12s worst error %5.1f LSB at angle %u\\n\",\n               mode ? \"interpolated\" : \"table only\", worst, at);\n    }\n    printf(\"isin(128) = %ld (sin 45 = 0.7071 -> %ld)\\n\", (long)isin(128u, 1), (long)(0.70711 * 32767));\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nТаблица из 65 чисел (130 байт) без интерполяции ошибается на сотни единиц младшего разряда — около 2 % там, где синус меняется быстрее всего. Интерполяция снижает ошибку до единиц: это точность 15-битного числа. Ошибка линейной интерполяции растёт как квадрат шага таблицы: вдвое больше узлов — вчетверо меньше ошибка.\n\nWhite предлагает и другой путь — несколько членов ряда Тейлора по схеме Горнера: только умножения и сложения, без таблицы. Таблица быстрее, ряд компактнее; на практике выбирают по тому, чего меньше — флеша или тактов.\n\n## Генератор на аккумуляторе фазы\n\nЧтобы получить синус частоты `f` при частоте отсчётов `fs`, угол на каждом отсчёте увеличивают на постоянный шаг. Угол хранят в 32-битном **аккумуляторе фазы**, где полный оборот — `2³²`, а таблице отдают только старшие биты. Шаг равен `f · 2³² / fs`. Это прямой цифровой синтез (*DDS*): частоту можно менять с шагом `fs / 2³²` — при 8 кГц это две миллионные доли герца.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\nint main(void)\n{\n    const uint32_t fs = 8000u;              /* samples per second */\n    const uint32_t f = 1000u;               /* Hz */\n    uint32_t step = (uint32_t)(((uint64_t)f << 32) / fs);\n    uint32_t phase = 0u;\n\n    printf(\"step %lu = 2^32 * %lu / %lu\\n\", (unsigned long)step, (unsigned long)f, (unsigned long)fs);\n    for (unsigned n = 0u; n < 10u; n++) {\n        unsigned angle = (unsigned)(phase >> 22);   /* the top 10 bits: 0..1023 */\n\n        printf(\"n=%u phase=%08lX angle=%4u\\n\", n, (unsigned long)phase, angle);\n        phase += step;                      /* wraps around at a full turn by itself */\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nТысяча герц при восьми тысячах отсчётов — восемь отсчётов на период, угол растёт на 128 единиц (45°) за отсчёт. Если частота не делит `fs` нацело, шаг дробный в старших битах, а младшие биты аккумулятора копят остаток. Поэтому средняя частота точная, хотя каждый период немного разный.\n\nТак в телефонах и модемах получают **DTMF** — тоны набора номера: каждой клавише соответствует сумма двух синусов, частота строки и частота столбца клавиатуры. Это упражнение E6-12, и оно связывает этот урок с уроком о клавиатуре.\n\n## Квадратный корень по битам\n\nМодуль вектора `√(x² + y² + z²)` нужен, например, чтобы узнать перегрузку по трём осям акселерометра. Целый корень считают по одному биту результата за шаг, как деление столбиком — только сдвиги, сложения и сравнения:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n/* floor(sqrt(x)) for 32-bit x: one result bit per iteration. */\nstatic uint16_t isqrt32(uint32_t x)\n{\n    uint32_t root = 0u;\n    uint32_t bit = 1uL << 30;               /* the highest power of 4 */\n\n    while (bit > x) {\n        bit >>= 2;\n    }\n    while (bit != 0u) {\n        if (x >= root + bit) {\n            x -= root + bit;\n            root = (root >> 1) + bit;\n        } else {\n            root >>= 1;\n        }\n        bit >>= 2;\n    }\n    return (uint16_t)root;\n}\n\nint main(void)\n{\n    /* accelerometer samples, 1 g = 1000 */\n    static const int16_t s[3][3] = { { 0, 0, 1000 }, { 600, -800, 0 }, { 1500, 1200, 900 } };\n    const uint32_t limit = 2000u;           /* 2 g */\n\n    for (unsigned i = 0u; i < 3u; i++) {\n        int32_t x = s[i][0], y = s[i][1], z = s[i][2];\n        uint32_t sq = (uint32_t)(x * x + y * y + z * z);\n\n        printf(\"|a| = %4u, over 2 g: %s\\n\", (unsigned)isqrt32(sq),\n               sq > limit * limit ? \"yes\" : \"no\");   /* no root needed to compare */\n    }\n    printf(\"isqrt32(4294967295) = %u\\n\", (unsigned)isqrt32(4294967295u));\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПоследняя строка `main` — главный совет White о корне: **часто его не нужно считать вовсе**. Чтобы сравнить модуль с порогом, достаточно сравнить квадрат модуля с квадратом порога. Квадрат порога вычисляется один раз, а корень остаётся только там, где число увидит человек.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Почему угол удобно мерить в долях оборота со степенью двойки?",
+       "code": "",
+       "options": [
+        {
+         "text": "переполнение целого числа само даёт угол по кругу, без проверок",
+         "ok": true
+        },
+        {
+         "text": "так точнее, чем в радианах",
+         "ok": false
+        },
+        {
+         "text": "так требует таблица Q15",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Зачем хранить только четверть периода синуса?",
+       "code": "",
+       "options": [
+        {
+         "text": "остальные три четверти получаются зеркалом и сменой знака",
+         "ok": true
+        },
+        {
+         "text": "синус после 90° не нужен",
+         "ok": false
+        },
+        {
+         "text": "так меньше ошибка интерполяции",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что задаёт частоту генератора на аккумуляторе фазы?",
+       "code": "",
+       "options": [
+        {
+         "text": "шаг, прибавляемый к фазе на каждом отсчёте: f · 2³² / fs",
+         "ok": true
+        },
+        {
+         "text": "размер таблицы синуса",
+         "ok": false
+        },
+        {
+         "text": "старшие биты аккумулятора",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Как проверить, что модуль вектора больше порога, без корня?",
+       "code": "",
+       "options": [
+        {
+         "text": "сравнить сумму квадратов с квадратом порога",
+         "ok": true
+        },
+        {
+         "text": "сравнить сумму модулей координат с порогом",
+         "ok": false
+        },
+        {
+         "text": "никак, корень нужен",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-6-11",
+     "title": "Упражнение E6-11. Синус по четверти таблицы",
+     "text": "Напишите `isin(angle)`: синус угла в Q15, полный оборот — 4096 единиц (угол берётся по модулю 4096). Таблица `quarter` — 65 узлов на четверть, то есть узел на каждые 16 единиц. Между узлами — линейная интерполяция с целочисленным делением на 16 (как в уроке, только шаг 16).\n\n`<math.h>` и плавающую точку не используйте. Ввод — углы, по одному числу; печатается `angle: value`.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\nstatic const int16_t quarter[65] = {\n    0, 804, 1608, 2410, 3212, 4011, 4808, 5602,\n    6393, 7179, 7962, 8739, 9512, 10278, 11039, 11793,\n    12539, 13279, 14010, 14732, 15446, 16151, 16846, 17530,\n    18204, 18868, 19519, 20159, 20787, 21403, 22005, 22594,\n    23170, 23731, 24279, 24811, 25329, 25832, 26319, 26790,\n    27245, 27683, 28105, 28510, 28898, 29268, 29621, 29956,\n    30273, 30571, 30852, 31113, 31356, 31580, 31785, 31971,\n    32137, 32285, 32412, 32521, 32609, 32678, 32728, 32757,\n    32767,\n};\n\n/* sin of `angle` (4096 = a full turn) in Q15. */\nstatic int32_t isin(unsigned long angle)\n{\n    (void)angle;\n    return 0;                           /* your code */\n}\n\nint main(void)\n{\n    unsigned long angle;\n\n    while (scanf(\"%lu\", &angle) == 1) {\n        printf(\"%lu: %ld\\n\", angle, (long)isin(angle));\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\nstatic const int16_t quarter[65] = {\n    0, 804, 1608, 2410, 3212, 4011, 4808, 5602,\n    6393, 7179, 7962, 8739, 9512, 10278, 11039, 11793,\n    12539, 13279, 14010, 14732, 15446, 16151, 16846, 17530,\n    18204, 18868, 19519, 20159, 20787, 21403, 22005, 22594,\n    23170, 23731, 24279, 24811, 25329, 25832, 26319, 26790,\n    27245, 27683, 28105, 28510, 28898, 29268, 29621, 29956,\n    30273, 30571, 30852, 31113, 31356, 31580, 31785, 31971,\n    32137, 32285, 32412, 32521, 32609, 32678, 32728, 32757,\n    32767,\n};\n\n/* sin of `angle` (4096 = a full turn) in Q15. */\nstatic int32_t isin(unsigned long angle)\n{\n    unsigned quadrant = (unsigned)((angle >> 10) & 3u);\n    unsigned a = (unsigned)(angle & 1023u);         /* 0..1023 inside the quadrant */\n    unsigned node, frac;\n    int32_t v;\n\n    if ((quadrant & 1u) != 0u) {\n        a = 1024u - a;\n    }\n    node = a >> 4;\n    frac = a & 15u;\n    v = quarter[node];\n    if (frac != 0u) {\n        v += (quarter[node + 1u] - v) * (int32_t)frac / 16;\n    }\n    return quadrant >= 2u ? -v : v;\n}\n\nint main(void)\n{\n    unsigned long angle;\n\n    while (scanf(\"%lu\", &angle) == 1) {\n        printf(\"%lu: %ld\\n\", angle, (long)isin(angle));\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "0 1024 2048 3072 4096\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0: 0\n1024: 32767\n2048: 0\n3072: -32767\n4096: 0\n"
+      },
+      {
+       "stdin": "8 512 1000 1500 2600 4000 5120\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "8: 402\n512: 23170\n1000: 32742\n1500: 24412\n2600: -24545\n4000: -4808\n5120: 32767\n"
+      }
+     ],
+     "hints": [
+      "Четверть — `(angle >> 10) & 3`, угол внутри четверти — `angle & 1023`; во 2-й и 4-й четверти отразите: `1024 − a`. Узел — `a >> 4`, дробь — `a & 15`, к узлу добавьте `(следующий − этот) · дробь / 16`. В 3-й и 4-й четверти результат со знаком минус."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "math\\.h|\\bsin\\s*\\(|\\bdouble\\b|\\bfloat\\b",
+       "text": "Use the table, not floating point"
+      },
+      {
+       "kind": "require",
+       "re": "quarter\\s*\\[",
+       "text": "Take the values from the quarter table"
+      }
+     ]
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-6-12",
+     "title": "Упражнение E6-12. Тон набора DTMF",
+     "text": "Клавише телефона соответствует сумма двух синусов: частота строки и частота столбца.\n\n| | 1209 Гц | 1336 Гц | 1477 Гц | 1633 Гц |\n|---|---|---|---|---|\n| **697 Гц** | 1 | 2 | 3 | A |\n| **770 Гц** | 4 | 5 | 6 | B |\n| **852 Гц** | 7 | 8 | 9 | C |\n| **941 Гц** | * | 0 | # | D |\n\nЧастота отсчётов — 8000 Гц. Ввод: клавиша и число отсчётов `N` (до 40). Напишите генератор на двух 32-битных аккумуляторах фазы:\n\n1. Шаги `step = f · 2³² / 8000` (через `uint64_t`, целочисленно) для частоты строки и частоты столбца; напечатайте `key K: steps S1 S2`.\n2. Для каждого отсчёта `n = 0…N−1`: синусы берутся по старшим 10 битам фазы функцией `sine10` (уже написана, оборот — 1024), отсчёт — `128 + (s1 + s2) / 512` (целочисленно, сумма — `int32_t`), затем обе фазы увеличиваются на свои шаги. Отсчёты печатаются через пробел в одну строку.\n\nДля клавиши не из таблицы печатается `bad key`.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\nstatic const int16_t quarter[65] = {\n    0, 804, 1608, 2410, 3212, 4011, 4808, 5602,\n    6393, 7179, 7962, 8739, 9512, 10278, 11039, 11793,\n    12539, 13279, 14010, 14732, 15446, 16151, 16846, 17530,\n    18204, 18868, 19519, 20159, 20787, 21403, 22005, 22594,\n    23170, 23731, 24279, 24811, 25329, 25832, 26319, 26790,\n    27245, 27683, 28105, 28510, 28898, 29268, 29621, 29956,\n    30273, 30571, 30852, 31113, 31356, 31580, 31785, 31971,\n    32137, 32285, 32412, 32521, 32609, 32678, 32728, 32757,\n    32767,\n};\n\n/* sin of `angle` (1024 = a full turn) in Q15, the lower table node. */\nstatic int32_t sine10(unsigned angle)\n{\n    unsigned quadrant = (angle >> 8) & 3u;\n    unsigned a = angle & 255u;\n\n    if ((quadrant & 1u) != 0u) {\n        a = 256u - a;\n    }\n    return quadrant >= 2u ? -quarter[a >> 2] : quarter[a >> 2];\n}\n\nstatic const char keys[17] = \"123A456B789C*0#D\";\nstatic const uint32_t row_hz[4] = { 697u, 770u, 852u, 941u };\nstatic const uint32_t col_hz[4] = { 1209u, 1336u, 1477u, 1633u };\n\nint main(void)\n{\n    char key;\n    unsigned n;\n\n    if (scanf(\" %c %u\", &key, &n) != 2) {\n        return 1;\n    }\n    (void)sine10;                       /* your code */\n    (void)row_hz;\n    (void)col_hz;\n    (void)keys;\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\nstatic const int16_t quarter[65] = {\n    0, 804, 1608, 2410, 3212, 4011, 4808, 5602,\n    6393, 7179, 7962, 8739, 9512, 10278, 11039, 11793,\n    12539, 13279, 14010, 14732, 15446, 16151, 16846, 17530,\n    18204, 18868, 19519, 20159, 20787, 21403, 22005, 22594,\n    23170, 23731, 24279, 24811, 25329, 25832, 26319, 26790,\n    27245, 27683, 28105, 28510, 28898, 29268, 29621, 29956,\n    30273, 30571, 30852, 31113, 31356, 31580, 31785, 31971,\n    32137, 32285, 32412, 32521, 32609, 32678, 32728, 32757,\n    32767,\n};\n\n/* sin of `angle` (1024 = a full turn) in Q15, the lower table node. */\nstatic int32_t sine10(unsigned angle)\n{\n    unsigned quadrant = (angle >> 8) & 3u;\n    unsigned a = angle & 255u;\n\n    if ((quadrant & 1u) != 0u) {\n        a = 256u - a;\n    }\n    return quadrant >= 2u ? -quarter[a >> 2] : quarter[a >> 2];\n}\n\nstatic const char keys[17] = \"123A456B789C*0#D\";\nstatic const uint32_t row_hz[4] = { 697u, 770u, 852u, 941u };\nstatic const uint32_t col_hz[4] = { 1209u, 1336u, 1477u, 1633u };\n\n#define FS 8000u\n\nstatic uint32_t step_for(uint32_t hz)\n{\n    return (uint32_t)(((uint64_t)hz << 32) / FS);\n}\n\nint main(void)\n{\n    char key;\n    unsigned n;\n    int k = -1;\n    uint32_t step1, step2, phase1 = 0u, phase2 = 0u;\n\n    if (scanf(\" %c %u\", &key, &n) != 2) {\n        return 1;\n    }\n    for (int i = 0; i < 16; i++) {\n        if (keys[i] == key) {\n            k = i;\n        }\n    }\n    if (k < 0) {\n        printf(\"bad key\\n\");\n        return 0;\n    }\n    step1 = step_for(row_hz[k / 4]);\n    step2 = step_for(col_hz[k % 4]);\n    printf(\"key %c: steps %lu %lu\\n\", key, (unsigned long)step1, (unsigned long)step2);\n    for (unsigned i = 0u; i < n; i++) {\n        int32_t s1 = sine10((unsigned)(phase1 >> 22));\n        int32_t s2 = sine10((unsigned)(phase2 >> 22));\n\n        printf(i == 0u ? \"%ld\" : \" %ld\", (long)(128 + (s1 + s2) / 512));\n        phase1 += step1;\n        phase2 += step2;\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "1 16\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "key 1: steps 374199025 649076932\n128 212 244 210 142 89 85 109 129 116 79 59 87 160 232 251\n"
+      },
+      {
+       "stdin": "# 20\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "key #: steps 505195528 792958337\n128 229 238 158 76 67 107 132 115 97 132 200 223 153 47 1 67 176 228 188\n"
+      },
+      {
+       "stdin": "x 5\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "bad key\n"
+      }
+     ],
+     "hints": [
+      "Номер клавиши в `keys` даёт строку `k / 4` и столбец `k % 4`. Шаг — `(uint32_t)(((uint64_t)f << 32) / 8000)`. На каждом отсчёте: `sine10(phase >> 22)` для обеих фаз, печать `128 + (s1 + s2) / 512`, потом `phase += step`."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "math\\.h|\\bsin\\s*\\(|\\bdouble\\b|\\bfloat\\b",
+       "text": "Use the phase accumulators, not floating point"
+      }
+     ]
     }
    ],
    "files": {}
