@@ -36,8 +36,11 @@ MAX_SOURCE = 200 * 1024
 
 def find_gcc():
     """Ищет gcc: переменная CC, затем PATH, затем типичные места на Windows."""
+    # ../C/MinGW — копия диска C: старого компьютера рядом с репозиторием
+    # (C:\projects\_projects_claude\CLANG\C\MinGW): там gcc 6.3, которым проверены ответы задач.
+    here_mingw = Path(__file__).resolve().parent.parent / "C" / "MinGW" / "bin" / "gcc.exe"
     candidates = [os.environ.get("CC"), shutil.which("gcc"),
-                  r"C:\MinGW\bin\gcc.exe", r"C:\msys64\ucrt64\bin\gcc.exe",
+                  r"C:\MinGW\bin\gcc.exe", str(here_mingw), r"C:\msys64\ucrt64\bin\gcc.exe",
                   r"C:\msys64\mingw64\bin\gcc.exe"]
     for c in candidates:
         if c and Path(c).exists():
@@ -46,6 +49,15 @@ def find_gcc():
 
 
 GCC = find_gcc()
+
+# gcc запускает cc1.exe и as.exe, а им нужны DLL из папки самого gcc (libgmp, libmpc и др.).
+# Если gcc найден не через PATH (например, в ..\C\MinGW\bin), без этой папки в PATH cc1
+# молча завершается с кодом 1. Поэтому добавляем папку gcc в начало PATH этого процесса —
+# её наследуют все дочерние процессы: компилятор и запускаемые программы (им нужны те же DLL).
+if GCC:
+    _gcc_dir = str(Path(GCC).resolve().parent)
+    if _gcc_dir.lower() not in [p.lower() for p in os.environ.get("PATH", "").split(os.pathsep)]:
+        os.environ["PATH"] = _gcc_dir + os.pathsep + os.environ.get("PATH", "")
 
 
 def arch_flags():
