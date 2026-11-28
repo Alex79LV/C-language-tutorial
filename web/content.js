@@ -520,6 +520,18 @@ window.COURSE_DATA = {
        "emb-6-5",
        "emb-6-6"
       ]
+     },
+     {
+      "title": "Часть 7. Cortex-M изнутри",
+      "description": "Таблица векторов и VTOR, контроллер прерываний NVIC с приоритетами и группами, вход в исключение и выход из него (EXC_RETURN, маски BASEPRI и PRIMASK), регистры ошибок ядра, разбор HardFault с дампом в ОЗУ, блок защиты памяти MPU. Регистры и память ядра — модели на Си, которые выполняются в браузере.",
+      "lessons": [
+       "emb-7-1",
+       "emb-7-2",
+       "emb-7-3",
+       "emb-7-4",
+       "emb-7-5",
+       "emb-7-6"
+      ]
      }
     ]
    },
@@ -56302,6 +56314,1286 @@ window.COURSE_DATA = {
        "text": "Use the phase accumulators, not floating point"
       }
      ]
+    }
+   ],
+   "files": {}
+  },
+  "emb-7-1": {
+   "id": "emb-7-1",
+   "title": "Таблица векторов Cortex-M",
+   "summary": "Начальный указатель стека и вектор сброса, номера системных исключений и прерываний, бит Thumb в адресе обработчика, слабые обработчики по умолчанию, перенос таблицы через VTOR и её выравнивание.",
+   "sources": "Лакамера Д. «Архитектура встраиваемых систем» (2023), гл. 4 «Процедура загрузки» (4.2 «Таблица векторов прерываний»); Козаченко В. Ф. и др. «Практический курс микропроцессорной техники на базе процессорных ядер ARM-Cortex-M3/M4/M4F» (2019), гл. 5 «Архитектура процессорных ядер ARM Cortex-M3/M4/M4F», гл. 6 «Унифицированная карта памяти процессорных ядер ARM»; White E. «Making Embedded Systems», 2-е изд. (2024), гл. 5 «Interrupts» (Initializing the Vector Table, Looking Up the ISR)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nВ уроке [Прерывания](#/l/emb-2-3) таблица векторов была массивом указателей на функции, а «процессор» вызывал из неё обработчик по номеру. Эта часть посвящена тому, как то же самое устроено у ядер **Cortex-M** — самой распространённой архитектуры 32-битных микроконтроллеров (STM32, nRF52, LPC, SAM, RP2040, MSP432 и многие другие). Здесь всё по-прежнему выполняется как модели на Си: память и регистры ядра — массивы и переменные, а программа разбирает их так же, как это делает процессор или отладчик.\n\n## Что лежит в начале флеш-памяти\n\nПосле сброса Cortex-M не начинает выполнять код с нулевого адреса, как 8086. Он **читает два слова** из начала таблицы векторов (Лакамера, 4.2):\n\n1. слово 0 — начальное значение указателя стека `MSP`; обычно это адрес сразу за концом ОЗУ, потому что стек растёт вниз;\n2. слово 1 — адрес обработчика сброса `Reset_Handler`; с него и начинается выполнение.\n\nПоэтому первую функцию программы можно написать на Си: стек уже настроен самим процессором, ассемблерная «прокладка» не нужна. Что делает `Reset_Handler` дальше — копирует `.data`, обнуляет `.bss` и вызывает `main` — разобрано в уроке [До main](#/l/emb-2-1).\n\nДальше идут остальные векторы. Первые 16 позиций определены архитектурой и одинаковы у всех Cortex-M3/M4/M7; с позиции 16 начинаются прерывания периферии, и их порядок свой у каждого микроконтроллера:\n\n| Номер исключения | Имя | IRQn в CMSIS | Приоритет |\n|---|---|---|---|\n| — (слово 0) | начальный `MSP` | — | — |\n| 1 | Reset | — | −3, самый высокий |\n| 2 | NMI | −14 | −2 |\n| 3 | HardFault | −13 | −1 |\n| 4 | MemManage | −12 | настраивается |\n| 5 | BusFault | −11 | настраивается |\n| 6 | UsageFault | −10 | настраивается |\n| 7–10 | зарезервированы | — | — |\n| 11 | SVCall | −5 | настраивается |\n| 12 | DebugMon | −4 | настраивается |\n| 13 | зарезервирован | — | — |\n| 14 | PendSV | −2 | настраивается |\n| 15 | SysTick | −1 | настраивается |\n| 16 + n | прерывание периферии n | n | настраивается |\n\nНомеров два, и их легко спутать. **Номер исключения** — позиция в таблице; его показывает регистр `IPSR`, когда процессор выполняет обработчик. **IRQn** — номер в библиотеке CMSIS и в документации микроконтроллера: для прерываний периферии он считается от нуля, а у системных исключений отрицательный. Связь простая: `номер исключения = IRQn + 16`. Например, у STM32F4 прерывание `USART1_IRQn` равно 37, значит, его вектор — слово 53 таблицы, по адресу `53 × 4 = 0xD4` от её начала.\n\n## Бит Thumb\n\nCortex-M выполняет только команды Thumb. Признак Thumb — **младший бит** адреса перехода: компоновщик сам записывает в таблицу адрес функции плюс один. Функция `Reset_Handler` по адресу `0x080001C0` попадёт в таблицу как `0x080001C1`. Если в векторе окажется чётное число, процессор при входе в исключение попытается перейти в режим ARM, которого у него нет, и сработает ошибка `INVSTATE` (о ней — в уроке [Ошибки ядра](#/l/emb-7-4)). Та же беда случается при вызове функции через указатель, собранный из числа руками.\n\nНиже программа читает начало образа прошивки так, как его показывает шестнадцатеричный дамп, и проверяет каждое слово. Адреса — как у STM32F4: флеш с `0x08000000`, ОЗУ с `0x20000000`.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n#define FLASH_START 0x08000000u\n#define FLASH_END   0x08080000u          /* 512 KiB of flash */\n#define RAM_START   0x20000000u\n#define RAM_END     0x20020000u          /* 128 KiB of RAM */\n\nstatic const char *const system_names[16] = {\n    \"initial SP\", \"Reset\", \"NMI\", \"HardFault\", \"MemManage\", \"BusFault\",\n    \"UsageFault\", \"reserved\", \"reserved\", \"reserved\", \"reserved\",\n    \"SVCall\", \"DebugMon\", \"reserved\", \"PendSV\", \"SysTick\",\n};\n\n/* The first 20 words of a firmware image, as a hex dump shows them. */\nstatic const uint32_t image[20] = {\n    0x20020000u, 0x080001C1u, 0x0800020Du, 0x0800020Fu,\n    0x08000211u, 0x08000213u, 0x08000215u, 0u,\n    0u, 0u, 0u, 0x08000217u,\n    0x08000219u, 0u, 0x0800021Bu, 0x0800021Du,\n    0x0800020Du, 0x08000304u, 0x0800020Du, 0x0800020Du,\n};\n\nstatic int is_reserved(unsigned n)\n{\n    return (n >= 7u && n <= 10u) || n == 13u;\n}\n\nint main(void)\n{\n    printf(\"exc  IRQn  name        word        note\\n\");\n    for (unsigned n = 0u; n < 20u; n++) {\n        uint32_t w = image[n];\n        uint32_t target = w & ~1u;           /* the address of the code itself */\n        const char *note = \"\";\n        char name[16];\n\n        if (n < 16u) {\n            snprintf(name, sizeof name, \"%s\", system_names[n]);\n        } else {\n            snprintf(name, sizeof name, \"IRQ%u\", n - 16u);\n        }\n        if (n == 0u) {\n            note = (w > RAM_START && w <= RAM_END) ? \"stack top in RAM\" : \"NOT in RAM\";\n        } else if (is_reserved(n)) {\n            note = (w == 0u) ? \"\" : \"must be 0\";\n        } else if ((w & 1u) == 0u) {\n            note = \"Thumb bit clear: INVSTATE\";\n        } else if (target < FLASH_START || target >= FLASH_END) {\n            note = \"outside flash\";\n        } else if (w == image[2] && n != 2u) {\n            note = \"same as NMI: default handler\";\n        }\n        printf(\"%3u %5d  %-10s  0x%08lX  %s\\n\", n, (int)n - 16, name,\n               (unsigned long)w, note);\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nСтолбец IRQn — просто `номер − 16`: у системных исключений получаются те же отрицательные числа, что в CMSIS (у слова 0, Reset и зарезервированных позиций имён в CMSIS нет). Видно и две типичные вещи. Во-первых, многие векторы указывают на **один и тот же** адрес `0x0800020D`: это обработчик по умолчанию. Во-вторых, вектор `IRQ1` чётный — такая таблица соберётся без единого предупреждения, а сломается только тогда, когда прерывание 1 впервые сработает.\n\n## Обработчики по умолчанию\n\nВ файле запуска от производителя (`startup_stm32f407xx.s` и подобных) каждое имя обработчика объявлено **слабым** псевдонимом одной функции-заглушки:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "void Default_Handler(void)\n{\n    for (;;) {\n        /* an interrupt without a handler: stop here, the watchdog will reset */\n    }\n}\n\nvoid USART1_IRQHandler(void) __attribute__((weak, alias(\"Default_Handler\")));\nvoid TIM2_IRQHandler(void)   __attribute__((weak, alias(\"Default_Handler\")));\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nСлабый символ компоновщик берёт, только если нигде нет сильного с тем же именем. Напишите в своём файле `void USART1_IRQHandler(void) { … }` — и в таблицу попадёт ваша функция, а файл запуска править не нужно. Обратная сторона — **опечатка в имени**: `void USART1_IRQHandle(void)` компилируется без ошибок, просто становится ещё одной функцией, а прерывание по-прежнему уходит в `Default_Handler` и программа «зависает». Если отладчик остановил программу в `Default_Handler`, первым делом посмотрите `IPSR`: в нём номер исключения, которое туда привело.\n\n> [!EMBEDDED]\n> Заглушка с бесконечным циклом удобна в отладке, но в готовом изделии лучше, чтобы она записала номер из `IPSR` в память, переживающую сброс, и перезапустила систему — как обработчик ошибок из урока [Разбор HardFault](#/l/emb-7-5).\n\n## Перенос таблицы: VTOR\n\nТаблица не обязана лежать в начале флеш-памяти. Регистр **VTOR** (*Vector Table Offset Register*, адрес `0xE000ED08`) хранит её начало, и процессор при каждом исключении берёт вектор по адресу `VTOR + 4 × номер`. После сброса `VTOR` указывает на адрес 0, куда у STM32 отображается начало флеш-памяти. Переносить таблицу нужно в двух случаях:\n\n- **загрузчик** запускает приложение, у которого своя таблица — например, с адреса `0x08004000` (урок [Загрузчик и обновление](#/l/emb-4-7));\n- таблицу копируют **в ОЗУ**, чтобы менять обработчики на ходу или чтобы вектор читался быстрее, чем из флеш-памяти с задержками.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#define SCB_VTOR (*(volatile uint32_t *)0xE000ED08u)\n\nextern const uint32_t app_vectors[];     /* placed by the linker script */\n\nvoid use_app_vectors(void)\n{\n    SCB_VTOR = (uint32_t)app_vectors;\n    __asm volatile (\"dsb\");              /* the write completes before the next exception */\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nУ адреса таблицы есть требование: он должен быть выровнен на размер таблицы, **округлённый вверх до степени двойки**, и не меньше чем на 128 байт. У микроконтроллера с 82 прерываниями в таблице `16 + 82 = 98` слов, то есть 392 байта; ближайшая степень двойки — 512, значит, таблица может начинаться с `0x08004000` или `0x08004200`, но не с `0x08004100`. Младшие биты адреса процессор не хранит, и таблица с неправильным адресом будет читаться со смещением — каждое прерывание вызовет чужой обработчик. Это упражнение E7-2.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Что процессор Cortex-M читает из таблицы векторов сразу после сброса?",
+       "code": "",
+       "options": [
+        {
+         "text": "начальное значение указателя стека и адрес обработчика сброса",
+         "ok": true
+        },
+        {
+         "text": "первую команду программы",
+         "ok": false
+        },
+        {
+         "text": "только адрес функции main",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Прерывание периферии имеет IRQn = 37. Какой у него номер исключения?",
+       "code": "",
+       "options": [
+        {
+         "text": "53",
+         "ok": true
+        },
+        {
+         "text": "37",
+         "ok": false
+        },
+        {
+         "text": "21",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему в таблице векторов адреса обработчиков нечётные?",
+       "code": "",
+       "options": [
+        {
+         "text": "младший бит — признак режима Thumb, сам код лежит по чётному адресу",
+         "ok": true
+        },
+        {
+         "text": "обработчики выравниваются по нечётным адресам",
+         "ok": false
+        },
+        {
+         "text": "так компоновщик отмечает слабые символы",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Обработчик назван `TIM2_IRQHandle` вместо `TIM2_IRQHandler`. Что будет?",
+       "code": "",
+       "options": [
+        {
+         "text": "программа соберётся, но прерывание уйдёт в обработчик по умолчанию",
+         "ok": true
+        },
+        {
+         "text": "ошибка компиляции",
+         "ok": false
+        },
+        {
+         "text": "ошибка компоновки: два символа с одним адресом",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "В таблице 16 + 100 векторов. На сколько байт выровнять её адрес для VTOR?",
+       "code": "",
+       "options": [
+        {
+         "text": "512",
+         "ok": true
+        },
+        {
+         "text": "464",
+         "ok": false
+        },
+        {
+         "text": "128",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-7-1",
+     "title": "Упражнение E7-1. Проверка таблицы векторов",
+     "text": "Перед прошивкой образ проверяют программой: таблица векторов, собранная с ошибкой, проявится только тогда, когда сработает испорченный вектор. Ввод: число слов `n` (от 2 до 64), затем `n` слов таблицы в шестнадцатеричном виде. Флеш — `0x08000000`…`0x0807FFFF`, ОЗУ — `0x20000000`…`0x2001FFFF`.\n\nНапишите `check_vector`, которая проверяет слово номер `n` и печатает ошибку в виде `vector N (NAME): REASON`. Имена системных векторов даны в массиве `names`, у прерываний имя `IRQk`, где `k = N − 16`. Правила:\n\n1. Слово 0 — начальный указатель стека: больше `0x20000000` и не больше `0x20020000` (иначе `not a RAM address`), кратно 8 (иначе `not 8-byte aligned`); если обе ошибки — печатается только первая.\n2. Зарезервированные слова 7–10 и 13 должны быть равны 0 (иначе `must be 0`).\n3. Остальные слова: `0` — `empty`; чётное — `Thumb bit clear`; адрес без младшего бита вне флеш-памяти — `outside flash`. Проверки идут в этом порядке, печатается первая сработавшая.\n\nФункция возвращает 1, если нашла ошибку, иначе 0. В конце `main` печатает `table ok` или `N errors`.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\n#define FLASH_START 0x08000000u\n#define FLASH_END   0x08080000u\n#define RAM_START   0x20000000u\n#define RAM_END     0x20020000u\n\nstatic const char *const names[16] = {\n    \"initial SP\", \"Reset\", \"NMI\", \"HardFault\", \"MemManage\", \"BusFault\",\n    \"UsageFault\", \"reserved\", \"reserved\", \"reserved\", \"reserved\",\n    \"SVCall\", \"DebugMon\", \"reserved\", \"PendSV\", \"SysTick\",\n};\n\n/* Checks word number n of the table; prints an error and returns 1, or returns 0. */\nstatic int check_vector(unsigned n, uint32_t w)\n{\n    (void)n;\n    (void)w;\n    return 0;                           /* your code */\n}\n\nint main(void)\n{\n    unsigned count;\n    unsigned errors = 0u;\n\n    if (scanf(\"%u\", &count) != 1 || count < 2u || count > 64u) {\n        return 1;\n    }\n    for (unsigned n = 0u; n < count; n++) {\n        unsigned long w;\n\n        if (scanf(\"%lx\", &w) != 1) {\n            return 1;\n        }\n        errors += (unsigned)check_vector(n, (uint32_t)w);\n    }\n    if (errors == 0u) {\n        printf(\"table ok\\n\");\n    } else {\n        printf(\"%u errors\\n\", errors);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\n#define FLASH_START 0x08000000u\n#define FLASH_END   0x08080000u\n#define RAM_START   0x20000000u\n#define RAM_END     0x20020000u\n\nstatic const char *const names[16] = {\n    \"initial SP\", \"Reset\", \"NMI\", \"HardFault\", \"MemManage\", \"BusFault\",\n    \"UsageFault\", \"reserved\", \"reserved\", \"reserved\", \"reserved\",\n    \"SVCall\", \"DebugMon\", \"reserved\", \"PendSV\", \"SysTick\",\n};\n\n/* Prints one error line for vector n. */\nstatic void report(unsigned n, const char *reason)\n{\n    if (n < 16u) {\n        printf(\"vector %u (%s): %s\\n\", n, names[n], reason);\n    } else {\n        printf(\"vector %u (IRQ%u): %s\\n\", n, n - 16u, reason);\n    }\n}\n\n/* Checks word number n of the table; prints an error and returns 1, or returns 0. */\nstatic int check_vector(unsigned n, uint32_t w)\n{\n    const char *reason = NULL;\n\n    if (n == 0u) {\n        if (w <= RAM_START || w > RAM_END) {\n            reason = \"not a RAM address\";\n        } else if ((w & 7u) != 0u) {\n            reason = \"not 8-byte aligned\";\n        }\n    } else if ((n >= 7u && n <= 10u) || n == 13u) {\n        if (w != 0u) {\n            reason = \"must be 0\";\n        }\n    } else if (w == 0u) {\n        reason = \"empty\";\n    } else if ((w & 1u) == 0u) {\n        reason = \"Thumb bit clear\";\n    } else if ((w & ~1u) < FLASH_START || (w & ~1u) >= FLASH_END) {\n        reason = \"outside flash\";\n    }\n    if (reason == NULL) {\n        return 0;\n    }\n    report(n, reason);\n    return 1;\n}\n\nint main(void)\n{\n    unsigned count;\n    unsigned errors = 0u;\n\n    if (scanf(\"%u\", &count) != 1 || count < 2u || count > 64u) {\n        return 1;\n    }\n    for (unsigned n = 0u; n < count; n++) {\n        unsigned long w;\n\n        if (scanf(\"%lx\", &w) != 1) {\n            return 1;\n        }\n        errors += (unsigned)check_vector(n, (uint32_t)w);\n    }\n    if (errors == 0u) {\n        printf(\"table ok\\n\");\n    } else {\n        printf(\"%u errors\\n\", errors);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "18 20020000 080001C1 0800020D 0800020F 08000211 08000213 08000215 0 0 0 0 08000217 08000219 0 0800021B 0800021D 0800020D 0800020D\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "table ok\n"
+      },
+      {
+       "stdin": "20 2001FFFC 080001C0 0800020D 0 08000211 08000213 08000215 0 0 1 0 08000217 08000219 0 0800021B 0800021D 0800020D 20000301 0800020D 08080001\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "vector 0 (initial SP): not 8-byte aligned\nvector 1 (Reset): Thumb bit clear\nvector 3 (HardFault): empty\nvector 9 (reserved): must be 0\nvector 17 (IRQ1): outside flash\nvector 19 (IRQ3): outside flash\n6 errors\n"
+      },
+      {
+       "stdin": "4 30000000 080001C1 0800020D 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "vector 0 (initial SP): not a RAM address\nvector 3 (HardFault): outside flash\n2 errors\n"
+      }
+     ],
+     "hints": [
+      "Сначала разберите три случая: слово 0, зарезервированные слова, остальные. В каждом выберите строку причины (`reason`), начиная с первого правила; если причина нашлась — напечатайте её и верните 1. Адрес кода — `w & ~1u`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-7-2",
+     "title": "Упражнение E7-2. Адрес для VTOR",
+     "text": "Загрузчик ставит таблицу векторов приложения по адресу из заголовка образа. Ввод: пары `irqs address`, где `irqs` — число прерываний периферии (от 1 до 240), `address` — предлагаемый адрес таблицы в шестнадцатеричном виде.\n\nДля каждой пары напечатайте строку `V vectors, B bytes, align A: ` и дальше `0x........ ok`, если адрес выровнен, или `0x........ misaligned, use 0x........` с ближайшим выровненным адресом **не меньше** предложенного. Здесь `V = 16 + irqs`, `B = 4 · V`, `A` — наименьшая степень двойки не меньше `B`, но не меньше 128.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\n/* Returns the alignment the vector table needs for VTOR, in bytes. */\nstatic uint32_t vtor_alignment(uint32_t bytes)\n{\n    (void)bytes;\n    return 128u;                        /* your code */\n}\n\nint main(void)\n{\n    unsigned irqs;\n    unsigned long address;\n\n    while (scanf(\"%u %lx\", &irqs, &address) == 2) {\n        uint32_t vectors = 16u + irqs;\n        uint32_t bytes = 4u * vectors;\n        uint32_t align = vtor_alignment(bytes);\n\n        printf(\"%lu vectors, %lu bytes, align %lu: \", (unsigned long)vectors,\n               (unsigned long)bytes, (unsigned long)align);\n        /* your code: ok or misaligned */\n        printf(\"\\n\");\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\n/* Returns the alignment the vector table needs for VTOR, in bytes. */\nstatic uint32_t vtor_alignment(uint32_t bytes)\n{\n    uint32_t align = 128u;\n\n    while (align < bytes) {\n        align <<= 1;\n    }\n    return align;\n}\n\nint main(void)\n{\n    unsigned irqs;\n    unsigned long address;\n\n    while (scanf(\"%u %lx\", &irqs, &address) == 2) {\n        uint32_t vectors = 16u + irqs;\n        uint32_t bytes = 4u * vectors;\n        uint32_t align = vtor_alignment(bytes);\n        uint32_t a = (uint32_t)address;\n\n        printf(\"%lu vectors, %lu bytes, align %lu: \", (unsigned long)vectors,\n               (unsigned long)bytes, (unsigned long)align);\n        if ((a & (align - 1u)) == 0u) {\n            printf(\"0x%08lX ok\", (unsigned long)a);\n        } else {\n            uint32_t next = (a + align - 1u) & ~(align - 1u);\n\n            printf(\"0x%08lX misaligned, use 0x%08lX\", (unsigned long)a, (unsigned long)next);\n        }\n        printf(\"\\n\");\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "82 08004000 82 08004100 82 08004200\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "98 vectors, 392 bytes, align 512: 0x08004000 ok\n98 vectors, 392 bytes, align 512: 0x08004100 misaligned, use 0x08004200\n98 vectors, 392 bytes, align 512: 0x08004200 ok\n"
+      },
+      {
+       "stdin": "8 20000080 16 20000080 240 08010000 240 08010400\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "24 vectors, 96 bytes, align 128: 0x20000080 ok\n32 vectors, 128 bytes, align 128: 0x20000080 ok\n256 vectors, 1024 bytes, align 1024: 0x08010000 ok\n256 vectors, 1024 bytes, align 1024: 0x08010400 ok\n"
+      },
+      {
+       "stdin": "1 08000000 113 08002010\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "17 vectors, 68 bytes, align 128: 0x08000000 ok\n129 vectors, 516 bytes, align 1024: 0x08002010 misaligned, use 0x08002400\n"
+      }
+     ],
+     "hints": [
+      "Выравнивание: начните со 128 и удваивайте, пока оно меньше `bytes`. Адрес выровнен, если `(a & (align - 1u)) == 0`. Округление вверх: `(a + align - 1u) & ~(align - 1u)`."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "require",
+       "re": "align\\s*-\\s*1u?",
+       "text": "Check the low bits with the mask align - 1"
+      }
+     ]
+    }
+   ],
+   "files": {}
+  },
+  "emb-7-2": {
+   "id": "emb-7-2",
+   "title": "NVIC — контроллер прерываний",
+   "summary": "Регистры включения, сброса и ожидания по одному биту на прерывание, запись единиц без чтения, байт приоритета и реализованные старшие биты, меньшее число — более срочное прерывание, группы и подприоритеты (PRIGROUP), порядок выбора ожидающих прерываний.",
+   "sources": "Лакамера Д. «Архитектура встраиваемых систем» (2023), гл. 6 «Периферийные устройства общего назначения» (6.2 «Контроллер прерываний»); White E. «Making Embedded Systems», 2-е изд. (2024), гл. 5 «Interrupts» (Interrupt Priority, Nested Interrupts, Configuring Interrupts); Козаченко В. Ф. и др. (2019), гл. 5",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n**NVIC** (*Nested Vectored Interrupt Controller*) — часть ядра Cortex-M, которая решает, какое прерывание обслужить и можно ли ради него прервать текущий обработчик. Он поддерживает до 240 прерываний периферии; сколько их на самом деле, решает производитель микроконтроллера (Лакамера, 6.2). Программа управляет NVIC через несколько массивов регистров, и почти все они устроены одинаково: **один бит на прерывание**.\n\n## Регистры по биту на прерывание\n\n| Регистры | Адрес | Запись единицы в бит n |\n|---|---|---|\n| `ISER0…7` | `0xE000E100` | разрешить прерывание n |\n| `ICER0…7` | `0xE000E180` | запретить прерывание n |\n| `ISPR0…7` | `0xE000E200` | сделать прерывание n ожидающим (вызвать программно) |\n| `ICPR0…7` | `0xE000E280` | снять ожидание |\n| `IABR0…7` | `0xE000E300` | только чтение: обработчик n сейчас активен |\n\nПрерывание номер `n` лежит в регистре `n / 32`, в бите `n % 32`. Так, прерывание 35 включается записью `1u << 3` во второй регистр, `ISER1`, по адресу `0xE000E104`.\n\nВажная деталь: **нули при записи ничего не меняют**. Чтобы включить одно прерывание, достаточно записать одну единицу — читать регистр и делать `|=` не нужно. Поэтому включение и выключение — одна запись в память, которую не может разорвать другое прерывание; именно для этого регистров два, «включить» и «выключить», а не один с битами состояния. Тот же приём встречался у регистра `BSRR` в уроке о [регистрах GPIO](#/l/gpio-registers).\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#define NVIC_ISER ((volatile uint32_t *)0xE000E100u)\n#define NVIC_ICER ((volatile uint32_t *)0xE000E180u)\n\nstatic inline void nvic_enable(unsigned irq)\n{\n    NVIC_ISER[irq >> 5] = 1u << (irq & 31u);    /* zeros are ignored: no read needed */\n}\n\nstatic inline void nvic_disable(unsigned irq)\n{\n    NVIC_ICER[irq >> 5] = 1u << (irq & 31u);\n    __asm volatile (\"dsb\\n isb\");               /* the interrupt is really off after this line */\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nБарьеры после запрета нужны, если следующая строка рассчитывает, что прерывание уже не придёт: запись идёт через буфер и доходит до NVIC не мгновенно — та же причина, по которой флаг периферии сбрасывают в начале обработчика ([Прерывания](#/l/emb-2-3)).\n\n## Приоритеты\n\nУ каждого прерывания свой байт приоритета: регистры `IPR` начинаются с адреса `0xE000E400`, и байт прерывания `n` лежит по адресу `0xE000E400 + n`. Чем **меньше** число, тем прерывание **срочнее**: 0 — самый высокий настраиваемый приоритет. Три исключения стоят выше всех и не настраиваются: Reset (−3), NMI (−2) и HardFault (−1).\n\nБайт восьмибитный, но производитель реализует только **старшие** биты. У STM32 их 4, и приоритетов 16: `0x00`, `0x10`, `0x20`, … `0xF0`. Младшие биты читаются как нули. Функция CMSIS `NVIC_SetPriority(irq, p)` сдвигает номер уровня сама: записывает `p << (8 − __NVIC_PRIO_BITS)`. Отсюда частая ошибка: записать в `IPR` прямо `5` — младшие биты отбросятся, и прерывание получит приоритет 0, самый высокий. Наоборот, при переносе кода на микроконтроллер с 3 битами приоритета уровни `0x10` и `0x00` сольются.\n\nСистемные исключения 4–15 настраиваются так же, только их байты лежат в регистрах `SHPR1…3` блока управления системой с адреса `0xE000ED18`: например, приоритет PendSV — байт `0xE000ED22`, SysTick — `0xE000ED23`.\n\n## Группы и подприоритеты\n\nБиты приоритета можно разделить на две части полем `PRIGROUP` регистра `AIRCR`:\n\n- **группа** (*preemption priority*) решает, может ли прерывание прервать уже работающий обработчик: может, только если его группа строго меньше;\n- **подприоритет** (*subpriority*) действует только между ожидающими прерываниями одной группы: кого из них обслужить первым, когда процессор освободится.\n\nЕсли и подприоритеты равны, первым идёт прерывание с меньшим номером. В библиотеке STM32 HAL разделение задаётся числом бит группы: `NVIC_PRIORITYGROUP_4` — все 4 бита группа, подприоритетов нет; `NVIC_PRIORITYGROUP_2` — два бита группы и два бита подприоритета. В регистр при этом попадает `PRIGROUP = 7 − g`, где `g` — число бит группы при 4 реализованных битах.\n\nМодель ниже выбирает порядок обслуживания нескольких ожидающих прерываний и проверяет, вытеснят ли они работающий обработчик. Одни и те же приоритеты разбираются дважды — при четырёх битах группы и при двух:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n#define PRIO_BITS 4u                    /* implemented priority bits, as on STM32 */\n\nstruct irq {\n    unsigned number;\n    unsigned prio;                      /* level 0..15, smaller is more urgent */\n};\n\nstatic unsigned group_bits;             /* how many of PRIO_BITS form the group */\n\nstatic unsigned group_of(unsigned prio)\n{\n    return prio >> (PRIO_BITS - group_bits);\n}\n\nstatic unsigned sub_of(unsigned prio)\n{\n    return prio & ((1u << (PRIO_BITS - group_bits)) - 1u);\n}\n\n/* Returns nonzero if interrupt a is served before b. */\nstatic int goes_first(const struct irq *a, const struct irq *b)\n{\n    if (group_of(a->prio) != group_of(b->prio)) {\n        return group_of(a->prio) < group_of(b->prio);\n    }\n    if (sub_of(a->prio) != sub_of(b->prio)) {\n        return sub_of(a->prio) < sub_of(b->prio);\n    }\n    return a->number < b->number;\n}\n\nstatic void show(unsigned g, unsigned active_prio)\n{\n    struct irq pending[3] = { { 3u, 5u }, { 12u, 4u }, { 7u, 4u } };\n\n    group_bits = g;\n    /* insertion sort by the NVIC order */\n    for (unsigned i = 1u; i < 3u; i++) {\n        struct irq x = pending[i];\n        unsigned j = i;\n\n        while (j > 0u && goes_first(&x, &pending[j - 1u])) {\n            pending[j] = pending[j - 1u];\n            j--;\n        }\n        pending[j] = x;\n    }\n    printf(\"group bits %u, active handler level %u (group %u):\\n\",\n           g, active_prio, group_of(active_prio));\n    for (unsigned i = 0u; i < 3u; i++) {\n        unsigned p = pending[i].prio;\n\n        printf(\"  IRQ%-2u level %u = group %u sub %u  %s\\n\", pending[i].number, p,\n               group_of(p), sub_of(p),\n               group_of(p) < group_of(active_prio) ? \"preempts\" : \"waits\");\n    }\n}\n\nint main(void)\n{\n    show(4u, 6u);\n    show(2u, 6u);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПри четырёх битах группы уровни 4 и 5 срочнее уровня 6 и вытесняют работающий обработчик. При двух битах уровни 4, 5 и 6 попадают в одну группу 1 — никто никого не прерывает, и подприоритет лишь выстраивает очередь: `IRQ7` и `IRQ12` с подприоритетом 0 раньше `IRQ3` с подприоритетом 1, а между первыми двумя решает номер.\n\n> [!NOTE]\n> Подприоритеты редко бывают нужны, а путаницы добавляют: вложенность зависит только от группы. FreeRTOS на Cortex-M прямо требует, чтобы все биты были группой (`NVIC_PRIORITYGROUP_4` у STM32), иначе её проверки приоритетов работают неверно.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Как включить прерывание 40 записью в NVIC?",
+       "code": "",
+       "options": [
+        {
+         "text": "записать `1u << 8` в `ISER1`",
+         "ok": true
+        },
+        {
+         "text": "записать `1u << 40` в `ISER0`",
+         "ok": false
+        },
+        {
+         "text": "записать 40 в `ISER0`",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему для включения прерывания не нужно читать `ISER` и делать `|=`?",
+       "code": "",
+       "options": [
+        {
+         "text": "нули при записи не действуют, меняются только биты с единицей",
+         "ok": true
+        },
+        {
+         "text": "`ISER` нельзя читать",
+         "ok": false
+        },
+        {
+         "text": "`|=` для `volatile` запрещён MISRA",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "У микроконтроллера 4 бита приоритета. В байт IPR записали 5. Какой приоритет получило прерывание?",
+       "code": "",
+       "options": [
+        {
+         "text": "0, самый высокий: младшие биты не реализованы",
+         "ok": true
+        },
+        {
+         "text": "5",
+         "ok": false
+        },
+        {
+         "text": "0xF0, самый низкий",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Два ожидающих прерывания в одной группе приоритетов, работающий обработчик в той же группе. Что произойдёт?",
+       "code": "",
+       "options": [
+        {
+         "text": "оба подождут конца обработчика, затем первым пойдёт то, у кого меньше подприоритет",
+         "ok": true
+        },
+        {
+         "text": "то, у кого меньше подприоритет, вытеснит обработчик",
+         "ok": false
+        },
+        {
+         "text": "первым пойдёт прерывание с большим номером",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-7-3",
+     "title": "Упражнение E7-3. Запись в регистры NVIC",
+     "text": "Отладчик показывает записи в регистры NVIC; напишите программу, которая переводит команды драйвера в такие записи. Ввод — команды до конца ввода:\n\n- `enable n`, `disable n`, `pend n` — запись одного бита в `ISER`, `ICER` или `ISPR` (база `0xE000E100`, `0xE000E180`, `0xE000E200`). Печатается `NVIC_ISERk 0x........ <- 0x........`, где `k = n / 32`, адрес — база плюс `4 · k`.\n- `prio n p` — уровень `p` от 0 до 15 при 4 реализованных битах. Печатается `NVIC_IPR 0x........ <- 0x..` (адрес `0xE000E400 + n`, значение — `p` в старших битах байта).\n\nНомер `n` больше 239 — строка `IRQ n out of range`, уровень больше 15 — `priority p out of range`; запись при этом не печатается.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n#include <stdint.h>\n\n#define PRIO_BITS 4u\n\nint main(void)\n{\n    char cmd[16];\n    unsigned n;\n\n    while (scanf(\"%15s %u\", cmd, &n) == 2) {\n        if (strcmp(cmd, \"prio\") == 0) {\n            unsigned p;\n\n            if (scanf(\"%u\", &p) != 1) {\n                return 1;\n            }\n            /* your code */\n        } else {\n            /* your code */\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n#include <stdint.h>\n\n#define PRIO_BITS 4u\n\n/* Prints the write of one bit into the register array called name at base. */\nstatic void bit_write(const char *name, uint32_t base, unsigned n)\n{\n    unsigned k = n / 32u;\n    uint32_t addr = base + 4u * k;\n    uint32_t value = 1uL << (n % 32u);\n\n    printf(\"NVIC_%s%u 0x%08lX <- 0x%08lX\\n\", name, k, (unsigned long)addr,\n           (unsigned long)value);\n}\n\nint main(void)\n{\n    char cmd[16];\n    unsigned n;\n\n    while (scanf(\"%15s %u\", cmd, &n) == 2) {\n        unsigned p = 0u;\n\n        if (strcmp(cmd, \"prio\") == 0 && scanf(\"%u\", &p) != 1) {\n            return 1;\n        }\n        if (n > 239u) {\n            printf(\"IRQ %u out of range\\n\", n);\n        } else if (strcmp(cmd, \"prio\") == 0) {\n            if (p > 15u) {\n                printf(\"priority %u out of range\\n\", p);\n            } else {\n                printf(\"NVIC_IPR 0x%08lX <- 0x%02X\\n\", (unsigned long)(0xE000E400uL + n),\n                       p << (8u - PRIO_BITS));\n            }\n        } else if (strcmp(cmd, \"enable\") == 0) {\n            bit_write(\"ISER\", 0xE000E100uL, n);\n        } else if (strcmp(cmd, \"disable\") == 0) {\n            bit_write(\"ICER\", 0xE000E180uL, n);\n        } else if (strcmp(cmd, \"pend\") == 0) {\n            bit_write(\"ISPR\", 0xE000E200uL, n);\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "enable 35 prio 35 5 enable 0 enable 31\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "NVIC_ISER1 0xE000E104 <- 0x00000008\nNVIC_IPR 0xE000E423 <- 0x50\nNVIC_ISER0 0xE000E100 <- 0x00000001\nNVIC_ISER0 0xE000E100 <- 0x80000000\n"
+      },
+      {
+       "stdin": "disable 63 pend 64 prio 81 15 prio 7 0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "NVIC_ICER1 0xE000E184 <- 0x80000000\nNVIC_ISPR2 0xE000E208 <- 0x00000001\nNVIC_IPR 0xE000E451 <- 0xF0\nNVIC_IPR 0xE000E407 <- 0x00\n"
+      },
+      {
+       "stdin": "enable 240 prio 3 16 enable 239 prio 239 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "IRQ 240 out of range\npriority 16 out of range\nNVIC_ISER7 0xE000E11C <- 0x00008000\nNVIC_IPR 0xE000E4EF <- 0x10\n"
+      }
+     ],
+     "hints": [
+      "Номер регистра — `n / 32`, бит — `1u << (n % 32)`, адрес — `база + 4 * k`. Для `prio` значение байта — `p << (8 - 4)`. Сначала проверьте границы, потом печатайте запись."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-7-4",
+     "title": "Упражнение E7-4. Кто вытеснит обработчик",
+     "text": "Ввод: число бит группы `g` (от 0 до 4) при 4 реализованных битах приоритета, уровень работающего обработчика `a` (0…15) или `-1`, если процессор в главном цикле, затем пары `irq level` ожидающих прерываний (не больше 16) до конца ввода.\n\nНапечатайте ожидающие прерывания **в порядке обслуживания** NVIC: по группе, затем по подприоритету, затем по номеру. Для каждого — строку `IRQn level L = group G sub S: preempts` или `...: waits`. Прерывание вытесняет обработчик, если его группа строго меньше группы `a`; при `a = -1` вытеснять нечего, и все строки кончаются на `runs`.",
+     "starter": "#include <stdio.h>\n\n#define PRIO_BITS 4u\n\nstruct irq {\n    unsigned number;\n    unsigned level;\n};\n\nstatic unsigned g;\n\nint main(void)\n{\n    int active;\n    struct irq list[16];\n    unsigned count = 0u;\n\n    if (scanf(\"%u %d\", &g, &active) != 2 || g > 4u) {\n        return 1;\n    }\n    while (count < 16u && scanf(\"%u %u\", &list[count].number, &list[count].level) == 2) {\n        count++;\n    }\n    /* your code: sort and print */\n    (void)active;\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\n#define PRIO_BITS 4u\n\nstruct irq {\n    unsigned number;\n    unsigned level;\n};\n\nstatic unsigned g;\n\nstatic unsigned group_of(unsigned level)\n{\n    return level >> (PRIO_BITS - g);\n}\n\nstatic unsigned sub_of(unsigned level)\n{\n    return level & ((1u << (PRIO_BITS - g)) - 1u);\n}\n\n/* Returns nonzero if a is served before b. */\nstatic int goes_first(const struct irq *a, const struct irq *b)\n{\n    if (group_of(a->level) != group_of(b->level)) {\n        return group_of(a->level) < group_of(b->level);\n    }\n    if (sub_of(a->level) != sub_of(b->level)) {\n        return sub_of(a->level) < sub_of(b->level);\n    }\n    return a->number < b->number;\n}\n\nint main(void)\n{\n    int active;\n    struct irq list[16];\n    unsigned count = 0u;\n\n    if (scanf(\"%u %d\", &g, &active) != 2 || g > 4u) {\n        return 1;\n    }\n    while (count < 16u && scanf(\"%u %u\", &list[count].number, &list[count].level) == 2) {\n        count++;\n    }\n    for (unsigned i = 1u; i < count; i++) {\n        struct irq x = list[i];\n        unsigned j = i;\n\n        while (j > 0u && goes_first(&x, &list[j - 1u])) {\n            list[j] = list[j - 1u];\n            j--;\n        }\n        list[j] = x;\n    }\n    for (unsigned i = 0u; i < count; i++) {\n        unsigned l = list[i].level;\n        const char *verdict = \"runs\";\n\n        if (active >= 0) {\n            verdict = group_of(l) < group_of((unsigned)active) ? \"preempts\" : \"waits\";\n        }\n        printf(\"IRQ%u level %u = group %u sub %u: %s\\n\", list[i].number, l,\n               group_of(l), sub_of(l), verdict);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "4 6 3 5 12 4 7 4 20 9\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "IRQ7 level 4 = group 4 sub 0: preempts\nIRQ12 level 4 = group 4 sub 0: preempts\nIRQ3 level 5 = group 5 sub 0: preempts\nIRQ20 level 9 = group 9 sub 0: waits\n"
+      },
+      {
+       "stdin": "2 6 3 5 12 4 7 4 20 9 1 2\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "IRQ1 level 2 = group 0 sub 2: preempts\nIRQ7 level 4 = group 1 sub 0: waits\nIRQ12 level 4 = group 1 sub 0: waits\nIRQ3 level 5 = group 1 sub 1: waits\nIRQ20 level 9 = group 2 sub 1: waits\n"
+      },
+      {
+       "stdin": "0 -1 30 15 2 0 9 7\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "IRQ2 level 0 = group 0 sub 0: runs\nIRQ9 level 7 = group 0 sub 7: runs\nIRQ30 level 15 = group 0 sub 15: runs\n"
+      }
+     ],
+     "hints": [
+      "При `g` битах группы группа — `level >> (4 - g)`, подприоритет — `level & ((1u << (4 - g)) - 1u)`. При `g = 0` все прерывания в группе 0. Отсортируйте вставками по правилу «группа, подприоритет, номер», затем сравните группу каждого с группой `a`."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "emb-7-3": {
+   "id": "emb-7-3",
+   "title": "Вход в исключение и выход из него",
+   "summary": "Режимы потока и обработчика, кадр исключения и его выравнивание (бит 9 сохранённого xPSR), расширенный кадр с регистрами FPU, код EXC_RETURN в LR, цепочки обработчиков и позднее прибытие, маски PRIMASK, FAULTMASK и BASEPRI.",
+   "sources": "White E. «Making Embedded Systems», 2-е изд. (2024), гл. 5 «Interrupts» (Save the Context, Restore the Context, Disabling Interrupts, Critical Sections); Лакамера Д. «Архитектура встраиваемых систем» (2023), гл. 6 (6.2 «Контроллер прерываний»), гл. 10 (10.2, 10.3); Козаченко В. Ф. и др. (2019), гл. 7 «Программная модель процессоров Cortex-M»",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nВ уроке [Контекст и переключение задач](#/l/emb-5-2) разобрано, какие восемь регистров Cortex-M сам кладёт на стек при входе в исключение и как этим пользуется переключатель задач. Здесь — остальное, что нужно знать, чтобы читать стек после сбоя (урок [Разбор HardFault](#/l/emb-7-5)) и правильно запрещать прерывания.\n\n## Два режима и два стека\n\nПроцессор работает в одном из двух режимов (Козаченко, гл. 7):\n\n- **режим потока** (*Thread mode*) — обычная программа: `main`, главный цикл, задачи ОСРВ;\n- **режим обработчика** (*Handler mode*) — любой обработчик исключения или прерывания.\n\nСтеков тоже два: `MSP` (основной) и `PSP` (стек процесса). В режиме обработчика всегда используется `MSP`. В режиме потока — `MSP`, пока программа не переключится на `PSP`; без ОСРВ так обычно и остаётся, а ОСРВ даёт каждой задаче свой стек и ставит её `PSP`.\n\n## Кадр и его выравнивание\n\nКадр исключения — `R0`–`R3`, `R12`, `LR`, `PC`, `xPSR`, 32 байта — ложится на тот стек, который использовался **до** исключения. Стандарт вызова функций ARM требует, чтобы на входе в функцию стек был выровнен на 8 байт, а обработчик — обычная функция на Си. Поэтому если в момент прерывания `SP` был кратен только 4, процессор пропускает одно слово и ставит **бит 9** в сохранённом `xPSR`. На выходе он смотрит на этот бит и убирает лишнее слово. Отладчику, который ищет, каким был `SP` до прерывания, этот бит тоже нужен.\n\nУ ядер с блоком плавающей точки (Cortex-M4F, M7) кадр может быть **расширенным**: после `xPSR` идут `S0`–`S15`, `FPSCR` и одно резервное слово, всего 26 слов, 104 байта. Расширенный кадр нужен, только если прерванный код пользовался FPU.\n\n## EXC_RETURN\n\nКуда возвращаться, процессор запоминает не в отдельном регистре, а в `LR`: при входе в обработчик в `LR` записывается особое число **EXC_RETURN**. Когда обработчик выполняет обычный возврат `bx lr` (или `pop {pc}`), процессор видит, что адрес начинается с `0xFFFFFF`, и вместо перехода выполняет возврат из исключения: снимает кадр и восстанавливает режим. Поэтому обработчик прерывания и пишется как обычная функция `void f(void)`.\n\nМладшие биты EXC_RETURN описывают, что лежит на стеке:\n\n| Бит | Значение 1 | Значение 0 |\n|---|---|---|\n| 4 | обычный кадр, 8 слов | расширенный кадр с FPU, 26 слов |\n| 3 | возврат в режим потока | возврат в режим обработчика (вложенное прерывание) |\n| 2 | кадр лежит на `PSP` | кадр лежит на `MSP` |\n\nДопустимых значений всего шесть: `0xFFFFFFF1`, `0xFFFFFFF9`, `0xFFFFFFFD` и те же с нулём в бите 4 — `0xFFFFFFE1`, `0xFFFFFFE9`, `0xFFFFFFED`. Режим обработчика со стеком `PSP` не бывает. Если обработчик испортил `LR` (например, переполнил стек и затёр сохранённую копию), возврат с другим числом вызовет ошибку `INVPC`.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n/* Describes an EXC_RETURN value the way a fault handler or debugger does. */\nstatic void describe(uint32_t lr)\n{\n    printf(\"0x%08lX: \", (unsigned long)lr);\n    if ((lr >> 24) != 0xFFu) {\n        printf(\"an ordinary return address\\n\");\n        return;\n    }\n    if (lr != 0xFFFFFFF1u && lr != 0xFFFFFFF9u && lr != 0xFFFFFFFDu &&\n        lr != 0xFFFFFFE1u && lr != 0xFFFFFFE9u && lr != 0xFFFFFFEDu) {\n        printf(\"invalid EXC_RETURN: INVPC on return\\n\");\n        return;\n    }\n    printf(\"%s mode, frame on %s, %s frame\\n\",\n           (lr & 8u) != 0u ? \"thread\" : \"handler\",\n           (lr & 4u) != 0u ? \"PSP\" : \"MSP\",\n           (lr & 16u) != 0u ? \"basic\" : \"extended (FPU)\");\n}\n\nint main(void)\n{\n    describe(0xFFFFFFF9u);      /* interrupt from main() without an RTOS */\n    describe(0xFFFFFFFDu);      /* interrupt from an RTOS task */\n    describe(0xFFFFFFF1u);      /* nested interrupt */\n    describe(0xFFFFFFEDu);      /* task that used the FPU */\n    describe(0xFFFFFFF5u);      /* corrupted */\n    describe(0x08000441u);      /* LR inside a normal function */\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nИменно бит 2 проверяет первая команда обработчика HardFault: чтобы найти кадр, нужно знать, на каком из двух стеков он лежит.\n\n## Цепочки и позднее прибытие\n\nСохранение кадра занимает около 12 тактов у Cortex-M3/M4, восстановление — ещё примерно столько же. NVIC экономит их в двух случаях (Лакамера, 6.2):\n\n- **цепочка** (*tail-chaining*): если к концу обработчика ждёт другое прерывание, процессор не снимает кадр и не кладёт его заново, а сразу переходит ко второму обработчику — переход занимает около 6 тактов;\n- **позднее прибытие** (*late arrival*): если во время сохранения кадра пришло более срочное прерывание, процессор дописывает тот же кадр и начинает с более срочного обработчика.\n\nДля программы это значит одно: время между двумя обработчиками не равно двум полным входам и выходам, и мерить задержку нужно на железе, а не складывать по справочнику.\n\n## Маски прерываний\n\nЗапретить прерывания на Cortex-M можно тремя регистрами:\n\n| Регистр | Что маскирует | Как ставят |\n|---|---|---|\n| `PRIMASK` | все исключения с настраиваемым приоритетом; NMI и HardFault работают | `cpsid i` / `cpsie i`, `__disable_irq()` |\n| `FAULTMASK` | то же и HardFault; работает только NMI | `cpsid f`; снимается сам при выходе из обработчика |\n| `BASEPRI` | исключения с уровнем **не срочнее** заданного; 0 — маска выключена | `msr basepri, r0`, `__set_BASEPRI()` |\n\n`PRIMASK` — это критическая секция из урока [Общие данные и критические секции](#/l/emb-2-4): сохранить, запретить, восстановить. `BASEPRI` тоньше: он запрещает только часть прерываний. Так работает FreeRTOS на Cortex-M3/M4: её критическая секция ставит `BASEPRI` равным `configMAX_SYSCALL_INTERRUPT_PRIORITY`. Прерывания срочнее этого уровня продолжают работать даже внутри ядра — с минимальной задержкой, но **вызывать функции ОСРВ им нельзя**. Прерывания на этом уровне и ниже ядро задерживает, зато они могут вызывать функции `...FromISR`.\n\nСравнение идёт по байту целиком, как он лежит в регистре: при 4 битах приоритета `BASEPRI = 0x50` маскирует уровни `0x50`, `0x60`, … `0xF0` и пропускает `0x00`…`0x40`.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n/* Returns nonzero if an exception with priority byte prio is held back by BASEPRI. */\nstatic int masked_by_basepri(uint8_t basepri, uint8_t prio)\n{\n    return basepri != 0 && prio >= basepri;     /* both promote to int */\n}\n\nint main(void)\n{\n    const uint8_t basepri = 0x50u;      /* configMAX_SYSCALL_INTERRUPT_PRIORITY = 5 << 4 */\n    const struct { const char *name; uint8_t prio; } irqs[] = {\n        { \"motor PWM fault\", 0x10u },\n        { \"encoder\", 0x40u },\n        { \"UART RX (calls xQueueSendFromISR)\", 0x50u },\n        { \"ADC done (calls xSemaphoreGiveFromISR)\", 0x60u },\n        { \"SysTick / PendSV of the kernel\", 0xF0u },\n    };\n\n    for (unsigned i = 0u; i < sizeof irqs / sizeof irqs[0]; i++) {\n        printf(\"0x%02X %-40s %s\\n\", (unsigned)irqs[i].prio, irqs[i].name,\n               masked_by_basepri(basepri, irqs[i].prio) ? \"waits in critical section\"\n                                                        : \"runs, must not call the RTOS\");\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "В каком режиме работает процессор, когда выполняется обработчик SysTick?",
+       "code": "",
+       "options": [
+        {
+         "text": "в режиме обработчика, на стеке MSP",
+         "ok": true
+        },
+        {
+         "text": "в режиме потока, на стеке PSP",
+         "ok": false
+        },
+        {
+         "text": "в режиме обработчика, на стеке PSP",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что значит бит 9 в сохранённом на стеке xPSR?",
+       "code": "",
+       "options": [
+        {
+         "text": "процессор пропустил одно слово, чтобы выровнять кадр на 8 байт",
+         "ok": true
+        },
+        {
+         "text": "прерывание пришло из задачи ОСРВ",
+         "ok": false
+        },
+        {
+         "text": "кадр расширенный, с регистрами FPU",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "В LR обработчика лежит 0xFFFFFFFD. Где искать кадр исключения?",
+       "code": "",
+       "options": [
+        {
+         "text": "на стеке PSP: прервана задача ОСРВ в режиме потока",
+         "ok": true
+        },
+        {
+         "text": "на стеке MSP: прерван другой обработчик",
+         "ok": false
+        },
+        {
+         "text": "в регистрах FPU",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Какие исключения продолжают работать при установленном PRIMASK?",
+       "code": "",
+       "options": [
+        {
+         "text": "NMI и HardFault",
+         "ok": true
+        },
+        {
+         "text": "только SysTick",
+         "ok": false
+        },
+        {
+         "text": "никакие",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "При 4 битах приоритета BASEPRI = 0x50. Какое прерывание при этом выполнится?",
+       "code": "",
+       "options": [
+        {
+         "text": "с байтом приоритета 0x30",
+         "ok": true
+        },
+        {
+         "text": "с байтом приоритета 0x50",
+         "ok": false
+        },
+        {
+         "text": "с байтом приоритета 0xF0",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-7-5",
+     "title": "Упражнение E7-5. Что значит LR",
+     "text": "В дампе после сбоя сохранён регистр `LR`. Ввод: значения `LR` в шестнадцатеричном виде до конца ввода. Для каждого напечатайте строку:\n\n- `0x........: return address` — если старший байт не `0xFF`;\n- `0x........: invalid EXC_RETURN` — если старший байт `0xFF`, но значение не входит в шесть допустимых;\n- иначе `0x........: MODE, STACK, N bytes`, где `MODE` — `thread` или `handler`, `STACK` — `PSP` или `MSP`, `N` — размер кадра без выравнивающего слова: 32 для обычного, 104 для расширенного.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\n/* Prints one line about the LR value lr. */\nstatic void decode(uint32_t lr)\n{\n    printf(\"0x%08lX: \\n\", (unsigned long)lr);   /* your code */\n}\n\nint main(void)\n{\n    unsigned long lr;\n\n    while (scanf(\"%lx\", &lr) == 1) {\n        decode((uint32_t)lr);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\nstatic const uint32_t valid[6] = {\n    0xFFFFFFF1u, 0xFFFFFFF9u, 0xFFFFFFFDu, 0xFFFFFFE1u, 0xFFFFFFE9u, 0xFFFFFFEDu,\n};\n\n/* Prints one line about the LR value lr. */\nstatic void decode(uint32_t lr)\n{\n    int ok = 0;\n\n    printf(\"0x%08lX: \", (unsigned long)lr);\n    if ((lr >> 24) != 0xFFu) {\n        printf(\"return address\\n\");\n        return;\n    }\n    for (unsigned i = 0u; i < 6u; i++) {\n        if (lr == valid[i]) {\n            ok = 1;\n        }\n    }\n    if (!ok) {\n        printf(\"invalid EXC_RETURN\\n\");\n        return;\n    }\n    printf(\"%s, %s, %u bytes\\n\", (lr & 8u) != 0u ? \"thread\" : \"handler\",\n           (lr & 4u) != 0u ? \"PSP\" : \"MSP\", (lr & 16u) != 0u ? 32u : 104u);\n}\n\nint main(void)\n{\n    unsigned long lr;\n\n    while (scanf(\"%lx\", &lr) == 1) {\n        decode((uint32_t)lr);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "FFFFFFF9 FFFFFFFD FFFFFFF1 080012A5\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0xFFFFFFF9: thread, MSP, 32 bytes\n0xFFFFFFFD: thread, PSP, 32 bytes\n0xFFFFFFF1: handler, MSP, 32 bytes\n0x080012A5: return address\n"
+      },
+      {
+       "stdin": "FFFFFFE1 FFFFFFE9 FFFFFFED FFFFFFF5 FFFFFFFF\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0xFFFFFFE1: handler, MSP, 104 bytes\n0xFFFFFFE9: thread, MSP, 104 bytes\n0xFFFFFFED: thread, PSP, 104 bytes\n0xFFFFFFF5: invalid EXC_RETURN\n0xFFFFFFFF: invalid EXC_RETURN\n"
+      },
+      {
+       "stdin": "00000000 FF000001 FFFFFFFD\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0x00000000: return address\n0xFF000001: invalid EXC_RETURN\n0xFFFFFFFD: thread, PSP, 32 bytes\n"
+      }
+     ],
+     "hints": [
+      "Сначала проверьте старший байт `lr >> 24`. Потом сравните значение с шестью допустимыми. Дальше — три бита: 8 (режим), 4 (стек), 16 (размер кадра)."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-7-6",
+     "title": "Упражнение E7-6. Каким был SP до прерывания",
+     "text": "Чтобы восстановить цепочку вызовов, отладчик должен знать, каким был указатель стека **до** исключения. Ввод: тройки `sp xpsr lr` в шестнадцатеричном виде до конца ввода: `sp` — адрес начала кадра (на нём лежит сохранённый `R0`), `xpsr` — сохранённый на стеке `xPSR`, `lr` — допустимое значение EXC_RETURN.\n\nДля каждой тройки напечатайте `frame 0x........ on MSP|PSP, N bytes, SP before 0x........`. Размер кадра `N` — 32 или 104 по биту 4 `lr`, плюс 4, если в `xpsr` установлен бит 9. `SP before = sp + N`.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\nint main(void)\n{\n    unsigned long sp, xpsr, lr;\n\n    while (scanf(\"%lx %lx %lx\", &sp, &xpsr, &lr) == 3) {\n        uint32_t size = 0u;                         /* your code */\n\n        printf(\"frame 0x%08lX on %s, %lu bytes, SP before 0x%08lX\\n\", sp,\n               \"MSP\", (unsigned long)size, sp + size);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\n#define XPSR_ALIGN_PAD (1uL << 9)       /* the CPU skipped a word to align the frame */\n#define EXC_RETURN_PSP (1uL << 2)\n#define EXC_RETURN_BASIC (1uL << 4)\n\nint main(void)\n{\n    unsigned long sp, xpsr, lr;\n\n    while (scanf(\"%lx %lx %lx\", &sp, &xpsr, &lr) == 3) {\n        uint32_t size = (lr & EXC_RETURN_BASIC) != 0u ? 32u : 104u;\n\n        if ((xpsr & XPSR_ALIGN_PAD) != 0u) {\n            size += 4u;\n        }\n        printf(\"frame 0x%08lX on %s, %lu bytes, SP before 0x%08lX\\n\", sp,\n               (lr & EXC_RETURN_PSP) != 0u ? \"PSP\" : \"MSP\", (unsigned long)size, sp + size);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "2001FFD8 61000000 FFFFFFF9 20000F60 21000200 FFFFFFFD\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "frame 0x2001FFD8 on MSP, 32 bytes, SP before 0x2001FFF8\nframe 0x20000F60 on PSP, 36 bytes, SP before 0x20000F84\n"
+      },
+      {
+       "stdin": "20001F00 01000000 FFFFFFED 20001F00 01000200 FFFFFFE9\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "frame 0x20001F00 on PSP, 104 bytes, SP before 0x20001F68\nframe 0x20001F00 on MSP, 108 bytes, SP before 0x20001F6C\n"
+      },
+      {
+       "stdin": "2001FF90 81000203 FFFFFFF1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "frame 0x2001FF90 on MSP, 36 bytes, SP before 0x2001FFB4\n"
+      }
+     ],
+     "hints": [
+      "Размер: `(lr & 0x10) ? 32 : 104`, затем `+ 4`, если `xpsr & (1 << 9)`. Стек — по биту 2 `lr`."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "emb-7-4": {
+   "id": "emb-7-4",
+   "title": "Ошибки ядра",
+   "summary": "HardFault и три настраиваемые ошибки MemManage, BusFault и UsageFault, перевод в HardFault (FORCED), регистры CFSR и HFSR по битам, адреса MMFAR и BFAR, точная и неточная ошибка шины, ловушки деления на ноль и невыровненного доступа, сброс флагов записью единиц.",
+   "sources": "White E. «Making Embedded Systems», 2-е изд. (2024), гл. 9 «Getting into Trouble» (Creating Chaos and Hard Faults, Debugging Hard Faults, Processor Registers: What Went Wrong?); Лакамера Д. «Архитектура встраиваемых систем» (2023), гл. 4 (4.2), гл. 5 (5.5); Козаченко В. Ф. и др. (2019), гл. 5",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nПрограмма на ПК при обращении к чужой памяти получает от операционной системы сигнал `SIGSEGV` (справочник: [`<signal.h>`](#/ref/signal)). У микроконтроллера операционной системы нет, и сбой ловит само ядро: оно прерывает программу **исключением ошибки**. White в гл. 9 нарочно вызывает такие ошибки по одной — делением на ноль, обращением к несуществующему адресу, неизвестной командой, невыровненным доступом, переполнением стека, — чтобы показать, как их распознать. Ниже — что именно ядро сообщает и где это читать.\n\n## Четыре обработчика\n\n| Исключение | Номер | Что его вызывает |\n|---|---|---|\n| **MemManage** | 4 | нарушение правил MPU; выполнение кода из области, где это запрещено (периферия, `XN`) |\n| **BusFault** | 5 | шина вернула ошибку: несуществующий адрес, выключенная периферия, сбой при чтении вектора или при укладке кадра |\n| **UsageFault** | 6 | ошибка самой команды: неизвестная команда, переход на чётный адрес, неверный EXC_RETURN, команда FPU при выключенном FPU, включённые ловушки деления на ноль и невыровненного доступа |\n| **HardFault** | 3 | всё остальное — и три ошибки выше, если их обработчики не включены |\n\nПосле сброса MemManage, BusFault и UsageFault **выключены**. Любая из этих ошибок тогда превращается в HardFault, а в регистре `HFSR` ставится бит `FORCED` («переведена»). То же происходит, если ошибка случилась в обработчике с приоритетом не ниже её собственного, — ядро не может войти в обработчик ошибки и поднимает её до HardFault. Включаются три обработчика битами регистра `SHCSR` (`0xE000ED24`): 16 — MemManage, 17 — BusFault, 18 — UsageFault. Зачем включать: у каждого свой приоритет, и разобраться в причине из отдельного обработчика проще.\n\n## Регистры состояния\n\nПричину ядро записывает в регистры блока управления системой. Главный — **CFSR** (`0xE000ED28`), 32 бита, три части по видам ошибок:\n\n| Биты | Часть | Флаги |\n|---|---|---|\n| 0–7 | MMFSR | 0 `IACCVIOL` выполнение запрещено, 1 `DACCVIOL` чтение или запись запрещены, 3 `MUNSTKERR`, 4 `MSTKERR` ошибка при снятии и укладке кадра, 5 `MLSPERR`, 7 `MMARVALID` в `MMFAR` верный адрес |\n| 8–15 | BFSR | 8 `IBUSERR` ошибка при выборке команды, 9 `PRECISERR` точная ошибка данных, 10 `IMPRECISERR` неточная, 11 `UNSTKERR`, 12 `STKERR`, 13 `LSPERR`, 15 `BFARVALID` в `BFAR` верный адрес |\n| 16–31 | UFSR | 16 `UNDEFINSTR` неизвестная команда, 17 `INVSTATE` попытка перейти в режим ARM, 18 `INVPC` неверный EXC_RETURN, 19 `NOCP` нет сопроцессора (FPU выключен), 24 `UNALIGNED`, 25 `DIVBYZERO` |\n\nЕщё три регистра:\n\n- **HFSR** (`0xE000ED2C`): бит 1 `VECTTBL` — ошибка при чтении вектора из таблицы (испорчен `VTOR` или сама таблица), бит 30 `FORCED` — переведённая ошибка, смотреть `CFSR`, бит 31 `DEBUGEVT` — событие отладки;\n- **MMFAR** (`0xE000ED34`) — адрес нарушения MPU, верен только при `MMARVALID`;\n- **BFAR** (`0xE000ED38`) — адрес ошибки шины, верен только при `BFARVALID`.\n\nФлаги не сбрасываются сами: они копятся, пока программа не запишет в регистр **единицы** в нужные биты (*write one to clear*) — запись нуля бит не трогает. Обработчик, который разобрался с ошибкой и хочет продолжить работу, сбрасывает флаги записью прочитанного значения обратно: `SCB->CFSR = SCB->CFSR;`.\n\nНиже разбор старшей части `CFSR` для четырёх типичных случаев. Числа — такие, какие показал бы отладчик:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\nstatic const char *const ufsr_names[16] = {\n    \"UNDEFINSTR\", \"INVSTATE\", \"INVPC\", \"NOCP\", \"bit 20\", \"bit 21\", \"bit 22\", \"bit 23\",\n    \"UNALIGNED\", \"DIVBYZERO\", \"bit 26\", \"bit 27\", \"bit 28\", \"bit 29\", \"bit 30\", \"bit 31\",\n};\n\n/* Prints the names of the UsageFault flags set in cfsr. */\nstatic void usage_flags(const char *what, uint32_t cfsr)\n{\n    uint32_t ufsr = cfsr >> 16;\n\n    printf(\"%-34s CFSR 0x%08lX:\", what, (unsigned long)cfsr);\n    for (unsigned bit = 0u; bit < 16u; bit++) {\n        if ((ufsr & (1uL << bit)) != 0u) {\n            printf(\" %s\", ufsr_names[bit]);\n        }\n    }\n    printf(\"\\n\");\n}\n\nint main(void)\n{\n    usage_flags(\"call through (fn_ptr)0x08000400\", 0x00020000u);\n    usage_flags(\"float math, FPU not enabled\", 0x00080000u);\n    usage_flags(\"x / 0 with DIV_0_TRP set\", 0x02000000u);\n    usage_flags(\"LDRD from an odd address\", 0x01000000u);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Какие ошибки — какие флаги\n\n| Что сделала программа | Что увидим |\n|---|---|\n| вызвала функцию через указатель, в котором чётный адрес | UsageFault `INVSTATE` |\n| перешла на мусор: адрес возврата затёрт переполнением буфера | чаще `INVSTATE` или `UNDEFINSTR`, `PC` в кадре бессмысленный |\n| прочитала по адресу, где ничего нет (`*(uint32_t *)0x30000000`) | BusFault `PRECISERR`, `BFARVALID`, в `BFAR` этот адрес |\n| записала в выключенную периферию | BusFault `IMPRECISERR`: адреса нет, а `PC` указывает **дальше** места записи |\n| переполнила стек при входе в прерывание | `STKERR` или `MSTKERR` (если границу стережёт MPU) |\n| выполнила команду FPU, не включив его в `CPACR` | UsageFault `NOCP` |\n| разделила на ноль | по умолчанию **ничего**: `UDIV` и `SDIV` дают 0; ошибка `DIVBYZERO` — только если включена ловушка |\n\nДве последние строки требуют пояснения. **Неточная** ошибка шины возникает из-за буфера записи: команда `STR` отдала данные в буфер, и процессор пошёл дальше, а ошибку шина вернула через несколько команд. Поэтому сохранённый `PC` указывает не на виновную команду, а немного дальше. При отладке буфер записи можно отключить (бит `DISDEFWBUF` регистра `ACTLR`), и ошибка станет точной — ценой скорости.\n\nРегистр **CCR** (`0xE000ED14`) включает две ловушки: бит 4 `DIV_0_TRP` — деление на ноль вызывает UsageFault, бит 3 `UNALIGN_TRP` — любое невыровненное `LDR`/`STR` вызывает UsageFault. Без ловушки Cortex-M3/M4 выполняют невыровненные `LDR` и `STR` сами, только медленнее, а `LDRD`, `STRD`, `LDM` и `STM` с невыровненным адресом дают `UNALIGNED` всегда. Деление на ноль, которое молча даёт 0, — частая причина «странных» показаний; ловушку `DIV_0_TRP` стоит включать хотя бы в отладочной сборке.\n\n> [!EMBEDDED]\n> У Cortex-M0/M0+ (архитектура ARMv6-M) нет ни `CFSR`, ни трёх настраиваемых ошибок: любой сбой — HardFault без пояснений. Там остаётся только кадр на стеке: по сохранённому `PC` и `LR` видно, где программа была (урок [Разбор HardFault](#/l/emb-7-5)).\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Почему после сброса деление на ноль, обращение по плохому адресу и неизвестная команда — все вызывают HardFault?",
+       "code": "",
+       "options": [
+        {
+         "text": "обработчики MemManage, BusFault и UsageFault выключены, и ошибки переводятся в HardFault",
+         "ok": true
+        },
+        {
+         "text": "у Cortex-M есть только одно исключение ошибки",
+         "ok": false
+        },
+        {
+         "text": "HardFault срочнее всех, поэтому перехватывает остальные",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "В CFSR установлены PRECISERR и BFARVALID. Где искать адрес, по которому было обращение?",
+       "code": "",
+       "options": [
+        {
+         "text": "в регистре BFAR",
+         "ok": true
+        },
+        {
+         "text": "в регистре MMFAR",
+         "ok": false
+        },
+        {
+         "text": "в сохранённом на стеке PC",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему при неточной ошибке шины сохранённый PC указывает не на виновную команду?",
+       "code": "",
+       "options": [
+        {
+         "text": "запись ушла в буфер, и процессор успел выполнить следующие команды",
+         "ok": true
+        },
+        {
+         "text": "процессор сохраняет адрес возврата из функции",
+         "ok": false
+        },
+        {
+         "text": "ошибка случилась при укладке кадра",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Как сбросить флаг DIVBYZERO в CFSR?",
+       "code": "",
+       "options": [
+        {
+         "text": "записать единицу в бит 25",
+         "ok": true
+        },
+        {
+         "text": "записать ноль в бит 25",
+         "ok": false
+        },
+        {
+         "text": "флаг сбрасывается сам при выходе из обработчика",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что даёт `UDIV` при делении на ноль, если ловушка DIV_0_TRP выключена?",
+       "code": "",
+       "options": [
+        {
+         "text": "0, без всякой ошибки",
+         "ok": true
+        },
+        {
+         "text": "HardFault",
+         "ok": false
+        },
+        {
+         "text": "случайное значение",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-7-7",
+     "title": "Упражнение E7-7. Расшифровка регистров ошибки",
+     "text": "Отладчик прочитал четыре регистра после сбоя. Ввод: четвёрки `cfsr hfsr mmfar bfar` в шестнадцатеричном виде до конца ввода. Для каждой напечатайте строки:\n\n1. `HFSR:` и имена установленных битов `VECTTBL`, `FORCED`, `DEBUGEVT` через пробел (только если хотя бы один установлен);\n2. `MemManage:`, `BusFault:`, `UsageFault:` — для каждой непустой части `CFSR` имена установленных флагов из таблицы урока в порядке номеров бит; флаги `MMARVALID` и `BFARVALID` не печатаются, вместо них в конце строки добавляется ` at 0x........` с адресом из `MMFAR` или `BFAR`;\n3. строку `-` после каждой четвёрки.\n\nНеизвестные биты (например, 2 или 6 в MMFSR) печатаются как `bitN`, где `N` — номер бита в `CFSR`. Если `CFSR` и `HFSR` равны нулю — между `-` ничего, только строка `no fault`.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\nint main(void)\n{\n    unsigned long cfsr, hfsr, mmfar, bfar;\n\n    while (scanf(\"%lx %lx %lx %lx\", &cfsr, &hfsr, &mmfar, &bfar) == 4) {\n        /* your code */\n        printf(\"-\\n\");\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\n/* Flag names by bit number of CFSR; NULL means the bit has no name. */\nstatic const char *const cfsr_names[32] = {\n    \"IACCVIOL\", \"DACCVIOL\", NULL, \"MUNSTKERR\", \"MSTKERR\", \"MLSPERR\", NULL, \"MMARVALID\",\n    \"IBUSERR\", \"PRECISERR\", \"IMPRECISERR\", \"UNSTKERR\", \"STKERR\", \"LSPERR\", NULL, \"BFARVALID\",\n    \"UNDEFINSTR\", \"INVSTATE\", \"INVPC\", \"NOCP\", NULL, NULL, NULL, NULL,\n    \"UNALIGNED\", \"DIVBYZERO\", NULL, NULL, NULL, NULL, NULL, NULL,\n};\n\n/* Prints one part of CFSR: bits first..first+n-1; valid_bit is skipped and adds the address. */\nstatic void part(const char *title, uint32_t cfsr, unsigned first, unsigned n,\n                 unsigned valid_bit, uint32_t addr)\n{\n    if (((cfsr >> first) & ((1uL << n) - 1u)) == 0u) {\n        return;\n    }\n    printf(\"%s:\", title);\n    for (unsigned bit = first; bit < first + n; bit++) {\n        if ((cfsr & (1uL << bit)) == 0u || bit == valid_bit) {\n            continue;\n        }\n        if (cfsr_names[bit] != NULL) {\n            printf(\" %s\", cfsr_names[bit]);\n        } else {\n            printf(\" bit%u\", bit);\n        }\n    }\n    if (valid_bit < 32u && (cfsr & (1uL << valid_bit)) != 0u) {\n        printf(\" at 0x%08lX\", (unsigned long)addr);\n    }\n    printf(\"\\n\");\n}\n\nint main(void)\n{\n    unsigned long cfsr, hfsr, mmfar, bfar;\n\n    while (scanf(\"%lx %lx %lx %lx\", &cfsr, &hfsr, &mmfar, &bfar) == 4) {\n        if (cfsr == 0u && hfsr == 0u) {\n            printf(\"no fault\\n\");\n        }\n        if ((hfsr & 0xC0000002uL) != 0u) {\n            printf(\"HFSR:\");\n            if ((hfsr & 0x00000002uL) != 0u) {\n                printf(\" VECTTBL\");\n            }\n            if ((hfsr & 0x40000000uL) != 0u) {\n                printf(\" FORCED\");\n            }\n            if ((hfsr & 0x80000000uL) != 0u) {\n                printf(\" DEBUGEVT\");\n            }\n            printf(\"\\n\");\n        }\n        part(\"MemManage\", (uint32_t)cfsr, 0u, 8u, 7u, (uint32_t)mmfar);\n        part(\"BusFault\", (uint32_t)cfsr, 8u, 8u, 15u, (uint32_t)bfar);\n        part(\"UsageFault\", (uint32_t)cfsr, 16u, 16u, 32u, 0u);\n        printf(\"-\\n\");\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "00008200 40000000 E000ED34 30000000 00020000 40000000 0 0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "HFSR: FORCED\nBusFault: PRECISERR at 0x30000000\n-\nHFSR: FORCED\nUsageFault: INVSTATE\n-\n"
+      },
+      {
+       "stdin": "00000082 00000000 20000FFC 0 00000400 40000000 0 0 00000000 00000002 0 0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "MemManage: DACCVIOL at 0x20000FFC\n-\nHFSR: FORCED\nBusFault: IMPRECISERR\n-\nHFSR: VECTTBL\n-\n"
+      },
+      {
+       "stdin": "0 0 0 0 02001010 C0000000 0 0 00000044 40000000 0 0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "no fault\n-\nHFSR: FORCED DEBUGEVT\nMemManage: MSTKERR\nBusFault: STKERR\nUsageFault: DIVBYZERO\n-\nHFSR: FORCED\nMemManage: bit2 bit6\n-\n"
+      }
+     ],
+     "hints": [
+      "Опишите имена флагов массивом на 32 элемента по номеру бита. Одна функция печатает часть `CFSR` от бита `first` длиной `n`: пропускает пустую часть, флаг «адрес верен» не печатает по имени, а добавляет адрес в конце строки. У `UsageFault` такого флага нет — передайте номер бита 32."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-7-8",
+     "title": "Упражнение E7-8. Ловушка деления на ноль",
+     "text": "Смоделируйте поведение ядра при делении. Ввод — команды до конца ввода:\n\n- `ccr X` — записать `X` в `CCR` (бит 4 — `DIV_0_TRP`);\n- `shcsr X` — записать `X` в `SHCSR` (бит 18 — обработчик UsageFault включён);\n- `div A B` — беззнаковое деление. Если `B ≠ 0`: печать `A / B = Q`. Если `B = 0` и ловушка выключена: `A / 0 = 0`. Если ловушка включена: в `CFSR` ставится бит 25; если UsageFault включён — печать `UsageFault DIVBYZERO`, иначе в `HFSR` ставится бит 30 и печать `HardFault FORCED DIVBYZERO`;\n- `w1c X` — запись `X` в `CFSR`: единицы сбрасывают соответствующие биты;\n- `show` — печать `CFSR 0x........ HFSR 0x........`.\n\nВсе регистры в начале равны 0. Числа `X` — шестнадцатеричные, `A` и `B` — десятичные без знака.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n#include <stdint.h>\n\nstatic uint32_t ccr, shcsr, cfsr, hfsr;\n\n/* Divides a by b the way a Cortex-M3/M4 core does. */\nstatic void divide(uint32_t a, uint32_t b)\n{\n    if (b != 0u) {\n        printf(\"%lu / %lu = %lu\\n\", (unsigned long)a, (unsigned long)b,\n               (unsigned long)(a / b));\n        return;\n    }\n    /* your code */\n}\n\nint main(void)\n{\n    char cmd[8];\n\n    while (scanf(\"%7s\", cmd) == 1) {\n        unsigned long x, y;\n\n        if (strcmp(cmd, \"div\") == 0 && scanf(\"%lu %lu\", &x, &y) == 2) {\n            divide((uint32_t)x, (uint32_t)y);\n        } else if (strcmp(cmd, \"show\") == 0) {\n            printf(\"CFSR 0x%08lX HFSR 0x%08lX\\n\", (unsigned long)cfsr, (unsigned long)hfsr);\n        } else if (scanf(\"%lx\", &x) == 1) {\n            /* your code: ccr, shcsr, w1c */\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n#include <stdint.h>\n\n#define CCR_DIV_0_TRP     (1uL << 4)\n#define SHCSR_USGFAULTENA (1uL << 18)\n#define CFSR_DIVBYZERO    (1uL << 25)\n#define HFSR_FORCED       (1uL << 30)\n\nstatic uint32_t ccr, shcsr, cfsr, hfsr;\n\n/* Divides a by b the way a Cortex-M3/M4 core does. */\nstatic void divide(uint32_t a, uint32_t b)\n{\n    if (b != 0u) {\n        printf(\"%lu / %lu = %lu\\n\", (unsigned long)a, (unsigned long)b,\n               (unsigned long)(a / b));\n        return;\n    }\n    if ((ccr & CCR_DIV_0_TRP) == 0u) {\n        printf(\"%lu / 0 = 0\\n\", (unsigned long)a);\n        return;\n    }\n    cfsr |= CFSR_DIVBYZERO;\n    if ((shcsr & SHCSR_USGFAULTENA) != 0u) {\n        printf(\"UsageFault DIVBYZERO\\n\");\n    } else {\n        hfsr |= HFSR_FORCED;\n        printf(\"HardFault FORCED DIVBYZERO\\n\");\n    }\n}\n\nint main(void)\n{\n    char cmd[8];\n\n    while (scanf(\"%7s\", cmd) == 1) {\n        unsigned long x, y;\n\n        if (strcmp(cmd, \"div\") == 0 && scanf(\"%lu %lu\", &x, &y) == 2) {\n            divide((uint32_t)x, (uint32_t)y);\n        } else if (strcmp(cmd, \"show\") == 0) {\n            printf(\"CFSR 0x%08lX HFSR 0x%08lX\\n\", (unsigned long)cfsr, (unsigned long)hfsr);\n        } else if (scanf(\"%lx\", &x) == 1) {\n            if (strcmp(cmd, \"ccr\") == 0) {\n                ccr = (uint32_t)x;\n            } else if (strcmp(cmd, \"shcsr\") == 0) {\n                shcsr = (uint32_t)x;\n            } else if (strcmp(cmd, \"w1c\") == 0) {\n                cfsr &= ~(uint32_t)x;           /* ones clear, zeros keep */\n            }\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "div 100 7 div 100 0 ccr 10 div 100 0 show\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "100 / 7 = 14\n100 / 0 = 0\nHardFault FORCED DIVBYZERO\nCFSR 0x02000000 HFSR 0x40000000\n"
+      },
+      {
+       "stdin": "ccr 10 shcsr 40000 div 5 0 show w1c 2000000 show\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "UsageFault DIVBYZERO\nCFSR 0x02000000 HFSR 0x00000000\nCFSR 0x00000000 HFSR 0x00000000\n"
+      },
+      {
+       "stdin": "ccr 10 div 1 0 w1c 0 show w1c FFFFFFFF show ccr 0 div 1 0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "HardFault FORCED DIVBYZERO\nCFSR 0x02000000 HFSR 0x40000000\nCFSR 0x00000000 HFSR 0x40000000\n1 / 0 = 0\n"
+      }
+     ],
+     "hints": [
+      "Без ловушки результат 0. С ловушкой: `cfsr |= 1u << 25`, затем выбор по биту 18 `shcsr`. Запись единиц сбрасывает биты: `cfsr &= ~x`."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "emb-7-5": {
+   "id": "emb-7-5",
+   "title": "Разбор HardFault",
+   "summary": "Обработчик ошибки из двух частей — команды на ассемблере выбирают стек по EXC_RETURN, функция на Си читает кадр; сохранённые PC и LR, поиск функции по адресу в map-файле, дамп в области ОЗУ, которую не трогает запуск, проверка ключом и контрольной суммой после сброса.",
+   "sources": "White E. «Making Embedded Systems», 2-е изд. (2024), гл. 9 «Getting into Trouble» (Debugging Hard Faults, Processor Registers: What Went Wrong?, Creating a Core Dump, Using the Core Dump), гл. 11 «Doing More with Less» (map-файл); Лакамера Д. «Архитектура встраиваемых систем» (2023), гл. 4 (4.3 «Схема памяти»)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nWhite в гл. 9 предлагает три шага на случай, когда «всё пошло ужасно не так»: узнать от процессора, что случилось; найти на стеке, где программа была; сохранить это в особое место ОЗУ, чтобы после перезапуска записать в журнал. Что случилось, сообщают регистры из урока [Ошибки ядра](#/l/emb-7-4). Этот урок — о двух других шагах.\n\n## Обработчик из двух частей\n\nОбработчику нужен кадр исключения: в нём сохранённые `PC` (где случилась ошибка) и `LR` (откуда была вызвана функция). Но кадр лежит на одном из двух стеков, и какой — знает только `LR` обработчика, то есть EXC_RETURN (урок [Вход в исключение и выход из него](#/l/emb-7-3)). На Си это не выразить, поэтому начало обработчика пишут на ассемблере — несколько команд, которые передают адрес кадра функции на Си первым аргументом:\n\n"
+    },
+    {
+     "type": "code",
+     "lang": "asm",
+     "cpu": "486",
+     "code": "HardFault_Handler:\n    tst     lr, #4              @ bit 2 of EXC_RETURN: which stack holds the frame?\n    ite     eq\n    mrseq   r0, msp             @ 0: main stack\n    mrsne   r0, psp             @ 1: process stack (an RTOS task)\n    mov     r1, lr              @ second argument: EXC_RETURN itself\n    b       hardfault_c         @ never returns\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nФункция на Си получает указатель на кадр и читает его как массив слов — порядок тот же, что в таблице урока [Контекст и переключение задач](#/l/emb-5-2):\n\n"
+    },
+    {
+     "type": "code",
+     "code": "enum { FR_R0, FR_R1, FR_R2, FR_R3, FR_R12, FR_LR, FR_PC, FR_XPSR };\n\nvoid hardfault_c(const uint32_t *frame, uint32_t exc_return)\n{\n    coredump_save(frame[FR_PC], frame[FR_LR], frame, exc_return);\n    SCB_AIRCR = 0x05FA0004u;            /* VECTKEY + SYSRESETREQ: reset the chip */\n    for (;;) {\n    }\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nСохранённый `PC` — адрес команды, на которой случилась ошибка (кроме неточной ошибки шины). Сохранённый `LR` — адрес возврата **из той функции**, которая выполнялась, то есть место в вызвавшей её функции. Его младший бит — уже знакомый бит Thumb. Если ошибка случилась в самом обработчике прерывания, в `LR` окажется EXC_RETURN, и тогда цепочку продолжает следующий кадр на стеке.\n\nСразу после ошибки стек может быть испорчен, поэтому обработчик делает как можно меньше: не вызывает `printf`, не пишет во флеш-память и не ждёт передачи по UART. Обработчик MemManage или BusFault может попробовать продолжить работу, а у HardFault разумный выход один — сохранить сведения и перезапустить систему.\n\n## Адрес — в имя функции\n\nПо одному числу `PC = 0x08000A4C` ничего не понять. Компоновщик пишет **map-файл** со списком символов: адрес начала и размер каждой функции. Функция, в которой лежит адрес, — та, у которой начало не больше адреса, а начало плюс размер больше. Утилита `arm-none-eabi-addr2line -e firmware.elf 0x08000A4C` делает то же самое по отладочной информации и называет ещё и строку исходного файла. White советует хранить map-файл вместе с каждой выпущенной прошивкой: без него адреса из дампа, пришедшего из эксплуатации, уже не расшифровать.\n\n## Дамп, который переживает сброс\n\nСохранить сведения некуда: флеш-память писать в обработчике ошибки опасно, стек мог быть испорчен, а глобальные переменные после перезапуска заново обнулит или заполнит код запуска (урок [До main](#/l/emb-2-1)). White выход описывает так: отрезать от ОЗУ небольшой кусок, который программа не использует, и сказать компоновщику, что запуск его не трогает:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "/* linker script: a region outside .data and .bss, not cleared at startup\n *   MEMORY { RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 128K - 256\n *            DUMP (rw) : ORIGIN = 0x2001FF00, LENGTH = 256 }\n *   .noinit (NOLOAD) : { *(.noinit) } > DUMP\n */\nstatic uint32_t coredump[COREDUMP_WORDS] __attribute__((section(\".noinit\")));\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПосле включения питания в этой памяти мусор, поэтому дамп помечают **ключом** — числом, которое вряд ли окажется там случайно (не все нули и не все единицы), — и проверяют контрольной суммой. После перезапуска программа ищет ключ, записывает найденное в журнал и **стирает** ключ, чтобы следующий сброс не сообщил о той же ошибке ещё раз.\n\nМодель ниже проходит весь путь: «стек» — массив, ошибка — заполненный кадр на нём, перезапуск — повторная инициализация обычных переменных, а массив `noinit` при этом сохраняется:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n#define DUMP_KEY 0xC0DEDEADu\n\nenum { FR_R0, FR_R1, FR_R2, FR_R3, FR_R12, FR_LR, FR_PC, FR_XPSR };\nenum { D_KEY, D_PC, D_LR, D_SP, D_CHECK, D_WORDS };\n\nstruct symbol {\n    uint32_t start;\n    uint32_t size;\n    const char *name;\n};\n\n/* What the map file says (sorted by address). */\nstatic const struct symbol map[] = {\n    { 0x080001C0u, 0x4Cu, \"Reset_Handler\" },\n    { 0x08000300u, 0x60u, \"main\" },\n    { 0x08000A30u, 0x40u, \"uart_write\" },\n    { 0x08000A70u, 0x28u, \"log_line\" },\n};\n\nstatic uint32_t noinit[D_WORDS];        /* survives the reset: startup code skips it */\nstatic uint32_t ram_stack[64];          /* the main stack */\nstatic unsigned boot_count;             /* ordinary .bss variable: cleared at every start */\n\nstatic uint32_t dump_check(const uint32_t *d)\n{\n    return d[D_KEY] ^ d[D_PC] ^ d[D_LR] ^ d[D_SP] ^ 0xA5A5A5A5u;\n}\n\nstatic void name_of(uint32_t addr, char *out, size_t size)\n{\n    addr &= ~1u;                        /* drop the Thumb bit of an LR value */\n    for (unsigned i = 0u; i < sizeof map / sizeof map[0]; i++) {\n        if (addr >= map[i].start && addr - map[i].start < map[i].size) {\n            snprintf(out, size, \"%s+0x%lX\", map[i].name, (unsigned long)(addr - map[i].start));\n            return;\n        }\n    }\n    snprintf(out, size, \"?\");\n}\n\n/* The C part of HardFault_Handler: frame points at the saved R0. */\nstatic void hardfault_c(const uint32_t *frame, uint32_t frame_address)\n{\n    noinit[D_KEY] = DUMP_KEY;\n    noinit[D_PC] = frame[FR_PC];\n    noinit[D_LR] = frame[FR_LR];\n    noinit[D_SP] = frame_address;\n    noinit[D_CHECK] = dump_check(noinit);\n    printf(\"fault! saving the dump, resetting\\n\");\n}\n\n/* What runs after every reset, before the application. */\nstatic void startup_and_report(void)\n{\n    char where[48];\n\n    boot_count = 0u;                    /* startup clears .bss ... */\n    boot_count++;\n    for (unsigned i = 0u; i < 64u; i++) {\n        ram_stack[i] = 0u;              /* ... the stack is garbage too, but noinit is not touched */\n    }\n    if (noinit[D_KEY] != DUMP_KEY) {\n        printf(\"boot %u: clean start\\n\", boot_count);\n        return;\n    }\n    if (noinit[D_CHECK] != dump_check(noinit)) {\n        printf(\"boot %u: dump damaged\\n\", boot_count);\n    } else {\n        name_of(noinit[D_PC], where, sizeof where);\n        printf(\"boot %u: last fault at PC 0x%08lX = %s\\n\", boot_count,\n               (unsigned long)noinit[D_PC], where);\n        name_of(noinit[D_LR], where, sizeof where);\n        printf(\"        called from LR 0x%08lX = %s, frame at 0x%08lX\\n\",\n               (unsigned long)noinit[D_LR], where, (unsigned long)noinit[D_SP]);\n    }\n    noinit[D_KEY] = 0u;                 /* report once */\n}\n\nint main(void)\n{\n    uint32_t *frame = &ram_stack[40];   /* the exception frame the CPU pushed */\n\n    noinit[D_KEY] = 0x12345678u;        /* garbage after power-up */\n    startup_and_report();\n\n    frame[FR_PC] = 0x08000A4Cu;         /* inside uart_write */\n    frame[FR_LR] = 0x08000A83u;         /* return address into log_line */\n    frame[FR_XPSR] = 0x01000000u;\n    hardfault_c(frame, 0x2001FF60u);\n\n    startup_and_report();               /* after the reset */\n    startup_and_report();               /* the next reset: nothing to report */\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nФункция `uart_write` упала на смещении `0x1C`, а вызвала её `log_line` — эти две строки уже говорят разработчику, где искать. Второй перезапуск ничего не сообщает: ключ стёрт после первого отчёта. И обратите внимание на номер загрузки: обычная переменная `boot_count` после каждого сброса снова начинается с нуля, поэтому все три строки говорят `boot 1`. Счётчик перезапусков, если он нужен, кладут туда же, в `.noinit`, рядом с дампом.\n\n> [!NOTE]\n> White советует класть в дамп всё, что может помочь, — и сверх регистров: например, последнее измерение напряжения питания. Сбой, похожий на ошибку в программе, иногда оказывается просевшей батареей.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Зачем начало обработчика HardFault пишут на ассемблере?",
+       "code": "",
+       "options": [
+        {
+         "text": "чтобы по биту 2 EXC_RETURN выбрать MSP или PSP и передать адрес кадра функции на Си",
+         "ok": true
+        },
+        {
+         "text": "функции на Си не могут быть обработчиками исключений",
+         "ok": false
+        },
+        {
+         "text": "чтобы сохранить регистры FPU",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Сохранённый LR в кадре равен 0x08000A83. Что это значит?",
+       "code": "",
+       "options": [
+        {
+         "text": "адрес возврата в вызвавшую функцию, младший бит — бит Thumb",
+         "ok": true
+        },
+        {
+         "text": "адрес команды, на которой случилась ошибка",
+         "ok": false
+        },
+        {
+         "text": "значение EXC_RETURN",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему дамп нельзя хранить в обычной глобальной переменной?",
+       "code": "",
+       "options": [
+        {
+         "text": "после сброса код запуска обнулит её или запишет начальное значение",
+         "ok": true
+        },
+        {
+         "text": "глобальные переменные лежат во флеш-памяти",
+         "ok": false
+        },
+        {
+         "text": "обработчик ошибки не видит глобальных переменных",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Зачем после отчёта стирать ключ дампа?",
+       "code": "",
+       "options": [
+        {
+         "text": "чтобы следующий сброс не сообщил о той же ошибке снова",
+         "ok": true
+        },
+        {
+         "text": "чтобы освободить память для стека",
+         "ok": false
+        },
+        {
+         "text": "иначе контрольная сумма не сойдётся",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-7-9",
+     "title": "Упражнение E7-9. Адрес из дампа — в имя функции",
+     "text": "Ввод: число символов `n` (до 32), затем `n` строк `start size name` из map-файла (`start` и `size` — шестнадцатеричные, имена до 31 символа, **порядок любой**), затем адреса из дампа в шестнадцатеричном виде до конца ввода.\n\nДля каждого адреса напечатайте `0x........ NAME+0xOFF` (смещение шестнадцатеричное, без ведущих нулей, заглавными буквами) или `0x........ ?`, если адрес не попал ни в одну функцию. Перед поиском сбросьте у адреса младший бит (бит Thumb), но печатайте адрес так, как он пришёл. Функции не пересекаются. Отсортируйте символы по адресу и ищите **двоичным поиском**: последний символ, чей `start` не больше адреса.",
+     "starter": "#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n\nstruct symbol {\n    uint32_t start;\n    uint32_t size;\n    char name[32];\n};\n\nstatic struct symbol map[32];\nstatic unsigned count;\n\n/* Returns the symbol that contains addr, or NULL. */\nstatic const struct symbol *find(uint32_t addr)\n{\n    (void)addr;\n    return NULL;                        /* your code */\n}\n\nint main(void)\n{\n    unsigned long start, size, addr;\n\n    if (scanf(\"%u\", &count) != 1 || count > 32u) {\n        return 1;\n    }\n    for (unsigned i = 0u; i < count; i++) {\n        if (scanf(\"%lx %lx %31s\", &start, &size, map[i].name) != 3) {\n            return 1;\n        }\n        map[i].start = (uint32_t)start;\n        map[i].size = (uint32_t)size;\n    }\n    /* your code: sort map */\n    while (scanf(\"%lx\", &addr) == 1) {\n        const struct symbol *s = find((uint32_t)addr);\n\n        if (s == NULL) {\n            printf(\"0x%08lX ?\\n\", addr);\n        } else {\n            printf(\"0x%08lX %s+0x%lX\\n\", addr, s->name,\n                   (unsigned long)(((uint32_t)addr & ~1u) - s->start));\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n\nstruct symbol {\n    uint32_t start;\n    uint32_t size;\n    char name[32];\n};\n\nstatic struct symbol map[32];\nstatic unsigned count;\n\nstatic int by_start(const void *a, const void *b)\n{\n    uint32_t x = ((const struct symbol *)a)->start;\n    uint32_t y = ((const struct symbol *)b)->start;\n\n    return (x > y) - (x < y);\n}\n\n/* Returns the symbol that contains addr, or NULL. */\nstatic const struct symbol *find(uint32_t addr)\n{\n    unsigned lo = 0u;\n    unsigned hi = count;                /* answer is in [lo, hi): last start <= addr */\n\n    addr &= ~1u;\n    if (count == 0u || addr < map[0].start) {\n        return NULL;\n    }\n    while (hi - lo > 1u) {\n        unsigned mid = lo + (hi - lo) / 2u;\n\n        if (map[mid].start <= addr) {\n            lo = mid;\n        } else {\n            hi = mid;\n        }\n    }\n    if (addr - map[lo].start < map[lo].size) {\n        return &map[lo];\n    }\n    return NULL;\n}\n\nint main(void)\n{\n    unsigned long start, size, addr;\n\n    if (scanf(\"%u\", &count) != 1 || count > 32u) {\n        return 1;\n    }\n    for (unsigned i = 0u; i < count; i++) {\n        if (scanf(\"%lx %lx %31s\", &start, &size, map[i].name) != 3) {\n            return 1;\n        }\n        map[i].start = (uint32_t)start;\n        map[i].size = (uint32_t)size;\n    }\n    qsort(map, count, sizeof map[0], by_start);\n    while (scanf(\"%lx\", &addr) == 1) {\n        const struct symbol *s = find((uint32_t)addr);\n\n        if (s == NULL) {\n            printf(\"0x%08lX ?\\n\", addr);\n        } else {\n            printf(\"0x%08lX %s+0x%lX\\n\", addr, s->name,\n                   (unsigned long)(((uint32_t)addr & ~1u) - s->start));\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "4 08000A70 28 log_line 080001C0 4C Reset_Handler 08000A30 40 uart_write 08000300 60 main 08000A4C 08000A83 08000300 0800035F\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0x08000A4C uart_write+0x1C\n0x08000A83 log_line+0x12\n0x08000300 main+0x0\n0x0800035F main+0x5E\n"
+      },
+      {
+       "stdin": "3 08001000 100 spi_xfer 08000800 20 tick_isr 08000820 10 idle 08000100 08000830 0800081F 08001100 080010FF\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0x08000100 ?\n0x08000830 ?\n0x0800081F tick_isr+0x1E\n0x08001100 ?\n0x080010FF spi_xfer+0xFE\n"
+      },
+      {
+       "stdin": "1 08000400 4 nop_loop 08000403 08000404 08000401\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0x08000403 nop_loop+0x2\n0x08000404 ?\n0x08000401 nop_loop+0x0\n"
+      }
+     ],
+     "hints": [
+      "Сортировка: `qsort` со сравнением по `start` (без вычитания: `(x > y) - (x < y)`, иначе переполнение). Поиск: держите `lo` — последний известный символ с `start <= addr`, и `hi` — первый, у которого больше. В конце проверьте, что адрес меньше `start + size`."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "require",
+       "re": "qsort\\s*\\(",
+       "text": "Sort the symbols with qsort"
+      }
+     ]
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-7-10",
+     "title": "Упражнение E7-10. Дамп с ключом и контрольной суммой",
+     "text": "Дамп — пять слов в памяти, которую не трогает запуск: ключ, `PC`, `LR`, `CFSR` и контрольная сумма. Сумма — исключающее ИЛИ первых четырёх слов с числом `0xA5A5A5A5`; ключ — `0xC0DEDEAD`. В начале все слова равны 0. Ввод — команды до конца ввода:\n\n- `fault PC LR CFSR` (шестнадцатеричные) — обработчик ошибки записывает дамп; печать `saved`;\n- `poke I X` — слово `I` (0…4) получает значение `X` (так моделируются помехи и мусор после включения питания);\n- `boot` — запуск после сброса: если ключ неверный — `clean boot`; если ключ верный, а сумма нет — `dump damaged`; иначе `fault: PC 0x........ LR 0x........ CFSR 0x........`. В двух последних случаях ключ после этого обнуляется.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n#include <stdint.h>\n\n#define DUMP_KEY 0xC0DEDEADu\n\nenum { D_KEY, D_PC, D_LR, D_CFSR, D_CHECK, D_WORDS };\n\nstatic uint32_t noinit[D_WORDS];\n\nint main(void)\n{\n    char cmd[8];\n\n    while (scanf(\"%7s\", cmd) == 1) {\n        /* your code */\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n#include <stdint.h>\n\n#define DUMP_KEY 0xC0DEDEADu\n\nenum { D_KEY, D_PC, D_LR, D_CFSR, D_CHECK, D_WORDS };\n\nstatic uint32_t noinit[D_WORDS];\n\nstatic uint32_t dump_check(void)\n{\n    return noinit[D_KEY] ^ noinit[D_PC] ^ noinit[D_LR] ^ noinit[D_CFSR] ^ 0xA5A5A5A5u;\n}\n\n/* Called from the fault handler. */\nstatic void dump_save(uint32_t pc, uint32_t lr, uint32_t cfsr)\n{\n    noinit[D_KEY] = DUMP_KEY;\n    noinit[D_PC] = pc;\n    noinit[D_LR] = lr;\n    noinit[D_CFSR] = cfsr;\n    noinit[D_CHECK] = dump_check();\n}\n\n/* Called once after every reset. */\nstatic void dump_report(void)\n{\n    if (noinit[D_KEY] != DUMP_KEY) {\n        printf(\"clean boot\\n\");\n        return;\n    }\n    if (noinit[D_CHECK] != dump_check()) {\n        printf(\"dump damaged\\n\");\n    } else {\n        printf(\"fault: PC 0x%08lX LR 0x%08lX CFSR 0x%08lX\\n\", (unsigned long)noinit[D_PC],\n               (unsigned long)noinit[D_LR], (unsigned long)noinit[D_CFSR]);\n    }\n    noinit[D_KEY] = 0u;\n}\n\nint main(void)\n{\n    char cmd[8];\n\n    while (scanf(\"%7s\", cmd) == 1) {\n        unsigned long a, b, c;\n\n        if (strcmp(cmd, \"fault\") == 0 && scanf(\"%lx %lx %lx\", &a, &b, &c) == 3) {\n            dump_save((uint32_t)a, (uint32_t)b, (uint32_t)c);\n            printf(\"saved\\n\");\n        } else if (strcmp(cmd, \"poke\") == 0 && scanf(\"%lu %lx\", &a, &b) == 2) {\n            if (a < (unsigned long)D_WORDS) {\n                noinit[a] = (uint32_t)b;\n            }\n        } else if (strcmp(cmd, \"boot\") == 0) {\n            dump_report();\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "boot fault 08000A4C 08000A83 00020000 boot boot\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "clean boot\nsaved\nfault: PC 0x08000A4C LR 0x08000A83 CFSR 0x00020000\nclean boot\n"
+      },
+      {
+       "stdin": "fault 08000100 080002F1 02000000 poke 1 08000104 boot boot\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "saved\ndump damaged\nclean boot\n"
+      },
+      {
+       "stdin": "poke 0 C0DEDEAD boot poke 0 C0DEDEAD poke 4 65 boot fault 1 2 3 fault 4 5 6 boot\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "dump damaged\ndump damaged\nsaved\nsaved\nfault: PC 0x00000004 LR 0x00000005 CFSR 0x00000006\n"
+      }
+     ],
+     "hints": [
+      "Опишите две функции: `dump_save` записывает ключ, три значения и сумму; `dump_report` проверяет ключ, затем сумму и обнуляет ключ, если он был верным. Сумму считайте одной функцией в обоих местах."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "emb-7-6": {
+   "id": "emb-7-6",
+   "title": "Блок защиты памяти MPU",
+   "summary": "Области MPU — размер степенью двойки и выравнивание на размер, поле SIZE, права доступа AP и запрет выполнения XN, восемь подобластей, перекрытие областей и фоновая карта, защита границы стека и нулевого указателя, ошибка MemManage с адресом в MMFAR.",
+   "sources": "Лакамера Д. «Архитектура встраиваемых систем» (2023), гл. 5 «Управление памятью» (5.3 «Стек выполнения», 5.5 «Блок защиты памяти»); White E. «Making Embedded Systems», 2-е изд. (2024), гл. 9 (Stack Overflows and Buffer Overflows); Козаченко В. Ф. и др. (2019), гл. 6 «Унифицированная карта памяти процессорных ядер ARM»",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nУ Cortex-M нет виртуальной памяти: любой указатель может прочитать и записать любой адрес, и переполненный стек молча затирает переменные рядом с ним (урок [Стек и память под контролем](#/l/emb-2-2)). **MPU** (*Memory Protection Unit*) — необязательный блок ядра, который проверяет каждое обращение по таблице из нескольких **областей** и при нарушении вызывает ошибку MemManage (урок [Ошибки ядра](#/l/emb-7-4)) вместо того, чтобы позволить порче случиться. У Cortex-M3 и M4 областей обычно 8, у M7 бывает 16 (Лакамера, 5.5).\n\n## Область\n\nОбласть описывают два регистра (база MPU — `0xE000ED90`):\n\n- **RBAR** — базовый адрес области;\n- **RASR** — размер, права и атрибуты.\n\nГлавное ограничение архитектуры ARMv7-M: размер области — **степень двойки** от 32 байт до 4 ГБ, а база **выровнена на размер**. Размер кодируется полем `SIZE` (биты 1–5 `RASR`): область занимает `2^(SIZE+1)` байт, так что 32 байта — `SIZE = 4`, 1 КБ — 9, 256 КБ — 17. Область в 4 КБ может начинаться с `0x20001000`, но не с `0x20000800`. Буфер произвольного размера и положения область точно не накроет: придётся взять область больше и выровнять — это упражнение E7-11.\n\nПрава — поле `AP` (биты 24–26) отдельно для привилегированного кода (ядро ОСРВ, обработчики) и непривилегированного (задачи пользователя):\n\n| `AP` | Привилегированный | Непривилегированный |\n|---|---|---|\n| 0 | нет доступа | нет доступа |\n| 1 | чтение и запись | нет доступа |\n| 2 | чтение и запись | только чтение |\n| 3 | чтение и запись | чтение и запись |\n| 5 | только чтение | нет доступа |\n| 6, 7 | только чтение | только чтение |\n\nБит `XN` (28) запрещает выполнять код из области. Обращение без права даёт `DACCVIOL`, попытка выполнить — `IACCVIOL`, а адрес нарушения попадает в `MMFAR`.\n\nЕщё три правила:\n\n- **Перекрытие**: если адрес попал в несколько областей, решает область с **большим** номером. Так делают «дырки»: большая область 0 разрешает всё ОЗУ, маленькая область 7 запрещает 32 байта внутри.\n- **Подобласти**: область от 256 байт делится на 8 равных частей, и каждую можно выключить битом поля `SRD` (биты 8–15). Адрес в выключенной подобласти ведёт себя так, будто эта область его не покрывает.\n- **Фоновая карта**: адрес вне всех областей разрешён только привилегированному коду и только если в `MPU_CTRL` установлен бит `PRIVDEFENA`; иначе — ошибка.\n\n## Чем MPU полезен без ОСРВ\n\n- **Граница стека.** Область в 32 байта с `AP = 0` в самом низу стека: стек, переполнившись, упрётся в неё и вызовет MemManage с флагом `MSTKERR` или `DACCVIOL` — до того как затрёт `.bss` (Лакамера, 5.3). Переполнение стека из тихой порчи данных превращается в сбой с адресом.\n- **Код только из флеш-памяти.** ОЗУ с битом `XN`: если переполнение буфера подложило вместо адреса возврата адрес данных в ОЗУ (White, гл. 9), процессор откажется их выполнять.\n- **Флеш-память только для чтения** — запись по испорченному указателю во флеш-память даст ошибку сразу.\n- **Нулевой указатель.** Запрет доступа к первым 256 байтам адресного пространства ловит обращения через `NULL` и через поля структуры по нулевому указателю; так умеют, например, Zephyr и некоторые сборки FreeRTOS. На Cortex-M по адресу 0 обычно отображена флеш-память, и без MPU чтение `*NULL` «работает» и возвращает начало таблицы векторов.\n\nВ ОСРВ с MPU (FreeRTOS-MPU, Zephyr с пользовательскими задачами) при переключении задач переписываются несколько областей, и каждая задача видит только свой стек и свои данные.\n\nМодель ниже проверяет обращения так, как это делает MPU:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n#define REGIONS 8u\n\nstruct region {\n    int enabled;\n    uint32_t base;\n    uint32_t size;                      /* a power of two, >= 32 */\n    unsigned ap;                        /* access permissions, see the table */\n    int xn;                             /* execute never */\n    uint8_t srd;                        /* subregion disable bits */\n};\n\nstatic struct region mpu[REGIONS];\nstatic int privdefena = 1;              /* MPU_CTRL.PRIVDEFENA */\n\n/* Returns nonzero if access kind ('r', 'w', 'x') is allowed by AP for this privilege. */\nstatic int ap_allows(unsigned ap, int privileged, char kind)\n{\n    int can_read, can_write;\n\n    switch (ap) {\n    case 1u: can_read = privileged; can_write = privileged; break;\n    case 2u: can_read = 1; can_write = privileged; break;\n    case 3u: can_read = 1; can_write = 1; break;\n    case 5u: can_read = privileged; can_write = 0; break;\n    case 6u: case 7u: can_read = 1; can_write = 0; break;\n    default: can_read = 0; can_write = 0; break;\n    }\n    return kind == 'w' ? can_write : can_read;\n}\n\n/* Checks one access; prints the verdict. */\nstatic void mpu_access(int privileged, char kind, uint32_t addr)\n{\n    int hit = -1;\n\n    for (int i = (int)REGIONS - 1; i >= 0 && hit < 0; i--) {   /* higher number wins */\n        const struct region *r = &mpu[i];\n\n        if (r->enabled && addr - r->base < r->size) {\n            unsigned sub = (unsigned)((addr - r->base) / (r->size / 8u));\n\n            if (r->size < 256u || (r->srd & (1u << sub)) == 0u) {\n                hit = i;\n            }\n        }\n    }\n    printf(\"%-5s %c 0x%08lX: \", privileged ? \"priv\" : \"user\", kind, (unsigned long)addr);\n    if (hit < 0) {\n        if (privileged && privdefena) {\n            printf(\"ok (background map)\\n\");\n        } else {\n            printf(\"MemManage %s\\n\", kind == 'x' ? \"IACCVIOL\" : \"DACCVIOL\");\n        }\n        return;\n    }\n    if (ap_allows(mpu[hit].ap, privileged, kind) && !(kind == 'x' && mpu[hit].xn)) {\n        printf(\"ok (region %d)\\n\", hit);\n    } else {\n        printf(\"MemManage %s, MMFAR 0x%08lX (region %d)\\n\",\n               kind == 'x' ? \"IACCVIOL\" : \"DACCVIOL\", (unsigned long)addr, hit);\n    }\n}\n\nint main(void)\n{\n    /* region 0: 512 KiB flash, read-only for everybody, executable */\n    mpu[0] = (struct region){ 1, 0x08000000u, 0x80000u, 6u, 0, 0u };\n    /* region 1: 128 KiB RAM, read-write, never executed */\n    mpu[1] = (struct region){ 1, 0x20000000u, 0x20000u, 3u, 1, 0u };\n    /* region 2: first 256 bytes of the address space: the NULL guard */\n    mpu[2] = (struct region){ 1, 0x00000000u, 256u, 0u, 1, 0u };\n    /* region 7: 32-byte guard at the bottom of the main stack (stack 0x2001F000..0x2001FFFF) */\n    mpu[7] = (struct region){ 1, 0x2001F000u, 32u, 0u, 1, 0u };\n\n    mpu_access(1, 'x', 0x08000A4Cu);        /* running code from flash */\n    mpu_access(1, 'w', 0x08000A4Cu);        /* stray write into flash */\n    mpu_access(1, 'w', 0x20000400u);        /* a global variable */\n    mpu_access(1, 'x', 0x20000400u);        /* jump into data after a buffer overflow */\n    mpu_access(1, 'r', 0x00000004u);        /* p->field with p == NULL */\n    mpu_access(1, 'w', 0x2001F01Cu);        /* the stack ran into its guard */\n    mpu_access(1, 'w', 0x40011004u);        /* a peripheral register: background map */\n    mpu_access(0, 'r', 0x40011004u);        /* the same from an unprivileged task */\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n> [!EMBEDDED]\n> Области меняют только при выключенном MPU или так, чтобы ни одна промежуточная настройка не запретила выполняемый сейчас код. После записи в `MPU_CTRL` нужны барьеры `dsb` и `isb`: следующие команды должны выполняться уже с новыми правилами. У ядер ARMv8-M (Cortex-M23, M33, M55) MPU устроен иначе — область задаётся началом и концом с шагом 32 байта, и степень двойки больше не нужна.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Какую область MPU Cortex-M3/M4 можно задать?",
+       "code": "",
+       "options": [
+        {
+         "text": "4 КБ с адреса 0x20003000",
+         "ok": true
+        },
+        {
+         "text": "3 КБ с адреса 0x20003000",
+         "ok": false
+        },
+        {
+         "text": "4 КБ с адреса 0x20003800",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Адрес попал в области 1 и 5 с разными правами. Какая решает?",
+       "code": "",
+       "options": [
+        {
+         "text": "область 5: побеждает больший номер",
+         "ok": true
+        },
+        {
+         "text": "область 1: побеждает меньший номер",
+         "ok": false
+        },
+        {
+         "text": "доступ запрещается, если правила различаются",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Чем полезна область без доступа размером 32 байта в самом низу стека?",
+       "code": "",
+       "options": [
+        {
+         "text": "переполнение стека вызовет MemManage вместо тихой порчи соседних данных",
+         "ok": true
+        },
+        {
+         "text": "стек станет на 32 байта больше",
+         "ok": false
+        },
+        {
+         "text": "обработчики прерываний получат отдельный стек",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Код пытается выполнить команды из ОЗУ, а у области ОЗУ установлен XN. Какой флаг будет в CFSR?",
+       "code": "",
+       "options": [
+        {
+         "text": "IACCVIOL",
+         "ok": true
+        },
+        {
+         "text": "DACCVIOL",
+         "ok": false
+        },
+        {
+         "text": "UNDEFINSTR",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что значит поле SIZE = 11 в RASR?",
+       "code": "",
+       "options": [
+        {
+         "text": "область в 4 КБ: размер 2 в степени SIZE + 1",
+         "ok": true
+        },
+        {
+         "text": "область в 11 КБ",
+         "ok": false
+        },
+        {
+         "text": "область в 2 КБ",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-7-11",
+     "title": "Упражнение E7-11. Подобрать область",
+     "text": "Нужно защитить буфер, заданный началом и длиной. Ввод: пары `base length` в шестнадцатеричном виде до конца ввода (`length > 0`, буфер не выходит за `0xFFFFFFFF`).\n\nЕсли `length` — степень двойки не меньше 32, а `base` кратен `length`, напечатайте `0x........ +0x...: region SIZE s, RBAR 0x........`, где `s = log2(length) − 1`. Иначе найдите **наименьшую** область, которая целиком накрывает буфер: размер `P` — степень двойки не меньше 32, начало — `base`, округлённый вниз до кратного `P`, конец области не раньше конца буфера. Напечатайте `0x........ +0x...: cover 0x........ +0x... (SIZE s)`. Длины печатаются без ведущих нулей, заглавными буквами.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\n/* Returns log2(p) for a power of two p. */\nstatic unsigned log2u(uint32_t p)\n{\n    unsigned n = 0u;\n\n    while (p > 1u) {\n        p >>= 1;\n        n++;\n    }\n    return n;\n}\n\nint main(void)\n{\n    unsigned long base, length;\n\n    while (scanf(\"%lx %lx\", &base, &length) == 2) {\n        printf(\"0x%08lX +0x%lX: \", base, length);\n        /* your code */\n        printf(\"\\n\");\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\n/* Returns log2(p) for a power of two p. */\nstatic unsigned log2u(uint32_t p)\n{\n    unsigned n = 0u;\n\n    while (p > 1u) {\n        p >>= 1;\n        n++;\n    }\n    return n;\n}\n\nstatic int is_power_of_two(uint32_t x)\n{\n    return x != 0u && (x & (x - 1u)) == 0u;\n}\n\nint main(void)\n{\n    unsigned long base, length;\n\n    while (scanf(\"%lx %lx\", &base, &length) == 2) {\n        uint32_t b = (uint32_t)base;\n        uint32_t len = (uint32_t)length;\n\n        printf(\"0x%08lX +0x%lX: \", base, length);\n        if (is_power_of_two(len) && len >= 32u && (b & (len - 1u)) == 0u) {\n            printf(\"region SIZE %u, RBAR 0x%08lX\", log2u(len) - 1u, (unsigned long)b);\n        } else {\n            uint32_t p = 32u;\n            uint32_t start = b & ~(p - 1u);\n\n            /* the buffer fits if its end offset from start is within p */\n            while ((b - start) + (len - 1u) > p - 1u) {\n                p <<= 1;\n                start = b & ~(p - 1u);\n            }\n            printf(\"cover 0x%08lX +0x%lX (SIZE %u)\", (unsigned long)start,\n                   (unsigned long)p, log2u(p) - 1u);\n        }\n        printf(\"\\n\");\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "20001000 1000 20000800 1000 20000000 20\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0x20001000 +0x1000: region SIZE 11, RBAR 0x20001000\n0x20000800 +0x1000: cover 0x20000000 +0x2000 (SIZE 12)\n0x20000000 +0x20: region SIZE 4, RBAR 0x20000000\n"
+      },
+      {
+       "stdin": "20000F00 200 20003FF0 20 20000010 10\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0x20000F00 +0x200: cover 0x20000000 +0x2000 (SIZE 12)\n0x20003FF0 +0x20: cover 0x20000000 +0x8000 (SIZE 14)\n0x20000010 +0x10: cover 0x20000000 +0x20 (SIZE 4)\n"
+      },
+      {
+       "stdin": "08000000 80000 20001234 300 20007FFF 2\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0x08000000 +0x80000: region SIZE 18, RBAR 0x08000000\n0x20001234 +0x300: cover 0x20001000 +0x800 (SIZE 10)\n0x20007FFF +0x2: cover 0x20000000 +0x10000 (SIZE 15)\n"
+      }
+     ],
+     "hints": [
+      "Точное попадание: длина — степень двойки (`x & (x - 1) == 0`), не меньше 32 и `base & (len - 1) == 0`. Иначе начните с `P = 32` и удваивайте, пока буфер не поместится в область с началом `base & ~(P - 1)`. Сравнивайте смещения, а не концы: `(b - start) + (len - 1) <= P - 1`, так не будет переполнения."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "emb-ex-7-12",
+     "title": "Упражнение E7-12. Проверка доступа MPU",
+     "text": "Ввод — команды до конца ввода:\n\n- `region N BASE SIZE AP XN` — включить область `N` (0…7); `BASE` и `SIZE` шестнадцатеричные (размер — степень двойки, база выровнена), `AP` и `XN` — десятичные;\n- `privdef V` — значение бита `PRIVDEFENA` (0 или 1, в начале 0);\n- `priv K ADDR` или `user K ADDR` — обращение привилегированного или непривилегированного кода, `K` — `r`, `w` или `x`, адрес шестнадцатеричный.\n\nНа каждое обращение напечатайте `ok N` (номер области), `ok background`, или `fault DACCVIOL 0x........` / `fault IACCVIOL 0x........` (для `x`). Правила — как в уроке: побеждает область с большим номером; права по таблице `AP` (значение 4 — нет доступа); для `x` нужно право чтения и `XN = 0`; вне областей — фоновая карта для привилегированного кода при `PRIVDEFENA = 1`, иначе ошибка. Подобластей нет.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n#include <stdint.h>\n\nstruct region {\n    int enabled;\n    uint32_t base, size;\n    unsigned ap;\n    int xn;\n};\n\nstatic struct region mpu[8];\nstatic int privdefena;\n\nint main(void)\n{\n    char cmd[8];\n\n    while (scanf(\"%7s\", cmd) == 1) {\n        if (strcmp(cmd, \"region\") == 0) {\n            unsigned n, ap;\n            unsigned long base, size;\n            int xn;\n\n            if (scanf(\"%u %lx %lx %u %d\", &n, &base, &size, &ap, &xn) == 5 && n < 8u) {\n                mpu[n] = (struct region){ 1, (uint32_t)base, (uint32_t)size, ap, xn };\n            }\n        } else if (strcmp(cmd, \"privdef\") == 0) {\n            if (scanf(\"%d\", &privdefena) != 1) {\n                return 1;\n            }\n        } else {\n            char kind[4];\n            unsigned long addr;\n\n            if (scanf(\"%3s %lx\", kind, &addr) != 2) {\n                return 1;\n            }\n            /* your code */\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n#include <stdint.h>\n\nstruct region {\n    int enabled;\n    uint32_t base, size;\n    unsigned ap;\n    int xn;\n};\n\nstatic struct region mpu[8];\nstatic int privdefena;\n\n/* Returns nonzero if AP lets this privilege read (want_write == 0) or write. */\nstatic int ap_allows(unsigned ap, int privileged, int want_write)\n{\n    int r = 0, w = 0;\n\n    switch (ap) {\n    case 1u: r = privileged; w = privileged; break;\n    case 2u: r = 1; w = privileged; break;\n    case 3u: r = 1; w = 1; break;\n    case 5u: r = privileged; break;\n    case 6u: case 7u: r = 1; break;\n    default: break;\n    }\n    return want_write ? w : r;\n}\n\nstatic void check(int privileged, char kind, uint32_t addr)\n{\n    const char *flag = kind == 'x' ? \"IACCVIOL\" : \"DACCVIOL\";\n\n    for (int i = 7; i >= 0; i--) {\n        const struct region *r = &mpu[i];\n\n        if (r->enabled && addr - r->base < r->size) {\n            if (ap_allows(r->ap, privileged, kind == 'w') && !(kind == 'x' && r->xn)) {\n                printf(\"ok %d\\n\", i);\n            } else {\n                printf(\"fault %s 0x%08lX\\n\", flag, (unsigned long)addr);\n            }\n            return;\n        }\n    }\n    if (privileged && privdefena) {\n        printf(\"ok background\\n\");\n    } else {\n        printf(\"fault %s 0x%08lX\\n\", flag, (unsigned long)addr);\n    }\n}\n\nint main(void)\n{\n    char cmd[8];\n\n    while (scanf(\"%7s\", cmd) == 1) {\n        if (strcmp(cmd, \"region\") == 0) {\n            unsigned n, ap;\n            unsigned long base, size;\n            int xn;\n\n            if (scanf(\"%u %lx %lx %u %d\", &n, &base, &size, &ap, &xn) == 5 && n < 8u) {\n                mpu[n] = (struct region){ 1, (uint32_t)base, (uint32_t)size, ap, xn };\n            }\n        } else if (strcmp(cmd, \"privdef\") == 0) {\n            if (scanf(\"%d\", &privdefena) != 1) {\n                return 1;\n            }\n        } else {\n            char kind[4];\n            unsigned long addr;\n\n            if (scanf(\"%3s %lx\", kind, &addr) != 2) {\n                return 1;\n            }\n            check(strcmp(cmd, \"priv\") == 0, kind[0], (uint32_t)addr);\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "region 0 08000000 80000 6 0 region 1 20000000 20000 3 1 priv x 08000100 priv w 08000100 user r 20000004 user x 20000004 priv r 40000000\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "ok 0\nfault DACCVIOL 0x08000100\nok 1\nfault IACCVIOL 0x20000004\nfault DACCVIOL 0x40000000\n"
+      },
+      {
+       "stdin": "privdef 1 region 0 20000000 20000 3 1 region 7 2001F000 20 0 1 priv w 2001EFFC priv w 2001F010 priv r 40011000 user r 40011000\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "ok 0\nfault DACCVIOL 0x2001F010\nok background\nfault DACCVIOL 0x40011000\n"
+      },
+      {
+       "stdin": "region 3 20004000 4000 2 1 region 2 20000000 10000 1 1 user r 20004010 user w 20004010 user r 20000010 priv w 20000010 priv w 20004010 region 5 20004000 1000 5 0 priv x 20004100 user r 20004100 priv r 20005000\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "ok 3\nfault DACCVIOL 0x20004010\nfault DACCVIOL 0x20000010\nok 2\nok 3\nok 5\nfault DACCVIOL 0x20004100\nok 3\n"
+      }
+     ],
+     "hints": [
+      "Перебирайте области от 7 к 0: первая включённая, в которую попал адрес (`addr - base < size`), решает всё. Права — один `switch` по `AP`. Для `x` нужно право чтения и `XN = 0`. Если ни одна не подошла — фоновая карта."
+     ],
+     "files": {},
+     "rules": []
     }
    ],
    "files": {}

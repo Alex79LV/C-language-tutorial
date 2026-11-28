@@ -518,6 +518,18 @@
             "emb/38-hd44780.md",
             "emb/39-tables-math.md"
           ]
+        },
+        {
+          "title": "Часть 7. Cortex-M изнутри",
+          "description": "Таблица векторов и VTOR, контроллер прерываний NVIC с приоритетами и группами, вход в исключение и выход из него (EXC_RETURN, маски BASEPRI и PRIMASK), регистры ошибок ядра, разбор HardFault с дампом в ОЗУ, блок защиты памяти MPU. Регистры и память ядра — модели на Си, которые выполняются в браузере.",
+          "lessons": [
+            "emb/40-cortex-vectors.md",
+            "emb/41-nvic.md",
+            "emb/42-exception-entry.md",
+            "emb/43-fault-registers.md",
+            "emb/44-hardfault-dump.md",
+            "emb/45-mpu.md"
+          ]
         }
       ]
     },
