@@ -156,7 +156,7 @@ button { font: inherit; color: inherit; }
   background: var(--surface-2); border: 1px solid var(--border); border-radius: 5px;
   padding: .05em .35em; font-size: .9em;
 }
-.md pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; overflow-x: auto; font-size: 14px; }
+.md pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; overflow-x: auto; font-size: 14px; tab-size: 4; }  /* табуляция в листингах Makefile — как 4 пробела */
 .md table { border-collapse: collapse; margin: 14px 0; font-size: 15px; display: block; overflow-x: auto; }
 .md th, .md td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
 .md th { background: var(--surface-2); }

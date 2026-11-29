@@ -35,9 +35,21 @@
   /* ------------------------------------------------------------ markdown */
   marked.setOptions({ gfm: true, breaks: false });
   const CALLOUTS = { NOTE: ['note', 'Note'], TIP: ['tip', 'Tip'], WARNING: ['warning', 'Warning'], EMBEDDED: ['embedded', 'Embedded systems'] };
+  /*
+   * Табуляция в начале строк огороженных блоков (```makefile, ```text).
+   * marked заменяет ведущие табуляции четырьмя пробелами, а в Makefile команда обязана
+   * начинаться с табуляции: листинг, скопированный со страницы, давал бы «missing separator».
+   * Поэтому до разбора такие табуляции внутри блоков ``` заменяются символом из области
+   * частного использования Unicode (U+E000), а в готовом HTML возвращаются обратно.
+   * Табуляции вне блоков кода не трогаются: там они значат отступ в разметке Markdown.
+   */
+  const TAB_MARK = '';
+  const FENCED = /^(`{3,})[^\n]*\n[\s\S]*?^\1[ \t]*$/gm;
+  const keepTabs = (text) => text.replace(FENCED, (block) => block.replace(/^\t+/gm, (t) => TAB_MARK.repeat(t.length)));
   const md = {
+    /* Блок Markdown урока → HTML; выноски > [!NOTE] и другие превращаются в рамки. */
     block(text) {
-      const html = marked.parse(text);
+      const html = marked.parse(keepTabs(text)).replace(//g, '\t');
       return html.replace(/<blockquote>\s*<p>\[!(\w+)\]\s*/g, (m, kind) => {
         const c = CALLOUTS[kind.toUpperCase()];
         if (!c) return m;

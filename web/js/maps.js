@@ -430,6 +430,9 @@
     /* Embedded, часть 7 «Cortex-M изнутри» */
     ['cortex-irq', 'bits', 'Исключения Cortex-M', ['interrupts', 'critical', 'rtos-kernel'], ['vector table', 'VTOR', 'NVIC', 'PRIGROUP', 'EXC_RETURN', 'BASEPRI', 'tail-chaining'], ['emb-7-1', 'emb-7-2', 'emb-7-3'], 'Таблица векторов и бит Thumb, перенос таблицы, регистры и приоритеты NVIC, группы, режимы и два стека, EXC_RETURN, маски прерываний.'],
     ['cortex-faults', 'bits', 'Ошибки ядра и MPU', ['cortex-irq', 'reliability'], ['HardFault', 'CFSR', 'HFSR', 'BFAR', 'core dump', '.noinit', 'MPU', 'XN'], ['emb-7-4', 'emb-7-5', 'emb-7-6'], 'MemManage, BusFault, UsageFault и их флаги, разбор кадра после сбоя, адрес в имя функции, дамп в ОЗУ, области MPU и защита стека.'],
+    /* Трек Tools, часть 1 «Сборка и make» */
+    ['build-pipeline', 'pre', 'Сборка и библиотеки', ['multifile', 'preprocessor'], ['gcc -E', 'gcc -S', 'gcc -c', 'nm', '-Wall', '-O2', '-g', '-D', 'ar', '-l', '.dll'], ['tool-1-1', 'tool-1-2', 'tool-1-3'], 'Этапы сборки, объектные файлы и таблица имён, ключи gcc, статические и динамические библиотеки, порядок -l.'],
+    ['make', 'pre', 'make', ['build-pipeline'], ['Makefile', 'rule', '.PHONY', '$@', '$<', '%.o: %.c', 'patsubst', '-MMD', '-j'], ['tool-1-4', 'tool-1-5'], 'Правила и время файлов, ненастоящие цели, переменные, шаблонные правила, зависимости от заголовков, каталог сборки.'],
     /* Трек «Проектирование программ» */
     ['error-design', 'func', 'Обработка ошибок', ['errors', 'jumps', 'functions'], ['guard clause', 'goto cleanup', 'status code', 'errno', 'assert'], ['des-1-1', 'des-1-2'], 'Ошибки внутри функции, коды состояния и их имена, что вернуть вызывающему, а что записать в журнал.'],
     ['ownership', 'mem', 'Владение и время жизни', ['dynamic', 'scope'], ['stack first', 'owner', 'pool', 'caller buffer', 'refcount'], ['des-1-3', 'des-1-4', 'des-1-5'], 'Где держать данные, как вернуть результат, кто освобождает память, экземпляры и общий экземпляр.'],

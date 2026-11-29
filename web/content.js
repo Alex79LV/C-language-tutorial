@@ -575,6 +575,26 @@ window.COURSE_DATA = {
       ]
      }
     ]
+   },
+   {
+    "id": "tools",
+    "title": "Инструменты",
+    "tab": "Tools",
+    "prefix": "T",
+    "description": "Отдельный трек об инструментах, без которых не обходится настоящий проект: этапы сборки и ключи gcc, объектные файлы и библиотеки, make, CMake и отладчик gdb. Листинги команд получены на настоящих инструментах (gcc 6.3 MinGW, GNU make 3.82, CMake 4.4, gdb 7.6), а задачи — программы на Си, которые моделируют работу этих инструментов. Нужен основной курс до части 8.",
+    "parts": [
+     {
+      "title": "Часть 1. Сборка и make",
+      "description": "Этапы сборки и объектные файлы, ключи gcc, статические и динамические библиотеки, Makefile, переменные, шаблонные правила и зависимости от заголовков.",
+      "lessons": [
+       "tool-1-1",
+       "tool-1-2",
+       "tool-1-3",
+       "tool-1-4",
+       "tool-1-5"
+      ]
+     }
+    ]
    }
   ]
  },
@@ -61224,6 +61244,1465 @@ window.COURSE_DATA = {
     {
      "type": "md",
      "text": "\n\n## Что дальше\n\nВы умеете читать код, который делает компилятор, и писать функции, которые он может вызвать. Этого достаточно, чтобы разобраться в отладчике с «невозможной» ошибкой и понять загрузочный код микроконтроллера. Для других процессоров — ARM, AVR, RISC-V — меняются имена регистров и команд, а стек, кадр, соглашение о вызовах и чтение листинга остаются теми же.\n"
+    }
+   ],
+   "files": {}
+  },
+  "tool-1-1": {
+   "id": "tool-1-1",
+   "title": "От исходника к программе",
+   "summary": "Четыре этапа сборки и ключи, которые останавливают gcc после каждого из них (-E, -S, -c); что лежит в объектном файле; таблица имён и nm; ошибки компоновщика undefined reference и multiple definition; size.",
+   "sources": "Amini K. «Extreme C» (2019), гл. 2 «From Source to Binary» (Compilation pipeline, Preprocessor, Compiler, Assembler, Linker), гл. 3 «Object Files» (Relocatable object files, Executable Object Files); Zhirkov I. «Low-Level Programming» (2017), гл. 5 «Compilation Pipeline»; Jones L. «Mastering System Programming with C» (2024), 1.4 «Compiling and Linking C Programs»; документация GNU binutils (nm, size)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nВ уроке [Сборка программы](#/l/building) программа из нескольких файлов собиралась тремя командами gcc и простым `Makefile`. Этот трек — о том, что происходит внутри этих команд и как управлять сборкой большого проекта: ключи gcc, библиотеки, make, CMake и отладчик gdb.\n\nВ браузере всё это делает учебная машина, поэтому листинги трека не запускаются кнопкой Run. Все команды и их вывод получены на компьютере автора учебника: gcc 6.3 (MinGW, 32 бита), GNU make 3.82, CMake 4.4, gdb 7.6. У вас версии могут быть новее, и некоторые сообщения будут выглядеть немного иначе. Задачи в конце уроков — обычные программы на Си: они моделируют работу инструментов, как в треке Embedded модели заменяли устройства.\n\n> [!TIP]\n> Чтобы повторить команды, нужен gcc, который учебник уже использует для кнопки **gcc (local)**. Папку `bin` компилятора добавьте в `PATH`. В MinGW программа make называется `mingw32-make.exe`.\n\n## Пример на весь трек\n\nСтек из урока о модулях, три файла:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "//// stack.h\n#ifndef STACK_H\n#define STACK_H\n\n#define STACK_MAX 8\n\nvoid stack_push(int value);\nint stack_pop(void);\nint stack_size(void);\n\n#endif\n//// stack.c\n#include \"stack.h\"\n\nstatic int items[STACK_MAX];\nstatic int count;\n\nvoid stack_push(int value)\n{\n    if (count < STACK_MAX) {\n        items[count++] = value;\n    }\n}\n\nint stack_pop(void)\n{\n    return count > 0 ? items[--count] : 0;\n}\n\nint stack_size(void)\n{\n    return count;\n}\n//// main.c\n#include <stdio.h>\n#include \"stack.h\"\n\nint main(void)\n{\n    int top;\n\n    stack_push(10);\n    stack_push(20);\n    top = stack_pop();\n    printf(\"top %d, left %d\\n\", top, stack_size());\n    return 0;\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nКоманда `gcc main.c stack.c -o program` выполняет для каждого `.c` три этапа, а затем компонует результат:\n\n| Этап | Кто делает | Что получается | Ключ, чтобы остановиться |\n|---|---|---|---|\n| препроцессор | `cpp` | текст на Си без `#include` и макросов (`.i`) | `-E` |\n| компиляция | `cc1` | текст на ассемблере (`.s`) | `-S` |\n| ассемблирование | `as` | объектный файл (`.o`) | `-c` |\n| компоновка | `ld` (через `collect2`) | программа (`.exe`) | — |\n\nСам `gcc` только запускает эти программы по очереди. Увидеть команды можно ключом `-v`.\n\n## Препроцессор: -E\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc -E stack.c\n# 1 \"stack.c\"\n# 1 \"<built-in>\"\n# 1 \"<command-line>\"\n# 1 \"stack.c\"\n# 1 \"stack.h\" 1\n\n\n\n\n\nvoid stack_push(int value);\nint stack_pop(void);\nint stack_size(void);\n# 2 \"stack.c\" 2\n\nstatic int items[8];\nstatic int count;\n...\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nСодержимое `stack.h` вставлено целиком, макрос `STACK_MAX` заменён числом 8, пустые строки остались на месте директив. Строки `# 2 \"stack.c\" 2` — пометки для компилятора: из какого файла и с какой строки идёт текст. По ним gcc потом пишет в сообщениях `stack.c:9`, а не номер строки в общем тексте.\n\nУ `stack.c` получилось 34 строки, у `main.c` — 460: в `main.c` вставлен весь `stdio.h` вместе с заголовками, которые он сам включает. Это главная причина, по которой большие проекты собираются медленно: каждый `.c` заново читает все свои заголовки.\n\n`gcc -E` выручает, когда макрос раскрывается не так, как задумано, — см. [Что делает препроцессор](#/l/preprocessor-intro). Список макросов, которые компилятор определяет сам, выдаёт `gcc -dM -E - < NUL` (в sh — `< /dev/null`):\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n#define __GNUC__ 6\n#define __GNUC_MINOR__ 3\n#define __STDC_VERSION__ 201112L\n#define __i386__ 1\n#define _WIN32 1\n#define __SIZEOF_POINTER__ 4\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nЭто лишь часть списка, в нём больше трёхсот строк. По `__STDC_VERSION__` программа узнаёт стандарт: gcc 6 по умолчанию работает в режиме `gnu11`, то есть C11 с расширениями GNU.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nint main(void)\n{\n#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L\n    printf(\"C11 or newer: %ld\\n\", (long)__STDC_VERSION__);\n#else\n    printf(\"older than C11\\n\");\n#endif\n#ifdef _WIN32\n    printf(\"built for Windows\\n\");\n#endif\n    printf(\"pointer: %u bytes\\n\", (unsigned)sizeof(void *));\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Компиляция: -S\n\n`gcc -S stack.c` останавливается после компилятора и оставляет `stack.s`:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n\t.file\t\"stack.c\"\n.lcomm _items,32,32\n.lcomm _count,4,4\n\t.text\n\t.globl\t_stack_push\n\t.def\t_stack_push;\t.scl\t2;\t.type\t32;\t.endef\n_stack_push:\n\tpushl\t%ebp\n\tmovl\t%esp, %ebp\n\tmovl\t_count, %eax\n\tcmpl\t$7, %eax\n\tjg\tL3\n\t...\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nЗдесь видно сразу несколько вещей:\n\n- `items` и `count` объявлены через `.lcomm` — это **локальные** имена, без `.globl`, потому что в Си они `static`;\n- `stack_push` объявлена `.globl` — её смогут вызвать другие файлы;\n- 32-битный Windows добавляет к именам Си подчёркивание: `stack_push` превращается в `_stack_push`;\n- сравнение `count < 8` компилятор переписал как `count > 7` → перейти.\n\nСтроки `.cfi_…` из листинга убраны: это сведения для раскрутки стека, их читает отладчик. Подробно о том, что делает компилятор, рассказывает трек [Ассемблер](#/l/asm-2-1). Там же блоки `c2asm` показывают вывод `gcc -S` рядом с исходником.\n\n## Ассемблирование: -c и объектный файл\n\n`gcc -c stack.c main.c` даёт `stack.o` и `main.o`. Объектный файл — это почти готовый машинный код, в котором ещё не проставлены адреса. В нём лежат:\n\n- **секции**: `.text` — код, `.data` — переменные с начальными значениями, `.bss` — переменные, которые обнуляются при запуске (в файле под них не хранится ни байта, записан только размер), `.rdata` — константы и строки;\n- **таблица имён** (symbol table): что файл определяет и что ему нужно от других;\n- **перемещения** (relocations): места в коде, куда компоновщик впишет настоящие адреса.\n\nТаблицу имён показывает `nm`:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ nm stack.o\n00000000 b .bss\n00000000 d .data\n00000000 r .eh_frame\n00000000 r .rdata$zzz\n00000000 t .text\n00000020 b _count\n00000000 b _items\n00000028 T _stack_pop\n00000000 T _stack_push\n00000056 T _stack_size\n\n$ nm main.o\n         U ___main\n         U ___mingw_vprintf\n00000029 T _main\n00000000 t _printf\n         U _stack_pop\n         U _stack_push\n         U _stack_size\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nЧисло — смещение внутри секции. Буква — вид имени. **Заглавная** означает глобальное имя, **строчная** — имя, видное только внутри файла (`static`):\n\n| Буква | Что это |\n|---|---|\n| `T`, `t` | код (секция `.text`) |\n| `D`, `d` | переменная с начальным значением (`.data`) |\n| `B`, `b` | переменная, которая обнуляется при запуске (`.bss`) |\n| `R`, `r` | данные только для чтения |\n| `U` | имя не определено в этом файле, его должен найти компоновщик |\n\nУ `main.o` есть строчная `t _printf`: в MinGW с ключом `-std=c11` функция `printf` — маленькая встроенная (`inline`) обёртка из `stdio.h`, которая вызывает `__mingw_vprintf`. Поэтому нужна программе именно `__mingw_vprintf`. `___main` — функция запуска MinGW, её вызов gcc вставляет в начало `main` сам.\n\n## Компоновка\n\nКомпоновщик берёт все объектные файлы и библиотеки, раскладывает секции одного вида подряд (весь код к коду, все данные к данным) и для каждого `U` ищет определение с тем же именем. Если определение нашлось ровно одно, он вписывает настоящий адрес во все места из таблицы перемещений.\n\nЕсли определения нет, компоновщик выдаёт `undefined reference`:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc main.o -o program\nmain.o:main.c:(.text+0x3f): undefined reference to `stack_push'\nmain.o:main.c:(.text+0x4b): undefined reference to `stack_push'\nmain.o:main.c:(.text+0x50): undefined reference to `stack_pop'\nmain.o:main.c:(.text+0x59): undefined reference to `stack_size'\ncollect2.exe: error: ld returned 1 exit status\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nСообщение одно на каждое **место**, где имя используется: `stack_push` вызывается дважды. Компилятор при этом ошибок не нашёл: `main.c` честно включил `stack.h` и знает, как вызывать функции. Не хватает только кода, то есть файла `stack.o` в команде. Из той же семьи «забыли `-lm`» и «опечатка в имени функции в одном из файлов».\n\nЕсли глобальных определений два, компоновщик выдаёт `multiple definition`. Например, файл `extra.c` с ещё одной функцией `int stack_size(void)`:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc main.o stack.o extra.o -o program\nextra.o:extra.c:(.text+0x0): multiple definition of `stack_size'\nstack.o:stack.c:(.text+0x56): first defined here\ncollect2.exe: error: ld returned 1 exit status\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nОбычная причина — **определение** функции или переменной в заголовке, который включают два файла. Как этого избежать, рассказано в уроке [Связывание](#/l/linkage). Две переменные `static int count;` в разных файлах ошибки не дают: имена со строчной буквой компоновщик между файлами не сравнивает.\n\n> [!NOTE]\n> Учебник собирает программы с ключом `-fno-common`. Без него gcc до версии 10 молча склеивал одноимённые глобальные переменные без начального значения (`int total;` в двух файлах) в одну. С `-fno-common`, как и в gcc 10 и новее, это ошибка `multiple definition`.\n\n## Сколько места занимает программа\n\n`size` показывает размеры секций:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ size stack.o program.exe\n   text\t   data\t    bss\t    dec\t    hex\tfilename\n    252\t      0\t     64\t    316\t    13c\tstack.o\n  42932\t   1840\t   2660\t  47432\t   b948\tprogram.exe\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nВ `stack.o` 64 байта `.bss`: 32 байта под `items`, 4 под `count`, остальное — выравнивание. В программе почти 43 КБ кода, хотя своего кода в ней меньше 300 байт. Остальное — код запуска MinGW и функции библиотеки. Для микроконтроллера та же команда `arm-none-eabi-size` — главный способ узнать, сколько флеш-памяти (`text + data`) и ОЗУ (`data + bss`) занимает прошивка; см. [До main. Запуск программы](#/l/emb-2-1).\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Какой ключ оставляет файл на ассемблере и не идёт дальше?",
+       "code": "",
+       "options": [
+        {
+         "text": "-S",
+         "ok": true
+        },
+        {
+         "text": "-E",
+         "ok": false
+        },
+        {
+         "text": "-c",
+         "ok": false
+        },
+        {
+         "text": "-o",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "В `nm main.o` строка `U _stack_pop`. Что это значит?",
+       "code": "",
+       "options": [
+        {
+         "text": "main.o вызывает stack_pop, но её код лежит в другом файле",
+         "ok": true
+        },
+        {
+         "text": "stack_pop — статическая функция main.o",
+         "ok": false
+        },
+        {
+         "text": "stack_pop — переменная в .bss",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "U — undefined: имя нужно, но не определено в этом файле."
+      },
+      {
+       "q": "Компилятор не выдал ни одной ошибки, а компоновщик пишет `undefined reference to 'stack_push'`. Что вероятнее всего?",
+       "code": "",
+       "options": [
+        {
+         "text": "в команду сборки не попал stack.o (или stack.c)",
+         "ok": true
+        },
+        {
+         "text": "в main.c не подключён stack.h",
+         "ok": false
+        },
+        {
+         "text": "в stack.h нет защиты от повторного включения",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Без прототипа ошибку или предупреждение выдал бы компилятор. Компоновщику же не хватает кода."
+      },
+      {
+       "q": "Почему две переменные `static int count;` в разных файлах не мешают друг другу?",
+       "code": "",
+       "options": [
+        {
+         "text": "это локальные имена (строчная буква в nm), компоновщик не сравнивает их между файлами",
+         "ok": true
+        },
+        {
+         "text": "компоновщик склеивает их в одну переменную",
+         "ok": false
+        },
+        {
+         "text": "static-переменные хранятся в стеке",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-1-1",
+     "title": "Упражнение T1-1. Чтение вывода nm",
+     "text": "На вход подаются пары «буква имя» из вывода `nm`, например `T _stack_pop U _printf b _count`. Для каждого имени программа печатает строку: имя без начального подчёркивания (если оно есть), дополненное пробелами до 16 знаков (`%-16s`), и через пробел — что это за имя:\n\n| Буква | Текст |\n|---|---|\n| `T` | `function, other files can call it` |\n| `t` | `function, this file only` |\n| `D` | `initialised variable, global` |\n| `d` | `initialised variable, this file only` |\n| `B` | `zero-filled variable, global` |\n| `b` | `zero-filled variable, this file only` |\n| `R`, `r` | `read-only data` |\n| `U` | `undefined: the linker must find it` |\n| другая | `unknown` |\n\nИмена секций (начинаются с точки: `.text`, `.bss`) пропускаются. В конце — строка `defined N, undefined M`: сколько имён определено в файле, а сколько нужно найти в других.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n/* Returns a description of an nm symbol type letter. */\nstatic const char *describe(char type)\n{\n    (void)type;\n    return \"unknown\";\n}\n\nint main(void)\n{\n    char type[4], name[64];\n\n    while (scanf(\"%3s %63s\", type, name) == 2) {\n        printf(\"%-16s %s\\n\", name, describe(type[0]));\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n/* Returns a description of an nm symbol type letter. */\nstatic const char *describe(char type)\n{\n    switch (type) {\n    case 'T': return \"function, other files can call it\";\n    case 't': return \"function, this file only\";\n    case 'D': return \"initialised variable, global\";\n    case 'd': return \"initialised variable, this file only\";\n    case 'B': return \"zero-filled variable, global\";\n    case 'b': return \"zero-filled variable, this file only\";\n    case 'R': case 'r': return \"read-only data\";\n    case 'U': return \"undefined: the linker must find it\";\n    default:  return \"unknown\";\n    }\n}\n\nint main(void)\n{\n    char type[4], name[64];\n    int defined = 0, undefined = 0;\n\n    while (scanf(\"%3s %63s\", type, name) == 2) {\n        const char *shown = name;\n\n        if (name[0] == '.') {               /* section names: .text, .bss ... */\n            continue;\n        }\n        if (shown[0] == '_') {              /* 32-bit Windows adds '_' to C names */\n            shown++;\n        }\n        printf(\"%-16s %s\\n\", shown, describe(type[0]));\n        if (type[0] == 'U') {\n            undefined++;\n        } else {\n            defined++;\n        }\n    }\n    printf(\"defined %d, undefined %d\\n\", defined, undefined);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "b .bss d .data t .text b _count b _items T _stack_pop T _stack_push T _stack_size\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "count            zero-filled variable, this file only\nitems            zero-filled variable, this file only\nstack_pop        function, other files can call it\nstack_push       function, other files can call it\nstack_size       function, other files can call it\ndefined 5, undefined 0\n"
+      },
+      {
+       "stdin": "t .text U ___main U ___mingw_vprintf T _main t _printf U _stack_pop U _stack_push D _version R _banner\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "__main           undefined: the linker must find it\n__mingw_vprintf  undefined: the linker must find it\nmain             function, other files can call it\nprintf           function, this file only\nstack_pop        undefined: the linker must find it\nstack_push       undefined: the linker must find it\nversion          initialised variable, global\nbanner           read-only data\ndefined 4, undefined 4\n"
+      },
+      {
+       "stdin": "d _table t _helper B _errors W _weak\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "table            initialised variable, this file only\nhelper           function, this file only\nerrors           zero-filled variable, global\nweak             unknown\ndefined 4, undefined 0\n"
+      }
+     ],
+     "hints": [
+      "Подчёркивание снимается одно: `___main` превращается в `__main`. Чтобы не портить исходную строку, заведите указатель `shown = name` и сдвиньте его на один знак."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-1-2",
+     "title": "Упражнение T1-2. Компоновщик в миниатюре",
+     "text": "Модель компоновщика. На вход подаётся список объектных файлов и их имён: слово, которое кончается на `.o`, начинает новый файл, а за ним идут имена вида `вид:имя`. Виды — как в `nm`: `T`, `D`, `B` — глобальное определение, `t`, `d`, `b` — локальное (`static`), `U` — имя, которое нужно найти. Пример: `main.o T:main U:stack_push stack.o T:stack_push b:count`.\n\nПрограмма ищет ошибки в том же порядке, что и `ld`:\n\n1. Для каждого глобального определения, кроме первого с таким именем: `файл: multiple definition of `имя' (first defined in файл_первого)`.\n2. Для каждого `U`, у которого нет глобального определения и которого нет в библиотеке Си (`printf`, `puts`, `malloc`, `free`, `strlen`, `memcpy`): `файл: undefined reference to `имя'`. Сообщение печатается на каждый `U`, в порядке ввода.\n3. Если нигде нет глобального `main`: `undefined reference to `main'`.\n\nВ конце — `link failed: N error(s)` или, если ошибок нет, `link ok: K objects` (K — сколько файлов на входе). Локальные имена не конфликтуют друг с другом и не удовлетворяют `U`.\n\nЧтение входа уже написано.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_SYMS 64\n\nstruct symbol {\n    char obj[16];       /* object file it came from */\n    char kind;          /* T, D, B: global definition; t, d, b: static; U: needed */\n    char name[32];\n};\n\nstatic struct symbol syms[MAX_SYMS];\nstatic int nsyms;\n\n/* Names the C library provides (the linker adds it last). */\nstatic const char *const libc[] = { \"printf\", \"puts\", \"malloc\", \"free\", \"strlen\", \"memcpy\" };\n\n/* Reads \"main.o T:main U:printf stack.o T:stack_push ...\" into syms. */\nstatic void read_objects(void)\n{\n    char tok[48], obj[16] = \"\";\n\n    while (nsyms < MAX_SYMS && scanf(\"%47s\", tok) == 1) {\n        size_t len = strlen(tok);\n\n        if (len > 2 && strcmp(tok + len - 2, \".o\") == 0) {\n            strncpy(obj, tok, sizeof obj - 1);\n        } else if (len > 2 && tok[1] == ':') {\n            strcpy(syms[nsyms].obj, obj);\n            syms[nsyms].kind = tok[0];\n            strncpy(syms[nsyms].name, tok + 2, sizeof syms[nsyms].name - 1);\n            nsyms++;\n        }\n    }\n}\n\nint main(void)\n{\n    read_objects();\n    (void)libc;\n    /* check the symbols here */\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_SYMS 64\n\nstruct symbol {\n    char obj[16];       /* object file it came from */\n    char kind;          /* T, D, B: global definition; t, d, b: static; U: needed */\n    char name[32];\n};\n\nstatic struct symbol syms[MAX_SYMS];\nstatic int nsyms;\n\n/* Names the C library provides (the linker adds it last). */\nstatic const char *const libc[] = { \"printf\", \"puts\", \"malloc\", \"free\", \"strlen\", \"memcpy\" };\n\n/* Reads \"main.o T:main U:printf stack.o T:stack_push ...\" into syms. */\nstatic void read_objects(void)\n{\n    char tok[48], obj[16] = \"\";\n\n    while (nsyms < MAX_SYMS && scanf(\"%47s\", tok) == 1) {\n        size_t len = strlen(tok);\n\n        if (len > 2 && strcmp(tok + len - 2, \".o\") == 0) {\n            strncpy(obj, tok, sizeof obj - 1);\n        } else if (len > 2 && tok[1] == ':') {\n            strcpy(syms[nsyms].obj, obj);\n            syms[nsyms].kind = tok[0];\n            strncpy(syms[nsyms].name, tok + 2, sizeof syms[nsyms].name - 1);\n            nsyms++;\n        }\n    }\n}\n\nstatic int is_global_def(char kind)\n{\n    return kind == 'T' || kind == 'D' || kind == 'B';\n}\n\n/* Index of the first global definition of name, or -1. */\nstatic int find_def(const char *name)\n{\n    int i;\n\n    for (i = 0; i < nsyms; i++) {\n        if (is_global_def(syms[i].kind) && strcmp(syms[i].name, name) == 0) {\n            return i;\n        }\n    }\n    return -1;\n}\n\nstatic int in_libc(const char *name)\n{\n    size_t i;\n\n    for (i = 0; i < sizeof libc / sizeof libc[0]; i++) {\n        if (strcmp(libc[i], name) == 0) {\n            return 1;\n        }\n    }\n    return 0;\n}\n\nint main(void)\n{\n    int i, errors = 0, objects = 0;\n    char last[16] = \"\";\n\n    read_objects();\n    for (i = 0; i < nsyms; i++) {\n        if (strcmp(syms[i].obj, last) != 0) {        /* a new object file starts */\n            objects++;\n            strcpy(last, syms[i].obj);\n        }\n        if (is_global_def(syms[i].kind)) {\n            int first = find_def(syms[i].name);\n\n            if (first != i) {\n                printf(\"%s: multiple definition of `%s' (first defined in %s)\\n\",\n                       syms[i].obj, syms[i].name, syms[first].obj);\n                errors++;\n            }\n        }\n    }\n    for (i = 0; i < nsyms; i++) {\n        if (syms[i].kind == 'U' && find_def(syms[i].name) < 0 && !in_libc(syms[i].name)) {\n            printf(\"%s: undefined reference to `%s'\\n\", syms[i].obj, syms[i].name);\n            errors++;\n        }\n    }\n    if (find_def(\"main\") < 0) {\n        printf(\"undefined reference to `main'\\n\");\n        errors++;\n    }\n    if (errors > 0) {\n        printf(\"link failed: %d error(s)\\n\", errors);\n    } else {\n        printf(\"link ok: %d objects\\n\", objects);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "main.o T:main U:stack_push U:stack_pop U:printf stack.o T:stack_push T:stack_pop b:count\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "link ok: 2 objects\n"
+      },
+      {
+       "stdin": "main.o T:main U:stack_push U:stack_size stack.o T:stack_push T:stack_size b:count extra.o T:stack_size b:count\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "extra.o: multiple definition of `stack_size' (first defined in stack.o)\nlink failed: 1 error(s)\n"
+      },
+      {
+       "stdin": "util.o T:helper U:strlen U:log_line U:log_line t:local main.o U:local U:helper\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "util.o: undefined reference to `log_line'\nutil.o: undefined reference to `log_line'\nmain.o: undefined reference to `local'\nundefined reference to `main'\nlink failed: 4 error(s)\n"
+      },
+      {
+       "stdin": "a.o D:total T:main b.o D:total B:total\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "b.o: multiple definition of `total' (first defined in a.o)\nb.o: multiple definition of `total' (first defined in a.o)\nlink failed: 2 error(s)\n"
+      }
+     ],
+     "hints": [
+      "Удобно завести функцию `find_def(name)`, которая возвращает номер **первого** глобального определения. Тогда определение `i` лишнее, если `find_def(syms[i].name) != i`, а `U` не найдено, если `find_def` вернула −1. Число файлов можно считать, сравнивая поле `obj` соседних записей."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "tool-1-2": {
+   "id": "tool-1-2",
+   "title": "Ключи gcc",
+   "summary": "Стандарт языка (-std, -pedantic), предупреждения (-Wall, -Wextra, -Werror, -Wno-…), почему -O2 находит больше ошибок, уровни оптимизации, отладочные сведения -g, макросы из командной строки (-D, -U, NDEBUG), пути к заголовкам (-I), ключи для микроконтроллера.",
+   "sources": "документация GCC, разделы «Options Controlling C Dialect», «Options to Request or Suppress Warnings», «Options That Control Optimization», «Options for Debugging Your Program», «Options Controlling the Preprocessor»; Jones L. «Mastering System Programming with C» (2024), 1.4 «Compiling and Linking C Programs»; Seacord R. «Effective C», 2-е изд. (2025), гл. 11 «Debugging, Testing, and Analysis» (Compiler Settings and Flags)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nУ gcc больше тысячи ключей, но в обычной работе нужны два десятка. Учебник сам собирает каждую программу так:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\ngcc -std=c11 -Wall -Wextra -g -fno-common -o program main.c ... -lm\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nВ этом уроке разобрано, что значит каждый из этих ключей и какие ещё стоит знать.\n\n## Какой язык: -std и -pedantic\n\n`-std=` выбирает стандарт: `c90`, `c99`, `c11`, `c17`, `c23` (`c2x` в gcc 9–13; у gcc 6 нет ни того, ни другого). Вариант с `gnu` (`gnu11`) разрешает ещё и расширения GNU. Без ключа gcc 6 работает в режиме `gnu11`, новые версии — в `gnu17` и `gnu23`.\n\nРасширения GNU удобны, но такую программу другой компилятор (IAR, Keil, MSVC) может не собрать:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nint main(void)\n{\n    int empty[0];                           /* zero-length array: GNU only */\n    int n = ({ int t = 3; t * 2; });        /* statement expression: GNU only */\n\n    printf(\"%d %u\\n\", n, (unsigned)sizeof empty);\n    return 0;\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n`gcc ext.c` молча собирает её и печатает `6 0`. С ключом `-pedantic` gcc предупреждает о каждом отступлении от стандарта:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc -std=c11 -pedantic ext.c -o ext\next.c: In function 'main':\next.c:5:9: warning: ISO C forbids zero-size array 'empty' [-Wpedantic]\n     int empty[0];\n         ^~~~~\next.c:6:13: warning: ISO C forbids braced-groups within expressions [-Wpedantic]\n     int n = ({ int t = 3; t * 2; });\n             ^\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n`-pedantic-errors` делает из этих предупреждений ошибки. Для кода, который будет собираться разными компиляторами, это хорошая проверка: такое требование есть и в [MISRA C](#/l/emb-1-1).\n\n## Предупреждения\n\nБез ключей gcc предупреждает лишь о немногом. В этой программе четыре недочёта, и одна настоящая ошибка, а gcc без ключей не скажет ни слова:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nstatic int average(int *values, unsigned n)\n{\n    int sum, i;\n\n    for (i = 0; i < n; i++) {\n        sum += values[i];\n    }\n    return sum / n;\n}\n\nint main(int argc, char *argv[])\n{\n    int data[3] = {4, 8, 15};\n    int result;\n\n    if (result = average(data, 3))\n        printf(\"%d\\n\", result);\n    return 0;\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n`-Wall` (несмотря на название — не «все», а «основные») находит одно место:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc -std=c11 -Wall warn.c -o warn\nwarn.c: In function 'main':\nwarn.c:18:5: warning: suggest parentheses around assignment used as truth value [-Wparentheses]\n     if (result = average(data, 3))\n     ^~\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n`-Wextra` добавляет ещё три:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nwarn.c:7:19: warning: comparison between signed and unsigned integer expressions [-Wsign-compare]\n     for (i = 0; i < n; i++) {\n                   ^\nwarn.c:13:14: warning: unused parameter 'argc' [-Wunused-parameter]\nwarn.c:13:26: warning: unused parameter 'argv' [-Wunused-parameter]\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nВ квадратных скобках — имя предупреждения. По нему одно предупреждение можно выключить (`-Wno-parentheses`) или сделать ошибкой (`-Werror=parentheses`). `-Werror` превращает в ошибки все предупреждения сразу:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc -std=c11 -Wall -Werror warn.c -o warn\nwarn.c:18:5: error: suggest parentheses around assignment used as truth value [-Werror=parentheses]\ncc1.exe: all warnings being treated as errors\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n> [!TIP]\n> Новый проект стоит начинать с `-Wall -Wextra` и не оставлять ни одного предупреждения: тогда новое сразу бросается в глаза. `-Werror` полезен на сервере сборки, но с ним новая версия компилятора, которая находит больше, может остановить сборку старого кода. Ещё несколько полезных ключей: `-Wshadow` (локальная переменная прячет внешнюю), `-Wconversion` (неявное сужение типа), `-Wstrict-prototypes` (объявление `int f();` без `void`).\n\n## Почему -O2 находит больше\n\nГлавная ошибка программы — `sum` не инициализирована, — а ни `-Wall`, ни `-Wextra` её не нашли. Её находит оптимизация:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc -std=c11 -Wall -Wextra -O2 warn.c -o warn\n...\nwarn.c:8:13: warning: 'sum' is used uninitialized in this function [-Wuninitialized]\n         sum += values[i];\n         ~~~~^~~~~~~~~~~~\nwarn.c:5:9: note: 'sum' was declared here\n     int sum, i;\n         ^~~\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nЧтобы понять, откуда приходит значение переменной, нужен анализ потока данных. При `-O0` gcc его не делает, а при оптимизации делает. Поэтому код полезно собирать с предупреждениями и **на том уровне оптимизации, с которым он будет работать**. Учебная машина в браузере замечает её при выполнении и предупреждает: `use of uninitialized variable 'sum'`.\n\nЕсть и вторая ошибка, о которой не предупреждает даже `-O2`. Деление `sum / n` выполняется в `unsigned`: `int` приводится к типу `n`. Для отрицательной суммы результат получается огромным. Её показал бы ключ `-Wsign-conversion`.\n\n## Оптимизация: -O\n\n| Ключ | Что делает | Когда |\n|---|---|---|\n| `-O0` | ничего; каждая переменная живёт в памяти, строка Си ↔ свой кусок кода | отладка (по умолчанию) |\n| `-O1` | простые оптимизации, без долгих | редко |\n| `-O2` | почти всё, что не увеличивает код | выпуск программы |\n| `-O3` | ещё и разворот циклов, векторизация; код растёт | вычисления |\n| `-Os` | как `-O2`, но выбирается меньший код | микроконтроллеры |\n| `-Og` | оптимизации, которые не мешают отладке | отладка оптимизированного кода |\n\nТа же `stack_push` при `-O2` (сравните с листингом `-S` из прошлого урока):\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n_stack_push:\n\tmovl\t_count, %eax\n\tcmpl\t$7, %eax\n\tjg\tL1\n\tleal\t1(%eax), %edx\n\tmovl\t%edx, _count\n\tmovl\t4(%esp), %edx\n\tmovl\t%edx, _items(,%eax,4)\nL1:\n\trep ret\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nКадр стека через `ebp` исчез: аргумент читается прямо от `esp`, а `count` загружается из памяти один раз. Что ещё умеет оптимизатор, показано в уроке [Что делает оптимизатор](#/l/asm-2-4). Там же объясняется, почему программа с неопределённым поведением при `-O2` может вести себя иначе, чем при `-O0`.\n\n## Отладочные сведения: -g\n\n`-g` записывает в объектный файл, какой строке исходника соответствует каждая команда, где лежит каждая переменная и какие у неё типы (формат DWARF). Код от этого **не меняется**: `size` показывает те же 252 байта для `stack.o`, а сам файл вырос с 1007 до 2186 байт. Эти сведения читает отладчик gdb (часть 3 трека). Убирает их `strip`.\n\n`-g` и `-O2` можно использовать вместе: в прошивках так делают почти всегда. Только отладчик тогда иногда «прыгает» по строкам и пишет про переменную `<optimized out>`.\n\n## Макросы из командной строки: -D и -U\n\n`-DNAME` равносилен строке `#define NAME 1` в начале каждого файла, `-DNAME=value` — `#define NAME value`, а `-UNAME` отменяет макрос. Так одна и та же программа собирается в разных вариантах:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <assert.h>\n\n#ifndef LEVEL\n#define LEVEL 1             /* default, a build may say -DLEVEL=3 */\n#endif\n\nint main(void)\n{\n    int n = 3;\n\n    printf(\"level %d\\n\", LEVEL);\n    assert(n < 5);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nСамый известный такой макрос — `NDEBUG`: если он определён, `assert` превращается в пустое место. Сборка «для выпуска» обычно выглядит так: `gcc -O2 -DNDEBUG …`. Поэтому внутри `assert` нельзя писать ничего, что программа должна сделать в любом случае: `assert(fclose(f) == 0)` в выпуске файл не закроет.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc dbg.c -o dbg && ./dbg\nlevel 1\n$ gcc -DNDEBUG -DLEVEL=3 dbg.c -o dbg && ./dbg\nlevel 3\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Где искать заголовки: -I\n\n`#include \"stack.h\"` gcc ищет сначала рядом с файлом, который его включает, потом в каталогах из `-I`, потом в системных. `#include <stdio.h>` — сразу в `-I` и системных. Если заголовки лежат в отдельной папке, нужен ключ:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc -c main.c\nmain.c:2:19: fatal error: stack.h: No such file or directory\n #include \"stack.h\"\n                   ^\ncompilation terminated.\n$ gcc -Iinc -c main.c\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nЛучше писать `-Iinc` в команде сборки, чем `#include \"../inc/stack.h\"` в коде: тогда файлы можно переложить, не трогая исходники. Ключ `-L` для библиотек работает так же — о нём в следующем уроке.\n\n> [!EMBEDDED]\n> Прошивку для Cortex-M собирают с ключами вроде `arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -Os -g -ffunction-sections -fdata-sections … -Wl,--gc-sections`. Первые три выбирают ядро, набор команд Thumb и работу с плавающей точкой. `-ffunction-sections -fdata-sections` кладут каждую функцию и переменную в свою секцию, а `-Wl,--gc-sections` (ключ `-Wl,` передаёт то, что после запятой, компоновщику) выбрасывает секции, которые никто не вызывает. Так из прошивки уходят неиспользуемые функции библиотек.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Программа собирается `gcc -Wall -Wextra` без единого предупреждения. Значит ли это, что неинициализированных переменных в ней нет?",
+       "code": "",
+       "options": [
+        {
+         "text": "нет: большую часть таких случаев gcc находит только при оптимизации (-O1 и выше)",
+         "ok": true
+        },
+        {
+         "text": "да, -Wextra включает все проверки",
+         "ok": false
+        },
+        {
+         "text": "да, если нет и -Werror",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Анализ потока данных выполняется только при оптимизации."
+      },
+      {
+       "q": "Что делает ключ `-DNDEBUG`?",
+       "code": "",
+       "options": [
+        {
+         "text": "определяет макрос NDEBUG, и все assert исчезают",
+         "ok": true
+        },
+        {
+         "text": "включает отладочные сведения",
+         "ok": false
+        },
+        {
+         "text": "запрещает выход за границы массивов",
+         "ok": false
+        },
+        {
+         "text": "отключает предупреждения",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему опасно писать `assert(init_device() == 0);`?",
+       "code": "",
+       "options": [
+        {
+         "text": "при сборке с -DNDEBUG устройство не будет инициализировано",
+         "ok": true
+        },
+        {
+         "text": "assert нельзя вызывать с функцией",
+         "ok": false
+        },
+        {
+         "text": "init_device выполнится два раза",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Какой ключ записывает в объектный файл сведения для отладчика, не меняя код?",
+       "code": "",
+       "options": [
+        {
+         "text": "-g",
+         "ok": true
+        },
+        {
+         "text": "-O0",
+         "ok": false
+        },
+        {
+         "text": "-Og",
+         "ok": false
+        },
+        {
+         "text": "-DDEBUG",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Чем `-std=c11` отличается от `-std=gnu11`?",
+       "code": "",
+       "options": [
+        {
+         "text": "gnu11 — это C11 плюс расширения GNU, c11 — строгий режим",
+         "ok": true
+        },
+        {
+         "text": "ничем",
+         "ok": false
+        },
+        {
+         "text": "gnu11 — старый стандарт",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-1-3",
+     "title": "Упражнение T1-3. Чистая сборка",
+     "text": "Программа читает до 16 целых чисел и печатает их среднее (целая часть, как при делении `int`): `average N`. При сборке с `-Wall -Wextra` gcc выдаёт четыре предупреждения, а кроме того в ней две ошибки, о которых он молчит.\n\nИсправьте программу:\n\n- никаких предупреждений: присваивание из условия вынести, у `main` без параметров — `(void)`, счётчик и `n` одного знака;\n- `sum` начинается с нуля;\n- среднее отрицательных чисел должно быть отрицательным: для `-4 -8 3` — `average -3`;\n- для пустого ввода — `no data`, а не деление на ноль.",
+     "starter": "#include <stdio.h>\n\nstatic int average(const int *values, unsigned n)\n{\n    int sum, i;\n\n    for (i = 0; i < n; i++) {\n        sum += values[i];\n    }\n    return sum / n;\n}\n\nint main(int argc, char *argv[])\n{\n    int data[16], n = 0, result;\n\n    while (n < 16 && scanf(\"%d\", &data[n]) == 1) {\n        n++;\n    }\n    if (result = average(data, n))\n        printf(\"average %d\\n\", result);\n    else\n        printf(\"average 0\\n\");\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\n/* Integer average of n values; n must be greater than zero. */\nstatic int average(const int *values, int n)\n{\n    int sum = 0, i;\n\n    for (i = 0; i < n; i++) {\n        sum += values[i];\n    }\n    return sum / n;\n}\n\nint main(void)\n{\n    int data[16], n = 0;\n\n    while (n < 16 && scanf(\"%d\", &data[n]) == 1) {\n        n++;\n    }\n    if (n == 0) {\n        printf(\"no data\\n\");\n        return 0;\n    }\n    printf(\"average %d\\n\", average(data, n));\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "4 8 15\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "average 9\n"
+      },
+      {
+       "stdin": "-4 -8 3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "average -3\n"
+      },
+      {
+       "stdin": "",
+       "args": [],
+       "argv0": "",
+       "stdout": "no data\n"
+      },
+      {
+       "stdin": "7\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "average 7\n"
+      }
+     ],
+     "hints": [
+      "Если оставить `unsigned n`, то в `sum / n` значение `sum` будет приведено к `unsigned`, и −9 превратится в 4294967287. Проще всего сделать `n` типа `int`: количество элементов здесь маленькое."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "if\\s*\\(\\s*\\w+\\s*=[^=]",
+       "text": "присваивание внутри условия if"
+      },
+      {
+       "kind": "forbid",
+       "re": "main\\s*\\(\\s*int\\s+argc",
+       "text": "у main остались неиспользуемые параметры argc и argv"
+      },
+      {
+       "kind": "forbid",
+       "re": "unsigned\\s+n",
+       "text": "n по-прежнему unsigned: деление идёт в беззнаковом типе"
+      }
+     ]
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-1-4",
+     "title": "Упражнение T1-4. Номер версии из командной строки",
+     "text": "Номер версии программы задаётся тремя макросами: `VERSION_MAJOR`, `VERSION_MINOR`, `VERSION_PATCH`. По умолчанию это 1, 4 и 2, но при сборке их можно заменить ключами `-D`. Поэтому каждый определяется только под `#ifndef`.\n\nДопишите:\n\n- `VERSION_STRING` — строковый литерал `\"1.4.2\"`, который собирает **препроцессор** из трёх чисел (двухуровневый макрос со `#`, как в уроке [Операции # и ##](#/l/macro-tricks)); писать `\"1.4.2\"` в коде нельзя;\n- `BUILD_KIND` — `\"release\"`, если определён `NDEBUG`, иначе `\"debug\"`;\n- `STD_NAME` — `\"C11\"`, `\"C99\"` или `\"C90\"` по `__STDC_VERSION__`;\n- проверку при компиляции: `VERSION_MINOR` меньше 100 (`_Static_assert`).\n\n`main` уже готова: строки склеиваются с литералами, поэтому все три макроса должны быть строковыми литералами.",
+     "starter": "#include <stdio.h>\n\n/* Defaults; a build can override them: gcc -DVERSION_MINOR=5 ... */\n#define VERSION_MAJOR 1\n#define VERSION_MINOR 4\n#define VERSION_PATCH 2\n\n#define VERSION_STRING \"?\"\n#define BUILD_KIND \"?\"\n#define STD_NAME \"?\"\n\nint main(void)\n{\n    puts(\"version \" VERSION_STRING);\n    puts(\"kind \" BUILD_KIND);\n    puts(\"std \" STD_NAME);\n    printf(\"number %d\\n\", VERSION_MAJOR * 10000 + VERSION_MINOR * 100 + VERSION_PATCH);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\n/* Defaults; a build can override them: gcc -DVERSION_MINOR=5 ... */\n#ifndef VERSION_MAJOR\n#define VERSION_MAJOR 1\n#endif\n#ifndef VERSION_MINOR\n#define VERSION_MINOR 4\n#endif\n#ifndef VERSION_PATCH\n#define VERSION_PATCH 2\n#endif\n\n#define STR_(x) #x\n#define STR(x) STR_(x)              /* expand x first, then make a string */\n\n#define VERSION_STRING STR(VERSION_MAJOR) \".\" STR(VERSION_MINOR) \".\" STR(VERSION_PATCH)\n\n#ifdef NDEBUG\n#define BUILD_KIND \"release\"\n#else\n#define BUILD_KIND \"debug\"\n#endif\n\n#if __STDC_VERSION__ >= 201112L\n#define STD_NAME \"C11\"\n#elif __STDC_VERSION__ >= 199901L\n#define STD_NAME \"C99\"\n#else\n#define STD_NAME \"C90\"\n#endif\n\n_Static_assert(VERSION_MINOR < 100, \"minor version must fit in two digits\");\n\nint main(void)\n{\n    puts(\"version \" VERSION_STRING);\n    puts(\"kind \" BUILD_KIND);\n    puts(\"std \" STD_NAME);\n    printf(\"number %d\\n\", VERSION_MAJOR * 10000 + VERSION_MINOR * 100 + VERSION_PATCH);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "",
+       "args": [],
+       "argv0": "",
+       "stdout": "version 1.4.2\nkind debug\nstd C11\nnumber 10402\n"
+      }
+     ],
+     "hints": [
+      "Одного `#` мало: `#define STR(x) #x` превратит `STR(VERSION_MAJOR)` в `\"VERSION_MAJOR\"`. Нужен второй макрос, который сначала раскроет аргумент: `#define XSTR(x) STR(x)`. Соседние строковые литералы компилятор склеивает сам: `\"1\" \".\" \"4\"` — это `\"1.4\"`."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "require",
+       "re": "#\\s*ifndef\\s+VERSION_MAJOR",
+       "text": "VERSION_MAJOR определён без #ifndef: ключ -D его не заменит"
+      },
+      {
+       "kind": "require",
+       "re": "#\\s*ifndef\\s+VERSION_MINOR",
+       "text": "VERSION_MINOR определён без #ifndef"
+      },
+      {
+       "kind": "require",
+       "re": "#\\s*ifndef\\s+VERSION_PATCH",
+       "text": "VERSION_PATCH определён без #ifndef"
+      },
+      {
+       "kind": "forbid",
+       "re": "\"\\d+\\.\\d+\\.\\d+\"",
+       "text": "строку версии должен собрать препроцессор, а не программист"
+      },
+      {
+       "kind": "require",
+       "re": "#\\s*ifdef\\s+NDEBUG|#\\s*if\\s+defined\\s*\\(?\\s*NDEBUG",
+       "text": "BUILD_KIND не зависит от NDEBUG"
+      },
+      {
+       "kind": "require",
+       "re": "_Static_assert",
+       "text": "нет проверки VERSION_MINOR при компиляции"
+      }
+     ]
+    }
+   ],
+   "files": {}
+  },
+  "tool-1-3": {
+   "id": "tool-1-3",
+   "title": "Библиотеки",
+   "summary": "Статическая библиотека — архив объектных файлов (ar, индекс имён); ключи -L и -l; почему важен порядок библиотек и как компоновщик просматривает архив; взаимные зависимости и --start-group; DLL в Windows, библиотека импорта .dll.a и выбор между ней и .a; -static.",
+   "sources": "Amini K. «Extreme C» (2019), гл. 3 «Object Files» (Static libraries, Dynamic libraries); Zhirkov I. «Low-Level Programming» (2017), гл. 15 «Shared Objects and Code Models»; документация GNU ld (ключи -l, -L, --start-group) и GNU binutils (ar)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nКод, который нужен многим программам, собирают в **библиотеку**. В Си их два вида: статическая (`.a`, в Windows у MSVC — `.lib`) — её код копируется в программу при компоновке, и динамическая (`.dll` в Windows, `.so` в Linux) — её код подгружается при запуске программы.\n\n## Статическая библиотека — это архив\n\nСтатическая библиотека — просто архив объектных файлов с оглавлением. Делает его программа `ar`:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc -std=c11 -c stack.c\n$ ar rcs libstack.a stack.o\n$ ar t libstack.a\nstack.o\n$ nm -s libstack.a\nArchive index:\n_stack_push in stack.o\n_stack_pop in stack.o\n_stack_size in stack.o\n...\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nБуквы `rcs` значат: `r` — добавить файлы (заменить, если такие уже есть), `c` — создать архив без лишних вопросов, `s` — записать индекс имён. По индексу компоновщик быстро находит, в каком члене архива определено нужное имя.\n\nИмя файла обязательно начинается с `lib`. Ключ `-lstack` означает «найти `libstack.a`», а `-L.` добавляет текущий каталог к местам поиска:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc main.o -L. -lstack -o program\n$ ./program\ntop 20, left 1\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n`-lm` из прошлых частей — это `libm.a` в каталоге `lib` компилятора. В MinGW он пустой (`libm_dummy.o`): математические функции уже лежат в библиотеке `msvcrt`. В Linux `-lm` действительно нужен.\n\n## Порядок имеет значение\n\nТа же команда, только библиотека указана раньше файла:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc -L. -lstack main.o -o program\nmain.o:main.c:(.text+0x3f): undefined reference to `stack_push'\nmain.o:main.c:(.text+0x4b): undefined reference to `stack_push'\nmain.o:main.c:(.text+0x50): undefined reference to `stack_pop'\nmain.o:main.c:(.text+0x59): undefined reference to `stack_size'\ncollect2.exe: error: ld returned 1 exit status\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nКомпоновщик GNU проходит аргументы **слева направо один раз** и ведёт список имён, которые пока не определены:\n\n- объектный файл `.o` он берёт целиком: имена из него становятся определёнными, а его `U` добавляются к неопределённым;\n- в архиве `.a` он берёт **только те члены**, которые определяют какое-нибудь неопределённое сейчас имя. Взятый член может потребовать новые имена, поэтому архив просматривается повторно, пока из него берётся хоть что-то. Затем компоновщик идёт дальше и к этому архиву уже не возвращается.\n\nКогда очередь дошла до `-lstack`, список неопределённых был пуст. Ничего не взято, а `main.o`, который пришёл потом, остался без функций. Отсюда правило: **библиотеки — после файлов, которые их используют**, а библиотека, которая зависит от другой, — перед ней.\n\nДопустим, `libparse.a` вызывает `log_line` из `liblog.a`:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc main.o -L. -lparse -llog -o ok\n$ ./ok\nhello\n$ gcc main.o -L. -llog -lparse -o bad\n./libparse.a(parse.o):parse.c:(.text+0xd): undefined reference to `log_line'\ncollect2.exe: error: ld returned 1 exit status\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nСообщение называет член архива: `libparse.a(parse.o)`.\n\nИз архива член берётся **целиком**. Если в `extra.o` своя `stack_size`, а программе нужна `stack_push` из `libstack.a`, компоновщик возьмёт весь `stack.o` и получит две `stack_size`:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc main.o extra.o -L. -lstack -o program\n./libstack.a(stack.o):stack.c:(.text+0x56): multiple definition of `stack_size'\nextra.o:extra.c:(.text+0x0): first defined here\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nПоэтому в библиотеках часто делают **одну функцию на файл**: тогда в программу попадает только то, что она вызывает. Так устроены `libc` и `libmingwex.a` из MinGW: в последней 371 объектный файл.\n\n## Взаимные зависимости\n\nЕсли `liba` вызывает `libb`, а `libb` — `liba`, правильного порядка нет. Можно указать библиотеку дважды (`-la -lb -la`) или попросить компоновщик просматривать группу по кругу, пока что-то берётся:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc main.o -L. -Wl,--start-group -llog -lparse -Wl,--end-group -o g\n$ ./g\nhello\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nГруппа медленнее: компоновщик ходит по архивам несколько раз. Но главное — взаимная зависимость двух библиотек обычно говорит о том, что их границу провели неудачно (см. [Модули](#/l/modules)).\n\n## Динамическая библиотека (DLL)\n\nКод DLL не копируется в программу. В программе записано только «нужна `log.dll`, из неё функция `log_line`», и Windows загружает библиотеку при запуске.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc -shared log.o -o bin/log.dll -Wl,--out-implib,lib/liblog.dll.a\n$ gcc main.o -Llib -lparse -llog -o bin/app\n$ objdump -p bin/app.exe | grep \"DLL Name\"\n\tDLL Name: KERNEL32.dll\n\tDLL Name: msvcrt.dll\n\tDLL Name: msvcrt.dll\n\tDLL Name: log.dll\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `-shared` собирает DLL вместо программы.\n- `--out-implib` записывает **библиотеку импорта** `liblog.dll.a`: маленький архив с заглушками, через которые программа обращается к DLL. `nm` показывает в нём `T _log_line` и `I __imp__log_line` — ячейку, куда Windows при загрузке впишет настоящий адрес.\n- Если в одном каталоге лежат и `liblog.dll.a`, и `liblog.a`, ключ `-llog` в MinGW выбирает **`.dll.a`**. Для статической сборки нужен ключ `-static` или полное имя файла в команде.\n\nПрограмма без своей DLL не запускается. Windows показывает окно «Не удаётся продолжить выполнение кода, поскольку система не обнаружила log.dll», а программа завершается с кодом `0xC0000135`. DLL ищется в папке программы, в системных папках и по `PATH`. Поэтому DLL обычно кладут рядом с `.exe`. Сама `msvcrt.dll` — библиотека Си из Windows: она есть на любом компьютере, и программы MinGW используют её.\n\n| | Статическая `.a` | Динамическая `.dll` |\n|---|---|---|\n| Код в программе | копия нужных членов | только ссылки |\n| Нужна при запуске | нет | да, рядом или по `PATH` |\n| Исправить ошибку в библиотеке | пересобрать все программы | заменить один файл |\n| Микроконтроллер | обычный случай | почти не бывает |\n\n> [!EMBEDDED]\n> В прошивке динамических библиотек обычно нет: всё собирается в один образ. Порядок `-l` там тот же. Типичная команда заканчивается так: `… -Wl,--start-group -lc -lm -lnosys -Wl,--end-group`. Библиотеки `libc` (newlib) и `libnosys` (заглушки системных вызовов) ссылаются друг на друга, поэтому их и берут группой.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Что делает команда `ar rcs libmath.a add.o mul.o`?",
+       "code": "",
+       "options": [
+        {
+         "text": "создаёт архив из двух объектных файлов с индексом имён",
+         "ok": true
+        },
+        {
+         "text": "компилирует add.c и mul.c",
+         "ok": false
+        },
+        {
+         "text": "создаёт DLL",
+         "ok": false
+        },
+        {
+         "text": "компонует программу",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему `gcc -lstack main.o` не находит функции стека?",
+       "code": "",
+       "options": [
+        {
+         "text": "когда компоновщик дошёл до библиотеки, ему ещё ничего не было нужно, а к архивам он не возвращается",
+         "ok": true
+        },
+        {
+         "text": "-l можно писать только в конце",
+         "ok": false
+        },
+        {
+         "text": "нужно писать -l libstack.a",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Порядок важен только для архивов: объектные файлы берутся всегда."
+      },
+      {
+       "q": "`libnet` вызывает функции `libcrypto`. Какой порядок правильный?",
+       "code": "",
+       "options": [
+        {
+         "text": "gcc main.o -lnet -lcrypto",
+         "ok": true
+        },
+        {
+         "text": "gcc main.o -lcrypto -lnet",
+         "ok": false
+        },
+        {
+         "text": "gcc -lnet -lcrypto main.o",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Программе нужна одна функция из `util.o` в архиве. Что попадёт в программу?",
+       "code": "",
+       "options": [
+        {
+         "text": "весь util.o со всеми его функциями и переменными",
+         "ok": true
+        },
+        {
+         "text": "только эта функция",
+         "ok": false
+        },
+        {
+         "text": "весь архив",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что такое `liblog.dll.a`?",
+       "code": "",
+       "options": [
+        {
+         "text": "библиотека импорта: заглушки, через которые программа вызывает log.dll",
+         "ok": true
+        },
+        {
+         "text": "статическая версия log.dll",
+         "ok": false
+        },
+        {
+         "text": "сама DLL под другим именем",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-1-5",
+     "title": "Упражнение T1-5. Один проход компоновщика",
+     "text": "Модель того, как `ld` просматривает командную строку. Вход — аргументы по порядку:\n\n- `имя.o` без библиотеки — объектный файл из командной строки;\n- `-lимя` начинает библиотеку, за ним идут её члены `имя.o`, конец библиотеки — `;`;\n- после каждого `.o` идут его имена: `T:имя` — определяет, `U:имя` — нужно.\n\nПример: `main.o T:main U:parse -lparse parse.o T:parse U:log_line ; -llog log.o T:log_line ;`.\n\nПрограмма проходит аргументы слева направо и печатает, что сделано:\n\n- объектный файл берётся всегда: `use main.o`;\n- в библиотеке берётся каждый ещё не взятый член, который определяет хотя бы одно имя из списка неопределённых: `pull parse.o from -lparse for `parse'` (имя — первое такое имя этого члена). Члены библиотеки просматриваются по порядку, и проход повторяется, пока что-то берётся;\n- если из библиотеки не взято ничего: `skip -lимя: nothing needed`.\n\nВзятые имена убираются из списка неопределённых, а новые `U` добавляются в его конец, если они ещё не определены. В конце для каждого оставшегося имени, кроме функций библиотеки Си (`printf`, `puts`, `malloc`, `free`, `strlen`, `memcpy`), печатается `undefined reference to `имя'`, а затем `link failed` или `link ok`.\n\nЧтение командной строки и функция `use` уже написаны.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_ITEMS 16        /* objects on the command line and library members */\n#define MAX_SYMS  8\n#define MAX_NAMES 64\n\nstruct object {\n    char name[16];          /* parse.o */\n    char lib[16];           /* \"\" for an object on the command line, else \"-lparse\" */\n    char defs[MAX_SYMS][24];\n    int ndefs;\n    char needs[MAX_SYMS][24];\n    int nneeds;\n    int pulled;             /* already part of the program */\n};\n\nstatic struct object items[MAX_ITEMS];\nstatic int nitems;\n\n/* Names the C library provides (the linker adds it last). */\nstatic const char *const libc[] = { \"printf\", \"puts\", \"malloc\", \"free\", \"strlen\", \"memcpy\" };\n\n/* Reads \"main.o T:main U:parse -lparse parse.o T:parse U:log ; -llog log.o T:log ;\". */\nstatic void read_command_line(void)\n{\n    char tok[32], lib[16] = \"\";\n\n    while (scanf(\"%31s\", tok) == 1) {\n        size_t len = strlen(tok);\n        struct object *o = &items[nitems > 0 ? nitems - 1 : 0];\n\n        if (strcmp(tok, \";\") == 0) {\n            lib[0] = '\\0';                              /* the library ends */\n        } else if (tok[0] == '-' && tok[1] == 'l') {\n            strncpy(lib, tok, sizeof lib - 1);\n        } else if (len > 2 && strcmp(tok + len - 2, \".o\") == 0 && nitems < MAX_ITEMS) {\n            o = &items[nitems++];\n            strncpy(o->name, tok, sizeof o->name - 1);\n            strcpy(o->lib, lib);\n        } else if (len > 2 && tok[1] == ':' && nitems > 0) {\n            if (tok[0] == 'T' && o->ndefs < MAX_SYMS) {\n                strncpy(o->defs[o->ndefs++], tok + 2, 23);\n            } else if (tok[0] == 'U' && o->nneeds < MAX_SYMS) {\n                strncpy(o->needs[o->nneeds++], tok + 2, 23);\n            }\n        }\n    }\n}\n\nstatic char defined[MAX_NAMES][24], undefined[MAX_NAMES][24];\nstatic int ndefined, nundefined;\n\nstatic int find(char (*list)[24], int n, const char *name)\n{\n    int i;\n\n    for (i = 0; i < n; i++) {\n        if (strcmp(list[i], name) == 0) {\n            return i;\n        }\n    }\n    return -1;\n}\n\n/* Adds an object to the program: its names become defined, its needs undefined. */\nstatic void use(struct object *o)\n{\n    int i, k;\n\n    o->pulled = 1;\n    for (i = 0; i < o->ndefs; i++) {\n        k = find(undefined, nundefined, o->defs[i]);\n        if (k >= 0) {                                   /* no longer missing */\n            memmove(undefined[k], undefined[k + 1], (size_t)(nundefined - k - 1) * sizeof undefined[0]);\n            nundefined--;\n        }\n        if (ndefined < MAX_NAMES) {\n            strcpy(defined[ndefined++], o->defs[i]);\n        }\n    }\n    for (i = 0; i < o->nneeds; i++) {\n        if (find(defined, ndefined, o->needs[i]) < 0 && find(undefined, nundefined, o->needs[i]) < 0\n            && nundefined < MAX_NAMES) {\n            strcpy(undefined[nundefined++], o->needs[i]);\n        }\n    }\n}\n\nint main(void)\n{\n    read_command_line();\n    (void)libc;\n    /* walk the items left to right here */\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_ITEMS 16        /* objects on the command line and library members */\n#define MAX_SYMS  8\n#define MAX_NAMES 64\n\nstruct object {\n    char name[16];          /* parse.o */\n    char lib[16];           /* \"\" for an object on the command line, else \"-lparse\" */\n    char defs[MAX_SYMS][24];\n    int ndefs;\n    char needs[MAX_SYMS][24];\n    int nneeds;\n    int pulled;             /* already part of the program */\n};\n\nstatic struct object items[MAX_ITEMS];\nstatic int nitems;\n\n/* Names the C library provides (the linker adds it last). */\nstatic const char *const libc[] = { \"printf\", \"puts\", \"malloc\", \"free\", \"strlen\", \"memcpy\" };\n\n/* Reads \"main.o T:main U:parse -lparse parse.o T:parse U:log ; -llog log.o T:log ;\". */\nstatic void read_command_line(void)\n{\n    char tok[32], lib[16] = \"\";\n\n    while (scanf(\"%31s\", tok) == 1) {\n        size_t len = strlen(tok);\n        struct object *o = &items[nitems > 0 ? nitems - 1 : 0];\n\n        if (strcmp(tok, \";\") == 0) {\n            lib[0] = '\\0';                              /* the library ends */\n        } else if (tok[0] == '-' && tok[1] == 'l') {\n            strncpy(lib, tok, sizeof lib - 1);\n        } else if (len > 2 && strcmp(tok + len - 2, \".o\") == 0 && nitems < MAX_ITEMS) {\n            o = &items[nitems++];\n            strncpy(o->name, tok, sizeof o->name - 1);\n            strcpy(o->lib, lib);\n        } else if (len > 2 && tok[1] == ':' && nitems > 0) {\n            if (tok[0] == 'T' && o->ndefs < MAX_SYMS) {\n                strncpy(o->defs[o->ndefs++], tok + 2, 23);\n            } else if (tok[0] == 'U' && o->nneeds < MAX_SYMS) {\n                strncpy(o->needs[o->nneeds++], tok + 2, 23);\n            }\n        }\n    }\n}\n\nstatic char defined[MAX_NAMES][24], undefined[MAX_NAMES][24];\nstatic int ndefined, nundefined;\n\nstatic int find(char (*list)[24], int n, const char *name)\n{\n    int i;\n\n    for (i = 0; i < n; i++) {\n        if (strcmp(list[i], name) == 0) {\n            return i;\n        }\n    }\n    return -1;\n}\n\n/* Adds an object to the program: its names become defined, its needs undefined. */\nstatic void use(struct object *o)\n{\n    int i, k;\n\n    o->pulled = 1;\n    for (i = 0; i < o->ndefs; i++) {\n        k = find(undefined, nundefined, o->defs[i]);\n        if (k >= 0) {                                   /* no longer missing */\n            memmove(undefined[k], undefined[k + 1], (size_t)(nundefined - k - 1) * sizeof undefined[0]);\n            nundefined--;\n        }\n        if (ndefined < MAX_NAMES) {\n            strcpy(defined[ndefined++], o->defs[i]);\n        }\n    }\n    for (i = 0; i < o->nneeds; i++) {\n        if (find(defined, ndefined, o->needs[i]) < 0 && find(undefined, nundefined, o->needs[i]) < 0\n            && nundefined < MAX_NAMES) {\n            strcpy(undefined[nundefined++], o->needs[i]);\n        }\n    }\n}\n\n/* First currently undefined name that the object defines, or NULL. */\nstatic const char *wanted(const struct object *o)\n{\n    int i;\n\n    for (i = 0; i < o->ndefs; i++) {\n        if (find(undefined, nundefined, o->defs[i]) >= 0) {\n            return o->defs[i];\n        }\n    }\n    return NULL;\n}\n\n/* Members first..last of one library: pull them while some of them are wanted. */\nstatic void scan_library(int first, int last)\n{\n    int i, changed, any = 0;\n\n    do {\n        changed = 0;\n        for (i = first; i <= last; i++) {\n            const char *name = items[i].pulled ? NULL : wanted(&items[i]);\n\n            if (name != NULL) {\n                printf(\"pull %s from %s for `%s'\\n\", items[i].name, items[i].lib, name);\n                use(&items[i]);\n                changed = any = 1;\n            }\n        }\n    } while (changed);\n    if (!any) {\n        printf(\"skip %s: nothing needed\\n\", items[first].lib);\n    }\n}\n\nstatic int in_libc(const char *name)\n{\n    size_t k;\n\n    for (k = 0; k < sizeof libc / sizeof libc[0]; k++) {\n        if (strcmp(libc[k], name) == 0) {\n            return 1;\n        }\n    }\n    return 0;\n}\n\nint main(void)\n{\n    int i = 0, errors = 0;\n\n    read_command_line();\n    while (i < nitems) {\n        if (items[i].lib[0] == '\\0') {\n            printf(\"use %s\\n\", items[i].name);\n            use(&items[i]);\n            i++;\n        } else {\n            int last = i;                               /* members of one library are adjacent */\n\n            while (last + 1 < nitems && strcmp(items[last + 1].lib, items[i].lib) == 0) {\n                last++;\n            }\n            scan_library(i, last);\n            i = last + 1;\n        }\n    }\n    for (i = 0; i < nundefined; i++) {\n        if (!in_libc(undefined[i])) {\n            printf(\"undefined reference to `%s'\\n\", undefined[i]);\n            errors++;\n        }\n    }\n    puts(errors ? \"link failed\" : \"link ok\");\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "main.o T:main U:parse -lparse parse.o T:parse U:log_line ; -llog log.o T:log_line ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "use main.o\npull parse.o from -lparse for `parse'\npull log.o from -llog for `log_line'\nlink ok\n"
+      },
+      {
+       "stdin": "main.o T:main U:parse -llog log.o T:log_line ; -lparse parse.o T:parse U:log_line ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "use main.o\nskip -llog: nothing needed\npull parse.o from -lparse for `parse'\nundefined reference to `log_line'\nlink failed\n"
+      },
+      {
+       "stdin": "-lparse parse.o T:parse U:log_line ; main.o T:main U:parse U:printf -llog log.o T:log_line ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "skip -lparse: nothing needed\nuse main.o\nskip -llog: nothing needed\nundefined reference to `parse'\nlink failed\n"
+      },
+      {
+       "stdin": "main.o T:main U:a_open -la a1.o T:a_open U:b_read a2.o T:a_close ; -lb b.o T:b_read U:a_close ; -la a1.o T:a_open U:b_read a2.o T:a_close ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "use main.o\npull a1.o from -la for `a_open'\npull b.o from -lb for `b_read'\npull a2.o from -la for `a_close'\nlink ok\n"
+      },
+      {
+       "stdin": "main.o T:main U:m_mul -lmath add.o T:m_add mul.o T:m_mul U:m_add sqrt.o T:m_sqrt ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "use main.o\npull mul.o from -lmath for `m_mul'\npull add.o from -lmath for `m_add'\nlink ok\n"
+      }
+     ],
+     "hints": [
+      "Члены одной библиотеки идут подряд и у них одинаковое поле `lib`. Найдите последний член библиотеки и просматривайте отрезок `first…last` в цикле `do … while`, пока за проход был взят хоть один член. Последний тест показывает, зачем нужен повтор: `mul.o` требует `m_add`, а `add.o` стоит в архиве **раньше** него."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-1-6",
+     "title": "Упражнение T1-6. Порядок ключей -l",
+     "text": "Вход — какие библиотеки вызывают какие: `app: parse net ; parse: log ; net: log ;`. Слово с двоеточием — кто вызывает, дальше до `;` — кого. `app` — сама программа (`main.o`).\n\nНапечатайте команду компоновки, в которой каждая библиотека стоит **после** всех, кто её вызывает: `gcc main.o -lparse -lnet -llog`. Если подходят несколько библиотек, берётся та, что раньше встретилась во входе (считая все упоминания, включая списки после двоеточия).\n\nЕсли упорядочить все библиотеки нельзя (они вызывают друг друга), напечатайте команду из тех, что удалось поставить, а затем две строки: `no order for:` и имена оставшихся через пробел (в порядке первого появления), и `wrap them in -Wl,--start-group ... -Wl,--end-group`.\n\nЧтение входа уже написано: `needs[a][b]` равно 1, если `a` вызывает `b`.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_LIBS 12\n\nstatic char names[MAX_LIBS][16];\nstatic int nlibs;\nstatic int needs[MAX_LIBS][MAX_LIBS];   /* needs[a][b]: a calls b, so -la goes before -lb */\n\n/* Number of a library, added on first sight. */\nstatic int lib_index(const char *name)\n{\n    int i;\n\n    for (i = 0; i < nlibs; i++) {\n        if (strcmp(names[i], name) == 0) {\n            return i;\n        }\n    }\n    if (nlibs == MAX_LIBS) {\n        return -1;\n    }\n    strncpy(names[nlibs], name, sizeof names[0] - 1);\n    return nlibs++;\n}\n\n/* Reads \"app: parse net ; parse: log ; net: log ;\". */\nstatic void read_needs(void)\n{\n    char tok[20];\n    int from = -1;\n\n    while (scanf(\"%19s\", tok) == 1) {\n        size_t len = strlen(tok);\n\n        if (strcmp(tok, \";\") == 0) {\n            from = -1;\n        } else if (tok[len - 1] == ':') {\n            tok[len - 1] = '\\0';\n            from = lib_index(tok);\n        } else if (from >= 0) {\n            int to = lib_index(tok);\n\n            if (to >= 0) {\n                needs[from][to] = 1;\n            }\n        }\n    }\n}\n\nint main(void)\n{\n    read_needs();\n    printf(\"gcc main.o\\n\");\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_LIBS 12\n\nstatic char names[MAX_LIBS][16];\nstatic int nlibs;\nstatic int needs[MAX_LIBS][MAX_LIBS];   /* needs[a][b]: a calls b, so -la goes before -lb */\n\n/* Number of a library, added on first sight. */\nstatic int lib_index(const char *name)\n{\n    int i;\n\n    for (i = 0; i < nlibs; i++) {\n        if (strcmp(names[i], name) == 0) {\n            return i;\n        }\n    }\n    if (nlibs == MAX_LIBS) {\n        return -1;\n    }\n    strncpy(names[nlibs], name, sizeof names[0] - 1);\n    return nlibs++;\n}\n\n/* Reads \"app: parse net ; parse: log ; net: log ;\". */\nstatic void read_needs(void)\n{\n    char tok[20];\n    int from = -1;\n\n    while (scanf(\"%19s\", tok) == 1) {\n        size_t len = strlen(tok);\n\n        if (strcmp(tok, \";\") == 0) {\n            from = -1;\n        } else if (tok[len - 1] == ':') {\n            tok[len - 1] = '\\0';\n            from = lib_index(tok);\n        } else if (from >= 0) {\n            int to = lib_index(tok);\n\n            if (to >= 0) {\n                needs[from][to] = 1;\n            }\n        }\n    }\n}\n\n/* Can library i be placed now: nobody who calls it is still waiting? */\nstatic int ready(int i, const int *placed)\n{\n    int k;\n\n    if (placed[i]) {\n        return 0;\n    }\n    for (k = 0; k < nlibs; k++) {\n        if (needs[k][i] && !placed[k]) {\n            return 0;\n        }\n    }\n    return 1;\n}\n\nint main(void)\n{\n    int placed[MAX_LIBS] = {0};\n    int done = 1, i;\n\n    read_needs();\n    placed[lib_index(\"app\")] = 1;               /* the program itself comes first */\n    printf(\"gcc main.o\");\n    while (done < nlibs) {\n        int pick = -1;\n\n        for (i = 0; i < nlibs && pick < 0; i++) {\n            if (ready(i, placed)) {\n                pick = i;\n            }\n        }\n        if (pick < 0) {\n            break;                              /* the rest call each other */\n        }\n        printf(\" -l%s\", names[pick]);\n        placed[pick] = 1;\n        done++;\n    }\n    printf(\"\\n\");\n    if (done < nlibs) {\n        printf(\"no order for:\");\n        for (i = 0; i < nlibs; i++) {\n            if (!placed[i]) {\n                printf(\" %s\", names[i]);\n            }\n        }\n        printf(\"\\nwrap them in -Wl,--start-group ... -Wl,--end-group\\n\");\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "app: parse ; parse: log ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "gcc main.o -lparse -llog\n"
+      },
+      {
+       "stdin": "app: log net parse ; parse: log util ; net: log ; util: log ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "gcc main.o -lnet -lparse -lutil -llog\n"
+      },
+      {
+       "stdin": "app: gui ; gui: draw ; draw: gui font ; font: ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "gcc main.o\nno order for: gui draw font\nwrap them in -Wl,--start-group ... -Wl,--end-group\n"
+      },
+      {
+       "stdin": "app: m ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "gcc main.o -lm\n"
+      }
+     ],
+     "hints": [
+      "Это топологическая сортировка (см. [Графы и обходы](#/l/alg-3-4)). Библиотеку можно поставить, когда уже стоят все, кто её вызывает: `needs[k][i]` и `placed[k]` для всех `k`. На каждом шаге ищите первую такую библиотеку по номеру. Если такой нет, а поставлены не все — остался цикл."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "tool-1-4": {
+   "id": "tool-1-4",
+   "title": "Первый Makefile",
+   "summary": "Правило — цель, зависимости и команды; цель по умолчанию; как make решает, что пересобрать, по времени изменения файлов; ловушка .exe в Windows; .PHONY; ключи -n, -B, -k, -q, -C, --debug; сообщения missing separator, No rule to make target, Circular dependency.",
+   "sources": "Mecklenburg R. «Managing Projects with GNU Make», 3-е изд. (2004), гл. 1 «How to Write a Simple Makefile», гл. 2 «Rules» (Explicit Rules, Phony Targets), гл. 12 «Debugging Makefiles», прил. A «Running make»; Zhirkov I. «Low-Level Programming» (2017), прил. B «Using Make»; руководство GNU make",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nВ уроке [Сборка программы](#/l/building) `Makefile` был показан коротко. Здесь — как make принимает решения и как это проверить.\n\n## Правило\n\n`Makefile` состоит из правил:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```makefile\nцель: зависимость1 зависимость2 ...\n\tкоманда\n\tкоманда\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nКаждая команда начинается с **табуляции**. Правило читается так: «чтобы получить цель, нужны зависимости; если цель устарела — выполнить команды». Make **ничего не знает** о Си: он не читает исходники и не догадывается, что `main.c` включает `stack.h`. Всё, что он знает, записано в правилах.\n\nТот же стек из трёх файлов:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```makefile\nprogram.exe: main.o stack.o\n\tgcc main.o stack.o -o program.exe\n\nmain.o: main.c stack.h\n\tgcc -std=c11 -Wall -c main.c\n\nstack.o: stack.c stack.h\n\tgcc -std=c11 -Wall -c stack.c\n\nclean:\n\trm -f main.o stack.o program.exe\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nКоманда `make` без аргументов обновляет **первую** цель файла (цель по умолчанию), `make stack.o` — указанную. В MinGW программа называется `mingw32-make`. Make ищет файл `GNUmakefile`, `makefile` или `Makefile`, а другой файл можно указать ключом `-f имя`.\n\n## Как make решает\n\nДля цели make сначала обновляет каждую зависимость (рекурсивно, по её собственному правилу), а потом сравнивает **время изменения** файлов. Цель пересобирается, если:\n\n- её файла нет;\n- хотя бы одна зависимость новее неё (после того как саму зависимость обновили).\n\nФайл без правила make считает исходником: если он есть — хорошо, если нет — ошибка.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ mingw32-make\ngcc -std=c11 -Wall -c main.c\ngcc -std=c11 -Wall -c stack.c\ngcc main.o stack.o -o program.exe\n$ mingw32-make\nmingw32-make: 'program.exe' is up to date.\n$ touch stack.c\n$ mingw32-make\ngcc -std=c11 -Wall -c stack.c\ngcc main.o stack.o -o program.exe\n$ touch stack.h\n$ mingw32-make\ngcc -std=c11 -Wall -c main.c\ngcc -std=c11 -Wall -c stack.c\ngcc main.o stack.o -o program.exe\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n`touch` ставит файлу текущее время, как будто его только что сохранили. Изменился `stack.c` — пересобирается только `stack.o` и программа. Изменился заголовок — оба объектных файла.\n\nОтсюда же слабое место: если **забыть** зависимость (`main.o: main.c` без `stack.h`), make после правки заголовка не пересоберёт `main.o`. Два файла будут по-разному понимать одну и ту же структуру. Как поручить список заголовков самому gcc, показано в следующем уроке.\n\n> [!WARNING]\n> **Ловушка Windows.** Правило `program: main.o stack.o` с командой `gcc … -o program` выглядит правильно, но gcc в Windows создаёт файл `program.exe`. Файла `program` нет, поэтому make считает цель устаревшей и **каждый раз** заново компонует программу. Цель должна называться так же, как файл, который получается: `program.exe`. В переносимых `Makefile` пишут `program$(EXE)`, где `EXE = .exe` только для Windows.\n\n## Ненастоящие цели: .PHONY\n\nЦель `clean` не создаёт файла с именем `clean`. Поэтому её команды выполняются при каждом `make clean`, пока такой файл не появится:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ touch clean\n$ mingw32-make clean\nmingw32-make: 'clean' is up to date.\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nФайл `clean` существует, а зависимостей у цели нет — значит, она «свежая». Чтобы make не искал файл, цель объявляют ненастоящей:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```makefile\n.PHONY: clean all test\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nНенастоящая цель выполняется **всегда**, а цели, которые от неё зависят, всегда считаются устаревшими. Поэтому от `.PHONY` зависят только другие ненастоящие цели. Принято, что первая цель — `all` («собрать всё»), а также `clean`, `test`, `install`.\n\n## Команды\n\n- Каждую строку команды make запускает **отдельным** процессом оболочки. `cd build` в одной строке не действует на следующую; пишут `cd build && gcc …` в одну строку.\n- Перед выполнением make печатает команду. `@` в начале строки этого не делает: `@echo Done`.\n- `-` в начале строки — продолжать, даже если команда завершилась с ошибкой: `-rm stale.tmp`.\n- Если команда вернула ненулевой код, make останавливается:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nstack.c: In function 'stack_size':\nstack.c:21:1: error: expected ';' before '}' token\n }\n ^\nMakefile:8: recipe for target 'stack.o' failed\nmingw32-make: *** [stack.o] Error 1\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n> [!NOTE]\n> Команды выполняет оболочка `sh`, если make находит её в `PATH` (например, из Git для Windows или MSYS2), иначе `cmd.exe`. От этого зависит, работают ли `rm -f` и `mkdir -p`. В `cmd.exe` их нет, там `del` и `mkdir` без ключей. Все примеры трека получены с `sh`.\n\n## Ключи make, которые стоит знать\n\n| Ключ | Что делает |\n|---|---|\n| `-n` | только напечатать команды, ничего не выполнять — проверить, что будет сделано |\n| `-B` | считать устаревшим всё — пересобрать проект целиком |\n| `-k` | при ошибке продолжать другие цели, которые от неё не зависят — увидеть все ошибки сразу |\n| `-q` | ничего не печатать; код возврата 0, если всё свежее, 1 — если что-то устарело |\n| `-s` | не печатать команды |\n| `-C dir` | перейти в каталог `dir` и работать там |\n| `-j N` | выполнять до N команд одновременно (следующий урок) |\n| `-W файл` | считать файл только что изменённым: `make -n -W stack.h` покажет, что пересоберётся после правки заголовка |\n| `--debug=b` | объяснить, почему каждая цель пересобирается |\n\n`--debug=b` отвечает на вопрос «почему make это делает?»:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ touch main.c\n$ mingw32-make --debug=b\n...\nUpdating goal targets....\n   Prerequisite 'main.c' is newer than target 'main.o'.\n  Must remake target 'main.o'.\ngcc -std=c11 -Wall -c main.c\n  Successfully remade target file 'main.o'.\nMust remake target 'program.exe'.\ngcc main.o stack.o -o program.exe\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Сообщения make\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nMakefile:2: *** missing separator.  Stop.\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nСтрока 2 начинается с пробелов вместо табуляции. Чаще всего так бывает после копирования текста из браузера или из редактора, который заменяет табуляцию пробелами.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nmingw32-make: *** No rule to make target 'queue.h', needed by 'main.o'.  Stop.\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nЗависимости `queue.h` нет, и сделать её нечем: файл переименовали или удалили, а `Makefile` (или файл `.d` из следующего урока) не поправили.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nmingw32-make: Circular c <- a dependency dropped.\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nЦели зависят друг от друга по кругу (`a: b`, `b: c`, `c: a`). Make выбрасывает одну зависимость и продолжает, но такой `Makefile` надо исправить.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Make только что собрал программу. Вы изменили `stack.h`. Что пересоберётся по Makefile из урока?",
+       "code": "",
+       "options": [
+        {
+         "text": "main.o, stack.o и program.exe",
+         "ok": true
+        },
+        {
+         "text": "только stack.o и program.exe",
+         "ok": false
+        },
+        {
+         "text": "ничего: stack.h не компилируется",
+         "ok": false
+        },
+        {
+         "text": "только program.exe",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему правило `program: main.o` в Windows выполняется при каждом запуске make?",
+       "code": "",
+       "options": [
+        {
+         "text": "gcc создаёт program.exe, а файла program нет",
+         "ok": true
+        },
+        {
+         "text": "make в Windows не умеет сравнивать время",
+         "ok": false
+        },
+        {
+         "text": "нужно писать .PHONY: program",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Цель должна совпадать с именем файла, который получается."
+      },
+      {
+       "q": "Зачем писать `.PHONY: clean`?",
+       "code": "",
+       "options": [
+        {
+         "text": "чтобы команды clean выполнялись, даже если появится файл с именем clean",
+         "ok": true
+        },
+        {
+         "text": "чтобы make удалил файл clean",
+         "ok": false
+        },
+        {
+         "text": "чтобы clean стала целью по умолчанию",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "В правиле две строки: `cd build` и `gcc -c ../main.c`. В каком каталоге выполнится gcc?",
+       "code": "",
+       "options": [
+        {
+         "text": "в том же, где запущен make: каждая строка — отдельная оболочка",
+         "ok": true
+        },
+        {
+         "text": "в build",
+         "ok": false
+        },
+        {
+         "text": "make выдаст ошибку",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Какой ключ показывает команды, но ничего не выполняет?",
+       "code": "",
+       "options": [
+        {
+         "text": "-n",
+         "ok": true
+        },
+        {
+         "text": "-q",
+         "ok": false
+        },
+        {
+         "text": "-s",
+         "ok": false
+        },
+        {
+         "text": "-k",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-1-7",
+     "title": "Упражнение T1-7. Что пересоберёт make",
+     "text": "Модель решения make. Вход — время изменения файлов и правила:\n\n- `имя=число` — файл существует, число — время его изменения; файлов, у которых времени нет, не существует;\n- `цель: зависимости ;` — правило (команд в модели нет);\n- `.PHONY: имена ;` — ненастоящие цели;\n- `goal имя` — что просили собрать (как `make имя`); без него — цель первого правила.\n\nОбновление цели: сначала по порядку обновить её зависимости. Зависимость без правила, которой нет, — ошибка: `make: *** No rule to make target 'x', needed by 'y'.  Stop.` — и программа завершается. Затем, если у цели есть правило:\n\n- ненастоящая цель: `run имя: phony`;\n- файла нет: `build имя: does not exist`;\n- есть зависимость новее цели или ненастоящая зависимость: `build имя: зависимость is newer` (первая такая по порядку).\n\nПосле `build` цель получает время «сейчас»: число на единицу больше всех, что уже были (в том числе выданных раньше). Каждая цель обновляется один раз. Если для цели, которую просили собрать, не было сделано ничего: `make: 'имя' is up to date.`\n\nЧтение входа уже написано.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n#include <stdlib.h>\n\n#define MAX_FILES 24\n#define MAX_PREREQ 8\n\nstruct file {\n    char name[20];\n    long time;              /* modification time; -1: the file does not exist */\n    int has_rule;\n    int phony;\n    int prereq[MAX_PREREQ]; /* numbers of the prerequisites */\n    int nprereq;\n    int visited;\n};\n\nstatic struct file files[MAX_FILES];\nstatic int nfiles;\nstatic int default_goal = -1;\nstatic int command_goal = -1;   /* \"goal name\" on the input, like \"make name\" */\nstatic long clock_now;          /* \"now\": later than every time on the input */\n\n/* Number of a file, added on first sight (as a file that does not exist). */\nstatic int file_index(const char *name)\n{\n    int i;\n\n    for (i = 0; i < nfiles; i++) {\n        if (strcmp(files[i].name, name) == 0) {\n            return i;\n        }\n    }\n    if (nfiles == MAX_FILES) {\n        exit(1);\n    }\n    strncpy(files[nfiles].name, name, sizeof files[0].name - 1);\n    files[nfiles].time = -1;\n    return nfiles++;\n}\n\n/* Reads \"main.c=10 main.o=15 program.exe: main.o stack.o ; .PHONY: clean ; goal clean\". */\nstatic void read_makefile(void)\n{\n    char tok[24];\n    int target = -1, phony = 0;\n\n    while (scanf(\"%23s\", tok) == 1) {\n        size_t len = strlen(tok);\n        char *eq = strchr(tok, '=');\n\n        if (strcmp(tok, \";\") == 0) {\n            target = -1;\n            phony = 0;\n        } else if (strcmp(tok, \"goal\") == 0 && scanf(\"%23s\", tok) == 1) {\n            command_goal = file_index(tok);\n        } else if (strcmp(tok, \".PHONY:\") == 0) {\n            phony = 1;\n        } else if (eq != NULL) {\n            *eq = '\\0';\n            files[file_index(tok)].time = atol(eq + 1);\n            if (atol(eq + 1) >= clock_now) {\n                clock_now = atol(eq + 1) + 1;\n            }\n        } else if (tok[len - 1] == ':') {\n            tok[len - 1] = '\\0';\n            target = file_index(tok);\n            files[target].has_rule = 1;\n            if (default_goal < 0) {\n                default_goal = target;\n            }\n        } else if (phony) {\n            files[file_index(tok)].phony = 1;\n        } else if (target >= 0 && files[target].nprereq < MAX_PREREQ) {\n            files[target].prereq[files[target].nprereq++] = file_index(tok);\n        }\n    }\n}\n\n/* Brings file f up to date; returns 0 on success, -1 if make has to stop. */\nstatic int update(int f)\n{\n    (void)f;\n    return 0;\n}\n\nint main(void)\n{\n    int goal;\n\n    read_makefile();\n    if (default_goal < 0) {\n        printf(\"make: *** No targets.  Stop.\\n\");\n        return 0;\n    }\n    goal = command_goal >= 0 ? command_goal : default_goal;\n    update(goal);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n#include <stdlib.h>\n\n#define MAX_FILES 24\n#define MAX_PREREQ 8\n\nstruct file {\n    char name[20];\n    long time;              /* modification time; -1: the file does not exist */\n    int has_rule;\n    int phony;\n    int prereq[MAX_PREREQ]; /* numbers of the prerequisites */\n    int nprereq;\n    int visited;\n};\n\nstatic struct file files[MAX_FILES];\nstatic int nfiles;\nstatic int default_goal = -1;\nstatic int command_goal = -1;   /* \"goal name\" on the input, like \"make name\" */\nstatic long clock_now;          /* \"now\": later than every time on the input */\n\n/* Number of a file, added on first sight (as a file that does not exist). */\nstatic int file_index(const char *name)\n{\n    int i;\n\n    for (i = 0; i < nfiles; i++) {\n        if (strcmp(files[i].name, name) == 0) {\n            return i;\n        }\n    }\n    if (nfiles == MAX_FILES) {\n        exit(1);\n    }\n    strncpy(files[nfiles].name, name, sizeof files[0].name - 1);\n    files[nfiles].time = -1;\n    return nfiles++;\n}\n\n/* Reads \"main.c=10 main.o=15 program.exe: main.o stack.o ; .PHONY: clean ; goal clean\". */\nstatic void read_makefile(void)\n{\n    char tok[24];\n    int target = -1, phony = 0;\n\n    while (scanf(\"%23s\", tok) == 1) {\n        size_t len = strlen(tok);\n        char *eq = strchr(tok, '=');\n\n        if (strcmp(tok, \";\") == 0) {\n            target = -1;\n            phony = 0;\n        } else if (strcmp(tok, \"goal\") == 0 && scanf(\"%23s\", tok) == 1) {\n            command_goal = file_index(tok);\n        } else if (strcmp(tok, \".PHONY:\") == 0) {\n            phony = 1;\n        } else if (eq != NULL) {\n            *eq = '\\0';\n            files[file_index(tok)].time = atol(eq + 1);\n            if (atol(eq + 1) >= clock_now) {\n                clock_now = atol(eq + 1) + 1;\n            }\n        } else if (tok[len - 1] == ':') {\n            tok[len - 1] = '\\0';\n            target = file_index(tok);\n            files[target].has_rule = 1;\n            if (default_goal < 0) {\n                default_goal = target;\n            }\n        } else if (phony) {\n            files[file_index(tok)].phony = 1;\n        } else if (target >= 0 && files[target].nprereq < MAX_PREREQ) {\n            files[target].prereq[files[target].nprereq++] = file_index(tok);\n        }\n    }\n}\n\n/* Brings file f up to date; returns 0 on success, -1 if make has to stop. */\nstatic int update(int f)\n{\n    struct file *t = &files[f];\n    int i;\n\n    if (t->visited) {\n        return 0;\n    }\n    t->visited = 1;\n    for (i = 0; i < t->nprereq; i++) {          /* prerequisites first */\n        struct file *p = &files[t->prereq[i]];\n\n        if (!p->has_rule && p->time < 0) {\n            printf(\"make: *** No rule to make target '%s', needed by '%s'.  Stop.\\n\", p->name, t->name);\n            return -1;\n        }\n        if (update(t->prereq[i]) < 0) {\n            return -1;\n        }\n    }\n    if (!t->has_rule) {\n        return 0;                               /* a source file: nothing to do */\n    }\n    if (t->phony) {\n        printf(\"run %s: phony\\n\", t->name);\n        return 0;                               /* a phony target never gets a time */\n    }\n    if (t->time < 0) {\n        printf(\"build %s: does not exist\\n\", t->name);\n        t->time = clock_now++;\n        return 0;\n    }\n    for (i = 0; i < t->nprereq; i++) {\n        struct file *p = &files[t->prereq[i]];\n\n        if (p->phony || p->time > t->time) {\n            printf(\"build %s: %s is newer\\n\", t->name, p->name);\n            t->time = clock_now++;\n            return 0;\n        }\n    }\n    return 0;\n}\n\nint main(void)\n{\n    int goal;\n    long before;\n\n    read_makefile();\n    if (default_goal < 0) {\n        printf(\"make: *** No targets.  Stop.\\n\");\n        return 0;\n    }\n    goal = command_goal >= 0 ? command_goal : default_goal;\n    before = clock_now;\n    if (update(goal) == 0 && clock_now == before && !files[goal].phony) {\n        printf(\"make: '%s' is up to date.\\n\", files[goal].name);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "main.c=10 stack.c=20 stack.h=5 main.o=15 stack.o=12 program.exe=16 program.exe: main.o stack.o ; main.o: main.c stack.h ; stack.o: stack.c stack.h ; clean: ; .PHONY: clean ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "build stack.o: stack.c is newer\nbuild program.exe: stack.o is newer\n"
+      },
+      {
+       "stdin": "main.c=10 stack.c=11 stack.h=5 main.o=15 stack.o=12 program.exe=16 program.exe: main.o stack.o ; main.o: main.c stack.h ; stack.o: stack.c stack.h ; clean: ; .PHONY: clean ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "make: 'program.exe' is up to date.\n"
+      },
+      {
+       "stdin": "main.c=10 stack.c=11 stack.h=30 main.o=15 stack.o=12 program.exe=16 program.exe: main.o stack.o ; main.o: main.c stack.h ; stack.o: stack.c stack.h ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "build main.o: stack.h is newer\nbuild stack.o: stack.h is newer\nbuild program.exe: main.o is newer\n"
+      },
+      {
+       "stdin": "main.c=10 stack.c=11 stack.h=5 program.exe: main.o stack.o ; main.o: main.c stack.h ; stack.o: stack.c stack.h ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "build main.o: does not exist\nbuild stack.o: does not exist\nbuild program.exe: does not exist\n"
+      },
+      {
+       "stdin": "main.c=10 stack.c=11 main.o=15 stack.o=12 program.exe=16 program.exe: main.o stack.o ; main.o: main.c ; stack.o: stack.c ; clean: ; .PHONY: clean ; goal clean\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "run clean: phony\n"
+      },
+      {
+       "stdin": "main.c=10 stack.h=5 program.exe: main.o stack.o ; main.o: main.c stack.h ; stack.o: stack.c stack.h ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "build main.o: does not exist\nmake: *** No rule to make target 'stack.c', needed by 'stack.o'.  Stop.\n"
+      },
+      {
+       "stdin": "main.c=1 main.o=2 program.exe=3 program: main.o ; main.o: main.c ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "build program: does not exist\n"
+      },
+      {
+       "stdin": "app.exe=50 util.o=40 util.c=10 version.h=60 app.exe: util.o ; util.o: util.c ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "make: 'app.exe' is up to date.\n"
+      }
+     ],
+     "hints": [
+      "Порядок важен: сначала рекурсивно обновить все зависимости и только потом сравнивать время цели. Тогда зависимость, которую только что пересобрали, автоматически окажется «новее»: она получила время `clock_now`. Флаг `visited` нужен, чтобы общая зависимость (например, `stack.h`) не обрабатывалась дважды. Последний тест — ловушка из урока: `version.h` изменился, но о нём нет ни слова в правилах, и make ничего не пересобирает."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-1-8",
+     "title": "Упражнение T1-8. Дерево зависимостей",
+     "text": "Вход — правила `цель: зависимости ;`. Напечатайте дерево зависимостей, начиная с цели первого правила (цели по умолчанию): каждый файл на своей строке, с отступом в два пробела на каждый уровень.\n\n- Цель с правилом, дерево которой уже напечатано выше, печатается с пометкой ` (see above)`, и её зависимости не повторяются. Файлы без правила печатаются каждый раз.\n- Если файл встретился на пути от цели по умолчанию к самому себе, это круговая зависимость: печатается пометка ` (circular, dropped)`, и дальше эта ветка не идёт.\n\nВ конце — строка `N files, M without a rule`: сколько разных имён встретилось и у скольких из них нет правила.\n\nЧтение правил уже написано.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n#include <stdlib.h>\n\n#define MAX_FILES 24\n#define MAX_PREREQ 8\n\nstruct file {\n    char name[20];\n    int has_rule;\n    int prereq[MAX_PREREQ];\n    int nprereq;\n    int shown;              /* its subtree is already printed */\n    int on_path;            /* it is on the way from the goal to the current file */\n};\n\nstatic struct file files[MAX_FILES];\nstatic int nfiles;\n\nstatic int file_index(const char *name)\n{\n    int i;\n\n    for (i = 0; i < nfiles; i++) {\n        if (strcmp(files[i].name, name) == 0) {\n            return i;\n        }\n    }\n    if (nfiles == MAX_FILES) {\n        exit(1);\n    }\n    strncpy(files[nfiles].name, name, sizeof files[0].name - 1);\n    return nfiles++;\n}\n\n/* Reads \"program.exe: main.o stack.o ; main.o: main.c stack.h ;\". */\nstatic void read_rules(void)\n{\n    char tok[24];\n    int target = -1;\n\n    while (scanf(\"%23s\", tok) == 1) {\n        size_t len = strlen(tok);\n\n        if (strcmp(tok, \";\") == 0) {\n            target = -1;\n        } else if (tok[len - 1] == ':') {\n            tok[len - 1] = '\\0';\n            target = file_index(tok);\n            files[target].has_rule = 1;\n        } else if (target >= 0 && files[target].nprereq < MAX_PREREQ) {\n            files[target].prereq[files[target].nprereq++] = file_index(tok);\n        }\n    }\n}\n\nint main(void)\n{\n    read_rules();\n    /* print the tree from files[0] here */\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n#include <stdlib.h>\n\n#define MAX_FILES 24\n#define MAX_PREREQ 8\n\nstruct file {\n    char name[20];\n    int has_rule;\n    int prereq[MAX_PREREQ];\n    int nprereq;\n    int shown;              /* its subtree is already printed */\n    int on_path;            /* it is on the way from the goal to the current file */\n};\n\nstatic struct file files[MAX_FILES];\nstatic int nfiles;\n\nstatic int file_index(const char *name)\n{\n    int i;\n\n    for (i = 0; i < nfiles; i++) {\n        if (strcmp(files[i].name, name) == 0) {\n            return i;\n        }\n    }\n    if (nfiles == MAX_FILES) {\n        exit(1);\n    }\n    strncpy(files[nfiles].name, name, sizeof files[0].name - 1);\n    return nfiles++;\n}\n\n/* Reads \"program.exe: main.o stack.o ; main.o: main.c stack.h ;\". */\nstatic void read_rules(void)\n{\n    char tok[24];\n    int target = -1;\n\n    while (scanf(\"%23s\", tok) == 1) {\n        size_t len = strlen(tok);\n\n        if (strcmp(tok, \";\") == 0) {\n            target = -1;\n        } else if (tok[len - 1] == ':') {\n            tok[len - 1] = '\\0';\n            target = file_index(tok);\n            files[target].has_rule = 1;\n        } else if (target >= 0 && files[target].nprereq < MAX_PREREQ) {\n            files[target].prereq[files[target].nprereq++] = file_index(tok);\n        }\n    }\n}\n\n/* Prints file f and, the first time, everything it depends on. */\nstatic void show(int f, int depth)\n{\n    struct file *t = &files[f];\n    int i;\n\n    printf(\"%*s%s\", depth * 2, \"\", t->name);\n    if (t->on_path) {\n        printf(\" (circular, dropped)\\n\");\n        return;\n    }\n    if (t->has_rule && t->shown) {\n        printf(\" (see above)\\n\");\n        return;\n    }\n    printf(\"\\n\");\n    t->shown = 1;\n    t->on_path = 1;\n    for (i = 0; i < t->nprereq; i++) {\n        show(t->prereq[i], depth + 1);\n    }\n    t->on_path = 0;\n}\n\nint main(void)\n{\n    int i, no_rule = 0;\n\n    read_rules();\n    if (nfiles == 0) {\n        return 0;\n    }\n    show(0, 0);                         /* the first target is the default goal */\n    for (i = 0; i < nfiles; i++) {\n        no_rule += !files[i].has_rule;\n    }\n    printf(\"%d files, %d without a rule\\n\", nfiles, no_rule);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "program.exe: main.o stack.o queue.o ; main.o: main.c stack.h queue.h ; stack.o: stack.c stack.h ; queue.o: queue.c queue.h stack.h ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "program.exe\n  main.o\n    main.c\n    stack.h\n    queue.h\n  stack.o\n    stack.c\n    stack.h\n  queue.o\n    queue.c\n    queue.h\n    stack.h\n9 files, 5 without a rule\n"
+      },
+      {
+       "stdin": "all: app test ; app: lib.a main.o ; test: lib.a test.o ; lib.a: a.o b.o ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "all\n  app\n    lib.a\n      a.o\n      b.o\n    main.o\n  test\n    lib.a (see above)\n    test.o\n8 files, 4 without a rule\n"
+      },
+      {
+       "stdin": "a: b ; b: c ; c: a d ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "a\n  b\n    c\n      a (circular, dropped)\n      d\n4 files, 1 without a rule\n"
+      }
+     ],
+     "hints": [
+      "Обход в глубину. `printf(\"%*s\", depth * 2, \"\")` печатает `depth * 2` пробелов. Флаг `on_path` ставится перед обходом зависимостей и снимается после: так он отмечает только файлы на текущем пути, а не все, что уже встречались. `shown` не снимается никогда."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "tool-1-5": {
+   "id": "tool-1-5",
+   "title": "Переменные, шаблоны и зависимости",
+   "summary": "Переменные make — = и :=, ?= и +=, переменные из командной строки и окружения; CC, CFLAGS, CPPFLAGS, LDLIBS; автоматические переменные $@ $< $^ $* $?; шаблонные правила %.o: %.c; функции wildcard, patsubst, notdir, addprefix; зависимости от заголовков через -MMD -MP; каталог сборки и order-only зависимости; make -j.",
+   "sources": "Mecklenburg R. «Managing Projects with GNU Make», 3-е изд. (2004), гл. 2 «Rules» (Pattern Rules, Automatic Variables, Automatic Dependency Generation), гл. 3 «Variables and Macros», гл. 4 «Functions», гл. 8 «C and C++» (Separating Source and Binary, Dependency Generation); руководство GNU make; документация GCC, «Options Controlling the Preprocessor» (-MMD, -MP)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n`Makefile` из прошлого урока на каждый `.c` повторяет одно и то же правило. В проекте из сотни файлов так писать нельзя. Здесь — средства, которые сводят `Makefile` к двум десяткам строк, причём новый файл в `src/` попадает в сборку без правок.\n\n## Переменные\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```makefile\nCC     = gcc\nCFLAGS = -std=c11 -Wall -Wextra -g\n\nstack.o: stack.c stack.h\n\t$(CC) $(CFLAGS) -c stack.c\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nЗначение подставляется как текст: `$(CFLAGS)` или `${CFLAGS}`. Имя из одной буквы можно писать без скобок, но `$CFLAGS` — это `$(C)` и строка `FLAGS`.\n\nПрисваиваний четыре вида:\n\n| Запись | Когда вычисляется правая часть |\n|---|---|\n| `A = текст` | при **каждом** использовании `A` (рекурсивная переменная) |\n| `A := текст` | один раз, в момент присваивания (простая переменная) |\n| `A ?= текст` | только если `A` ещё не задана |\n| `A += текст` | дописать через пробел |\n\nРазница между `=` и `:=` видна, когда переменная меняется позже:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```makefile\nOPT   = -O0\nLATE  = -std=c11 $(OPT)\nEARLY := -std=c11 $(OPT)\nOPT   = -O2\nFLAGS ?= -g\nFLAGS += -Wall\n\nall:\n\t@echo LATE = $(LATE)\n\t@echo EARLY = $(EARLY)\n\t@echo FLAGS = $(FLAGS)\n```"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ mingw32-make\nLATE = -std=c11 -O2\nEARLY = -std=c11 -O0\nFLAGS = -g -Wall\n$ mingw32-make FLAGS=-g3\nLATE = -std=c11 -O2\nEARLY = -std=c11 -O0\nFLAGS = -g3\n$ FLAGS=-pg mingw32-make\nLATE = -std=c11 -O2\nEARLY = -std=c11 -O0\nFLAGS = -pg -Wall\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nПеременная из **командной строки** (`make FLAGS=-g3`) сильнее любых присваиваний в файле, даже `+=`. Переменная **окружения** слабее: `?=` её не трогает, а `+=` дописывает к ней. `:=` предсказуемее и быстрее, поэтому её советуют везде, где не нужна поздняя подстановка.\n\nИмена, которые принято использовать (их понимают и встроенные правила make):\n\n| Переменная | Что в ней |\n|---|---|\n| `CC` | компилятор Си |\n| `CFLAGS` | ключи компилятора: `-std`, `-W…`, `-O`, `-g` |\n| `CPPFLAGS` | ключи препроцессора: `-I`, `-D`, `-MMD` |\n| `LDFLAGS` | ключи компоновщика: `-L`, `-Wl,…` |\n| `LDLIBS` | библиотеки: `-lm` (в конце команды, см. [Библиотеки](#/l/tool-1-3)) |\n\n## Автоматические переменные\n\nВнутри команд make заполняет переменные с короткими именами:\n\n| Переменная | Значение |\n|---|---|\n| `$@` | цель |\n| `$<` | первая зависимость |\n| `$^` | все зависимости без повторов |\n| `$+` | все зависимости, как записаны (с повторами — нужно для библиотек) |\n| `$?` | зависимости новее цели |\n| `$*` | основа (stem) — то, что совпало с `%` в шаблонном правиле |\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```makefile\nprogram.exe: main.o stack.o\n\t$(CC) $(LDFLAGS) $^ $(LDLIBS) -o $@\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Шаблонные правила\n\nПравило с `%` подходит ко многим целям сразу:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```makefile\n%.o: %.c\n\t$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n«Любой `X.o` получается из `X.c`». Когда make нужен `stack.o`, а явного правила для него нет, он находит шаблон, `%` совпадает со `stack`, и зависимостью становится `stack.c`. У make есть и встроенные правила, в том числе почти такое же для `%.o`. Посмотреть их можно командой `make -p`. Но лучше писать своё правило, чтобы было видно, как собирается проект.\n\n## Функции\n\nФункции make работают со списками слов, разделённых пробелами:\n\n| Функция | Что делает |\n|---|---|\n| `$(wildcard src/*.c)` | список существующих файлов по маске |\n| `$(patsubst src/%.c,build/%.o,список)` | заменить по шаблону каждое слово |\n| `$(список:.c=.o)` | сокращение для замены окончания |\n| `$(notdir src/a.c)` | `a.c` — без каталога |\n| `$(basename a.c)` | `a` — без расширения |\n| `$(addprefix -I,inc lib)` | `-Iinc -Ilib` |\n| `$(filter %.c,список)`, `$(filter-out …)` | оставить или выбросить слова по шаблону |\n| `$(shell команда)` | вывод команды |\n\nВ `patsubst` особый смысл имеет только **первый** `%`. Он совпадает с любым текстом, даже с пустым и с косой чертой. Слова, которые не подходят под шаблон, остаются как были. Проверено на make 3.82:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$(patsubst %.c,%.o,main.c util.c readme.txt .c)                 → main.o util.o readme.txt .o\n$(patsubst src/%.c,build/%.o,src/main.c lib/x.c src/sub/b.c)    → build/main.o lib/x.c build/sub/b.o\n$(patsubst main.c,app.c,main.c mainx.c)                         → app.c mainx.c\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Зависимости от заголовков: -MMD -MP\n\nСписки заголовков в правилах устаревают, как только кто-то добавит `#include`. Пусть их пишет компилятор: он и так читает каждый заголовок.\n\n- `-MMD` — при компиляции записать рядом с `.o` файл `.d` с правилом зависимостей (только от своих заголовков, без системных: `-MD` включил бы и `stdio.h`);\n- `-MP` — добавить для каждого заголовка пустое правило. Без него после удаления заголовка make остановится с `No rule to make target 'stack.h'`.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ cat build/main.d\nbuild/main.o: src/main.c src/stack.h\n\nsrc/stack.h:\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n`-include $(OBJ:.o=.d)` подключает все `.d` в `Makefile`. Знак `-` значит «не ругаться, если файла нет»: при первой сборке их ещё нет, но тогда пересобирается всё и так.\n\n## Всё вместе\n\nИсходники лежат в `src/`, а всё, что получается при сборке, — в `build/`. Удалить результаты — удалить один каталог.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```makefile\nCC       := gcc\nCFLAGS   := -std=c11 -Wall -Wextra -g\nCPPFLAGS := -MMD -MP\nBUILD    := build\nSRC      := $(wildcard src/*.c)\nOBJ      := $(patsubst src/%.c,$(BUILD)/%.o,$(SRC))\nTARGET   := $(BUILD)/program.exe\n\n$(TARGET): $(OBJ)\n\t$(CC) $^ -o $@\n\n$(BUILD)/%.o: src/%.c | $(BUILD)\n\t$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@\n\n$(BUILD):\n\tmkdir -p $@\n\n-include $(OBJ:.o=.d)\n\n.PHONY: clean show\nclean:\n\trm -rf $(BUILD)\n\nshow:\n\t@echo SRC = $(SRC)\n\t@echo OBJ = $(OBJ)\n```"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ mingw32-make show\nSRC = src/main.c src/queue.c src/stack.c\nOBJ = build/main.o build/queue.o build/stack.o\n$ mingw32-make\nmkdir -p build\ngcc -MMD -MP -std=c11 -Wall -Wextra -g -c src/main.c -o build/main.o\ngcc -MMD -MP -std=c11 -Wall -Wextra -g -c src/queue.c -o build/queue.o\ngcc -MMD -MP -std=c11 -Wall -Wextra -g -c src/stack.c -o build/stack.o\ngcc build/main.o build/queue.o build/stack.o -o build/program.exe\n$ touch src/stack.h\n$ mingw32-make\ngcc -MMD -MP -std=c11 -Wall -Wextra -g -c src/main.c -o build/main.o\ngcc -MMD -MP -std=c11 -Wall -Wextra -g -c src/stack.c -o build/stack.o\ngcc build/main.o build/queue.o build/stack.o -o build/program.exe\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nПосле правки `stack.h` пересобрались `main.o` и `stack.o`, а `queue.o`, который этот заголовок не включает, — нет. Ни одного имени заголовка в `Makefile` нет: всё взято из файлов `.d`.\n\nВертикальная черта в `$(BUILD)/%.o: src/%.c | $(BUILD)` отделяет **order-only** зависимость. Каталог должен существовать раньше, чем в него пишут, но его время не сравнивается: оно меняется при каждом новом файле внутри, и с обычной зависимостью все `.o` пересобирались бы снова и снова.\n\nВариант сборки выбирают из командной строки: `make CFLAGS=\"-std=c11 -O2\"`. Но учтите: make не знает, что ключи поменялись, и уже собранные `.o` не пересоберёт. Поэтому для отладочной и выпускной сборки делают разные каталоги (`BUILD := build/debug` и `build/release`). CMake из следующей части делает это сам.\n\n## Параллельная сборка: -j\n\n`make -j4` выполняет до четырёх команд одновременно: `main.o`, `queue.o` и `stack.o` друг от друга не зависят. На многоядерном компьютере сборка ускоряется почти во столько раз. Верная параллельная сборка требует **полных** зависимостей. Если правило забыло зависимость, при `-j` make может начать его раньше, чем готов нужный файл, и сборка будет иногда падать без видимой причины.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Чем отличается `A := $(B)` от `A = $(B)`, если B потом изменится?",
+       "code": "",
+       "options": [
+        {
+         "text": ":= запомнит старое значение B, = подставит новое при каждом использовании",
+         "ok": true
+        },
+        {
+         "text": "ничем",
+         "ok": false
+        },
+        {
+         "text": ":= нельзя использовать с другими переменными",
+         "ok": false
+        },
+        {
+         "text": "= вычисляется один раз",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что будет в `$<` и `$^` для правила `app.exe: main.o util.o util.o`?",
+       "code": "",
+       "options": [
+        {
+         "text": "$< — main.o, $^ — main.o util.o",
+         "ok": true
+        },
+        {
+         "text": "$< — app.exe, $^ — main.o util.o util.o",
+         "ok": false
+        },
+        {
+         "text": "$< — util.o, $^ — main.o",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "$^ убирает повторы, $+ — нет."
+      },
+      {
+       "q": "Зачем ключ `-MP`?",
+       "code": "",
+       "options": [
+        {
+         "text": "чтобы удалённый заголовок не останавливал make с No rule to make target",
+         "ok": true
+        },
+        {
+         "text": "чтобы gcc работал параллельно",
+         "ok": false
+        },
+        {
+         "text": "чтобы в .d попали системные заголовки",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "`make CFLAGS=-O2` после обычной сборки ничего не пересобрал. Почему?",
+       "code": "",
+       "options": [
+        {
+         "text": "make сравнивает только время файлов, о смене ключей он не знает",
+         "ok": true
+        },
+        {
+         "text": "переменная из командной строки игнорируется",
+         "ok": false
+        },
+        {
+         "text": "-O2 не меняет объектные файлы",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что значит `|` в списке зависимостей?",
+       "code": "",
+       "options": [
+        {
+         "text": "дальше order-only зависимости: они должны существовать, но их время не сравнивается",
+         "ok": true
+        },
+        {
+         "text": "«или»: хватит любой зависимости",
+         "ok": false
+        },
+        {
+         "text": "конец списка, дальше комментарий",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-1-9",
+     "title": "Упражнение T1-9. Функция patsubst",
+     "text": "Напишите функцию make `$(patsubst шаблон,замена,слова)`. Вход: шаблон, замена, затем слова. Выход: результат для каждого слова, через один пробел, на одной строке.\n\nПравила (как в GNU make):\n\n- в шаблоне особый смысл имеет только **первый** `%`. Слово подходит, если начинается с того, что стоит перед `%`, и кончается тем, что стоит после него. То, что между ними (основа), может быть любым, даже пустым;\n- если `%` в шаблоне нет, слово подходит, только если совпадает с шаблоном целиком;\n- подошедшее слово заменяется на замену, в которой первый `%` (если он есть) заменён основой;\n- слово, которое не подошло, остаётся как было.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n/* Like $(patsubst pattern,replacement,word) for one word: writes the result to out. */\nstatic void patsubst(const char *pattern, const char *replacement, const char *word,\n                     char *out, size_t size)\n{\n    (void)pattern;\n    (void)replacement;\n    snprintf(out, size, \"%s\", word);\n}\n\nint main(void)\n{\n    char pattern[64], replacement[64], word[64], out[160];\n    int first = 1;\n\n    if (scanf(\"%63s %63s\", pattern, replacement) != 2) {\n        return 0;\n    }\n    while (scanf(\"%63s\", word) == 1) {\n        patsubst(pattern, replacement, word, out, sizeof out);\n        printf(\"%s%s\", first ? \"\" : \" \", out);\n        first = 0;\n    }\n    printf(\"\\n\");\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n/*\n * Like $(patsubst pattern,replacement,word) for one word: writes the result to out.\n * Only the first '%' of the pattern is a wildcard; it matches any text, even an empty one.\n */\nstatic void patsubst(const char *pattern, const char *replacement, const char *word,\n                     char *out, size_t size)\n{\n    const char *pct = strchr(pattern, '%');\n    const char *rpct = strchr(replacement, '%');\n    size_t wlen = strlen(word), pre, post;\n\n    if (pct == NULL) {                                  /* no wildcard: the whole word */\n        snprintf(out, size, \"%s\", strcmp(pattern, word) == 0 ? replacement : word);\n        return;\n    }\n    pre = (size_t)(pct - pattern);\n    post = strlen(pct + 1);\n    if (wlen < pre + post || strncmp(word, pattern, pre) != 0\n        || strcmp(word + wlen - post, pct + 1) != 0) {\n        snprintf(out, size, \"%s\", word);                /* no match: unchanged */\n        return;\n    }\n    if (rpct == NULL) {\n        snprintf(out, size, \"%s\", replacement);\n    } else {                                            /* text before %, the stem, text after % */\n        snprintf(out, size, \"%.*s%.*s%s\", (int)(rpct - replacement), replacement,\n                 (int)(wlen - pre - post), word + pre, rpct + 1);\n    }\n}\n\nint main(void)\n{\n    char pattern[64], replacement[64], word[64], out[160];\n    int first = 1;\n\n    if (scanf(\"%63s %63s\", pattern, replacement) != 2) {\n        return 0;\n    }\n    while (scanf(\"%63s\", word) == 1) {\n        patsubst(pattern, replacement, word, out, sizeof out);\n        printf(\"%s%s\", first ? \"\" : \" \", out);\n        first = 0;\n    }\n    printf(\"\\n\");\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "%.c %.o main.c util.c readme.txt .c\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "main.o util.o readme.txt .o\n"
+      },
+      {
+       "stdin": "src/%.c build/%.o src/main.c lib/x.c src/a.c src/sub/b.c\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "build/main.o lib/x.c build/a.o build/sub/b.o\n"
+      },
+      {
+       "stdin": "main.c app.c main.c mainx.c\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "app.c mainx.c\n"
+      },
+      {
+       "stdin": "%.c out.o a.c b.h\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "out.o b.h\n"
+      },
+      {
+       "stdin": "% lib/%.a m log\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "lib/m.a lib/log.a\n"
+      },
+      {
+       "stdin": "a%b%c <%> axbyc aXbc ab%c\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "axbyc aXbc <>\n"
+      }
+     ],
+     "hints": [
+      "Слово подходит, если оно не короче `pre + post` (длины частей шаблона до и после `%`), начинается с первой части (`strncmp`) и кончается второй (`strcmp` от `word + wlen - post`). Основа — `wlen - pre - post` знаков начиная с `word + pre`. Напечатать кусок строки помогает `%.*s`: `printf(\"%.*s\", n, s)` выводит не больше `n` знаков."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-1-10",
+     "title": "Упражнение T1-10. Автоматические переменные",
+     "text": "Вход — шаблонное правило `цель: зависимости ;` и за ним имена целей, как в команде `make build/stack.o`. Например: `build/%.o: src/%.c src/%.h config.h ; build/stack.o`.\n\nДля каждой цели найдите основу: цель должна начинаться с того, что стоит в шаблоне цели перед `%`, и кончаться тем, что стоит после. В отличие от `patsubst`, в шаблонном правиле основа **не может быть пустой**. Если цель не подходит, напечатайте `make: *** No rule to make target 'имя'.` Иначе подставьте основу вместо `%` в каждую зависимость (в каждой не больше одного `%`) и напечатайте пять строк:\n\n```text\n$@ = цель\n$* = основа\n$< = первая зависимость\n$^ = зависимости без повторов, через пробел\n$+ = все зависимости, через пробел\n```\n\nПосле знака `=` в строках `$^` и `$+` перед каждым словом стоит один пробел. Чтение правила уже написано.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_PREREQ 8\n\nstatic char target_pattern[48];\nstatic char prereqs[MAX_PREREQ][48];\nstatic int nprereqs;\n\n/* Prints the automatic variables of the pattern rule for one target. */\nstatic void show(const char *target)\n{\n    printf(\"make: *** No rule to make target '%s'.\\n\", target);\n}\n\n/* Reads \"build/%.o: src/%.c src/%.h config.h ; build/stack.o build/x.c\". */\nint main(void)\n{\n    char tok[48];\n    size_t len;\n\n    if (scanf(\"%47s\", tok) != 1 || (len = strlen(tok)) < 2 || tok[len - 1] != ':') {\n        return 0;\n    }\n    tok[len - 1] = '\\0';\n    strcpy(target_pattern, tok);\n    while (scanf(\"%47s\", tok) == 1 && strcmp(tok, \";\") != 0) {\n        if (nprereqs < MAX_PREREQ) {\n            strcpy(prereqs[nprereqs++], tok);\n        }\n    }\n    while (scanf(\"%47s\", tok) == 1) {\n        show(tok);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_PREREQ 8\n\nstatic char target_pattern[48];\nstatic char prereqs[MAX_PREREQ][48];\nstatic int nprereqs;\n\n/* Stem of target for the pattern (non-empty), copied to stem; 0 if it does not match. */\nstatic int match(const char *target, char *stem, size_t size)\n{\n    const char *pct = strchr(target_pattern, '%');\n    size_t tlen = strlen(target), pre, post;\n\n    if (pct == NULL) {\n        return 0;\n    }\n    pre = (size_t)(pct - target_pattern);\n    post = strlen(pct + 1);\n    if (tlen <= pre + post || strncmp(target, target_pattern, pre) != 0\n        || strcmp(target + tlen - post, pct + 1) != 0) {\n        return 0;\n    }\n    snprintf(stem, size, \"%.*s\", (int)(tlen - pre - post), target + pre);\n    return 1;\n}\n\n/* A prerequisite with its first '%' replaced by the stem. */\nstatic void expand(const char *prereq, const char *stem, char *out, size_t size)\n{\n    const char *pct = strchr(prereq, '%');\n\n    if (pct == NULL) {\n        snprintf(out, size, \"%s\", prereq);\n    } else {\n        snprintf(out, size, \"%.*s%s%s\", (int)(pct - prereq), prereq, stem, pct + 1);\n    }\n}\n\n/* Prints the automatic variables of the pattern rule for one target. */\nstatic void show(const char *target)\n{\n    char stem[48], list[MAX_PREREQ][96];\n    int i, k;\n\n    if (!match(target, stem, sizeof stem)) {\n        printf(\"make: *** No rule to make target '%s'.\\n\", target);\n        return;\n    }\n    for (i = 0; i < nprereqs; i++) {\n        expand(prereqs[i], stem, list[i], sizeof list[i]);\n    }\n    printf(\"$@ = %s\\n\", target);\n    printf(\"$* = %s\\n\", stem);\n    printf(\"$< = %s\\n\", nprereqs > 0 ? list[0] : \"\");\n    printf(\"$^ =\");\n    for (i = 0; i < nprereqs; i++) {\n        int seen = 0;\n\n        for (k = 0; k < i; k++) {\n            seen |= strcmp(list[k], list[i]) == 0;\n        }\n        if (!seen) {\n            printf(\" %s\", list[i]);\n        }\n    }\n    printf(\"\\n$+ =\");\n    for (i = 0; i < nprereqs; i++) {\n        printf(\" %s\", list[i]);\n    }\n    printf(\"\\n\");\n}\n\n/* Reads \"build/%.o: src/%.c src/%.h config.h ; build/stack.o build/x.c\". */\nint main(void)\n{\n    char tok[48];\n    size_t len;\n\n    if (scanf(\"%47s\", tok) != 1 || (len = strlen(tok)) < 2 || tok[len - 1] != ':') {\n        return 0;\n    }\n    tok[len - 1] = '\\0';\n    strcpy(target_pattern, tok);\n    while (scanf(\"%47s\", tok) == 1 && strcmp(tok, \";\") != 0) {\n        if (nprereqs < MAX_PREREQ) {\n            strcpy(prereqs[nprereqs++], tok);\n        }\n    }\n    while (scanf(\"%47s\", tok) == 1) {\n        show(tok);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "build/%.o: src/%.c src/%.h config.h config.h ; build/stack.o\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "$@ = build/stack.o\n$* = stack\n$< = src/stack.c\n$^ = src/stack.c src/stack.h config.h\n$+ = src/stack.c src/stack.h config.h config.h\n"
+      },
+      {
+       "stdin": "build/%.o: src/%.c src/%.h config.h config.h ; build/x.c build/.o\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "make: *** No rule to make target 'build/x.c'.\nmake: *** No rule to make target 'build/.o'.\n"
+      },
+      {
+       "stdin": "lib%.a: %_1.o %_2.o %_1.o ; libmath.a libnet.a lib.a\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "$@ = libmath.a\n$* = math\n$< = math_1.o\n$^ = math_1.o math_2.o\n$+ = math_1.o math_2.o math_1.o\n$@ = libnet.a\n$* = net\n$< = net_1.o\n$^ = net_1.o net_2.o\n$+ = net_1.o net_2.o net_1.o\nmake: *** No rule to make target 'lib.a'.\n"
+      }
+     ],
+     "hints": [
+      "Отличие от `patsubst` — одно условие: длина цели должна быть **строго** больше `pre + post`. Повторы для `$^` проще всего отбросить так: слово печатается, если ни одно слово перед ним не совпадает с ним."
+     ],
+     "files": {},
+     "rules": []
     }
    ],
    "files": {}
