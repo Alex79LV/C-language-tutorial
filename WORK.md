@@ -23,7 +23,7 @@
 
 | Дата | Сессия | Что | Коммит |
 |---|---|---|---|
-| 02.12.2026 | Python-сессия | Трек Tools, часть 2 «CMake»: `content/tools/06…10`, `tool-2-*`, `tool-ex-2-*`; понятие `cmake` в `maps.js` | см. `git log` |
+| 02.12.2026 | Python-сессия | Трек Tools, часть 2 «CMake»: `content/tools/06…10`, `tool-2-*`, `tool-ex-2-*`; понятие `cmake` в `maps.js` | `5524610` |
 | 29.11.2026 | первая | Трек Tools, часть 1 «Сборка и make»: `content/tools/01…05`, `tool-1-*`, `tool-ex-1-*`; табуляция в листингах (`app.js`, `app.css`) | `281376b` |
 | 28.11.2026 | первая | Embedded, часть 7 «Cortex-M изнутри»: `content/emb/40…45`, `emb-7-*`, `emb-ex-7-*` | `bbb7b51` |
 | 27.11.2026 | первая | Embedded, часть 6 «Устройства»: `content/emb/34…39`, `emb-6-*`, `emb-ex-6-*` | `3bdfd02` |
