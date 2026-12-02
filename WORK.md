@@ -13,7 +13,7 @@
 
 | Начато | Сессия | Задача | Занятые файлы и id |
 |---|---|---|---|
-| — | — | — | — |
+| 02.12.2026 | Python-сессия | Tools, часть 2 «CMake» | `content/tools/06…10`, id уроков `tool-2-*`, задач `tool-ex-2-*`; точечно `content/course.json`, `web/js/maps.js`, SESSION.md, SOURCES.md |
 
 ## Запуски
 
