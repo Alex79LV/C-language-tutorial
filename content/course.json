@@ -591,6 +591,17 @@
             "tools/04-makefile.md",
             "tools/05-make-patterns.md"
           ]
+        },
+        {
+          "title": "Часть 2. CMake",
+          "description": "Первый CMakeLists.txt и сборка вне исходников, цели и библиотеки с PRIVATE/PUBLIC/INTERFACE, переменные и кэш, типы сборки, тесты CTest и установка, файл тулчейна и кросс-компиляция для микроконтроллера.",
+          "lessons": [
+            "tools/06-cmake-intro.md",
+            "tools/07-cmake-targets.md",
+            "tools/08-cmake-variables.md",
+            "tools/09-cmake-tests.md",
+            "tools/10-cmake-toolchain.md"
+          ]
         }
       ]
     }

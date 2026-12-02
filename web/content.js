@@ -593,6 +593,17 @@ window.COURSE_DATA = {
        "tool-1-4",
        "tool-1-5"
       ]
+     },
+     {
+      "title": "Часть 2. CMake",
+      "description": "Первый CMakeLists.txt и сборка вне исходников, цели и библиотеки с PRIVATE/PUBLIC/INTERFACE, переменные и кэш, типы сборки, тесты CTest и установка, файл тулчейна и кросс-компиляция для микроконтроллера.",
+      "lessons": [
+       "tool-2-1",
+       "tool-2-2",
+       "tool-2-3",
+       "tool-2-4",
+       "tool-2-5"
+      ]
      }
     ]
    }
@@ -62700,6 +62711,1225 @@ window.COURSE_DATA = {
      ],
      "hints": [
       "Отличие от `patsubst` — одно условие: длина цели должна быть **строго** больше `pre + post`. Повторы для `$^` проще всего отбросить так: слово печатается, если ни одно слово перед ним не совпадает с ним."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "tool-2-1": {
+   "id": "tool-2-1",
+   "title": "Первый CMakeLists.txt",
+   "summary": "Зачем CMake; сборка вне исходников; cmake_minimum_required, project, add_executable; настройка (-S, -B, -G) и сборка (cmake --build); что лежит в каталоге сборки; зависимости от заголовков без единой строки; --verbose; кэш CMakeCache.txt; сообщения Unknown CMake command и Cannot find source file.",
+   "sources": "Scott C. «Professional CMake: A Practical Guide», 21-е изд. (2025), гл. 1 «Introduction», гл. 2 «Setting Up A Project», гл. 3 «A Minimal Project», гл. 4.1 «Executables»; документация CMake 4.4 (cmake(1), cmake-generators(7))",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nВ части 1 `Makefile` писали руками: правило на каждый объектный файл, `-MMD -MP` для заголовков, `.exe` для Windows. Это работает, но `Makefile` годится только для make и только для той оболочки, где его проверили. Проект, который собирают и в Windows, и в Linux, и в Visual Studio, и для микроконтроллера, описывают на уровень выше — в **CMake**.\n\n## Что делает CMake\n\nCMake сам **не компилирует**. Он читает описание проекта `CMakeLists.txt` и **генерирует** файлы для настоящего инструмента сборки: `Makefile` для make, `build.ninja` для Ninja, проект для Visual Studio или Xcode. Отсюда два этапа:\n\n| Этап | Команда | Что происходит |\n|---|---|---|\n| настройка (*configure* и *generate*) | `cmake -S . -B build` | найти компилятор, проверить его, прочитать `CMakeLists.txt`, записать `Makefile` |\n| сборка (*build*) | `cmake --build build` | запустить make (или другой инструмент) в каталоге `build` |\n\nНастройку повторяют редко — при первом запуске и после правки `CMakeLists.txt` (тогда CMake перезапускается сам). Сборку — после каждой правки кода.\n\n## Сборка вне исходников\n\nCMake кладёт все свои файлы в **отдельный каталог сборки** — обычно `build` рядом с исходниками (*out-of-source build*). Исходники остаются чистыми; начать с нуля — значит удалить `build`; рядом можно держать несколько сборок: `build-debug`, `build-release`, сборку для другой платы.\n\nМожно запустить CMake и прямо в папке с исходниками (*in-source build*), но тогда служебные файлы перемешаются с кодом, и их трудно убрать. Так не делают.\n\n## Минимальный проект\n\nТот же стек из трёх файлов, что в части 1: `main.c`, `stack.c`, `stack.h`. Рядом — `CMakeLists.txt`:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\ncmake_minimum_required(VERSION 3.20)\nproject(Stack VERSION 1.0 LANGUAGES C)\n\nadd_executable(program main.c stack.c)\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `cmake_minimum_required(VERSION 3.20)` — **первая** строка любого проекта: с какой версией CMake проект проверен. Более старый CMake откажется работать, а более новый будет вести себя так, как вёл себя 3.20 (так новые версии не ломают старые проекты).\n- `project(Stack VERSION 1.0 LANGUAGES C)` — имя проекта, его версия и языки. Без `LANGUAGES C` CMake искал бы ещё и компилятор C++.\n- `add_executable(program main.c stack.c)` — **цель** (*target*): программа `program` из двух исходников. Заголовки перечислять не нужно — зависимости от них CMake найдёт сам.\n\nКоманды CMake записываются как `имя(аргументы)`, аргументы разделяются пробелами или переводами строк, `#` начинает комментарий. Имена команд **не зависят от регистра** (`ADD_EXECUTABLE` тоже работает, так писали в старых проектах), а имена переменных и аргументы — зависят.\n\n## Настройка и сборка\n\nПути в листингах этого урока сокращены до `C:/work`; всё остальное — настоящий вывод CMake 4.4 с MinGW gcc 6.3.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ cmake -S . -B build -G \"MinGW Makefiles\"\n-- The C compiler identification is GNU 6.3.0\n-- Detecting C compiler ABI info\n-- Detecting C compiler ABI info - done\n-- Check for working C compiler: C:/projects/_projects_claude/CLANG/C/MinGW/bin/gcc.exe - skipped\n-- Detecting C compile features\n-- Detecting C compile features - done\n-- Configuring done (4.9s)\n-- Generating done (0.1s)\n-- Build files have been written to: C:/work/stack/build\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `-S .` — где исходники (каталог с `CMakeLists.txt`), `-B build` — где собирать (создаётся сам).\n- `-G \"MinGW Makefiles\"` — **генератор**: для чего писать файлы. Список — `cmake --help`. Без `-G` в Windows CMake выбирает Visual Studio, если она установлена; в Linux — `Unix Makefiles`. Генератор выбирают один раз, при первой настройке.\n- CMake сам нашёл `gcc` в `PATH`, узнал его версию и проверил, что он работает. Первая настройка небыстрая (почти 5 секунд), следующие — доли секунды: результаты проверок запоминаются.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ ls build\nCMakeCache.txt\nCMakeFiles\nMakefile\ncmake_install.cmake\n$ cmake --build build\n[ 33%] Building C object CMakeFiles/program.dir/main.c.obj\n[ 66%] Building C object CMakeFiles/program.dir/stack.c.obj\n[100%] Linking C executable program.exe\n[100%] Built target program\n$ build/program.exe\ntop 3, 2 left\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n`cmake --build build` сам запускает нужный инструмент — здесь `mingw32-make`; можно было бы и `cd build && mingw32-make`, но команда `cmake --build` одна для любого генератора. Объектные файлы лежат в `build/CMakeFiles/program.dir/`, программа — в `build/`. Суффикс `.exe` CMake добавил сам: в Windows цель `program` даёт файл `program.exe` (ловушка из урока [Первый Makefile](#/l/tool-1-4) здесь не возникает).\n\nПолезные варианты: `cmake --build build -j 4` — собирать в 4 потока, `cmake --build build --target clean` — удалить собранное, `cmake --build build --clean-first` — пересобрать всё.\n\n## Изменения и заголовки\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ cmake --build build\n[100%] Built target program\n$ touch stack.h\n$ cmake --build build\n[ 33%] Building C object CMakeFiles/program.dir/main.c.obj\n[ 66%] Building C object CMakeFiles/program.dir/stack.c.obj\n[100%] Linking C executable program.exe\n[100%] Built target program\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nНичего не менялось — ничего и не собирается. Изменился заголовок — пересобрались оба файла, которые его включают, хотя в `CMakeLists.txt` о `stack.h` нет ни слова. Как это получилось, видно в подробном выводе.\n\n## Что на самом деле запускается\n\n`--verbose` (или `-v`) печатает каждую команду. Вывод длинный; вот главное (после `touch main.c`):\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ cmake --build build --verbose\n...\n[ 33%] Building C object CMakeFiles/program.dir/main.c.obj\nC:\\projects\\_projects_claude\\CLANG\\C\\MinGW\\bin\\gcc.exe    -MD -MT CMakeFiles/program.dir/main.c.obj -MF CMakeFiles\\program.dir\\main.c.obj.d -o CMakeFiles\\program.dir\\main.c.obj -c C:\\work\\stack\\main.c\n[ 66%] Linking C executable program.exe\n...\nC:\\projects\\_projects_claude\\CLANG\\C\\MinGW\\bin\\gcc.exe -Wl,--whole-archive CMakeFiles\\program.dir/objects.a -Wl,--no-whole-archive -o program.exe -Wl,--out-implib,libprogram.dll.a -Wl,--major-image-version,0,--minor-image-version,0 @CMakeFiles\\program.dir\\linkLibs.rsp\n[100%] Built target program\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `-MD -MT … -MF main.c.obj.d` — тот же приём, что `-MMD` в уроке [Шаблонные правила](#/l/tool-1-5): gcc при компиляции записывает в файл `.d`, какие заголовки он прочитал, и при следующей сборке CMake их проверяет. Вот почему `stack.h` не нужно перечислять.\n- Компоновщику объектные файлы передаются через временную библиотеку `objects.a`, а списки ключей — через файлы ответов `@….rsp`: так в Windows обходится ограничение на длину командной строки.\n- `--verbose` — первое, что включают, когда сборка ведёт себя странно: видно, с какими ключами на самом деле вызывается компилятор.\n\n## Кэш\n\nВ `build/CMakeCache.txt` CMake записывает всё, что узнал при первой настройке, и значения, заданные пользователем:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nCMAKE_BUILD_TYPE:STRING=\nCMAKE_C_COMPILER:FILEPATH=C:/projects/_projects_claude/CLANG/C/MinGW/bin/gcc.exe\nCMAKE_INSTALL_PREFIX:PATH=C:/Program Files (x86)/Stack\nCMAKE_MAKE_PROGRAM:FILEPATH=C:/projects/_projects_claude/CLANG/C/MinGW/bin/mingw32-make.exe\nCMAKE_PROJECT_NAME:STATIC=Stack\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nСтрока — `ИМЯ:ТИП=значение`. Компилятор выбирается **один раз**: если потом поставить другой gcc, старая сборка продолжит вызывать прежний. Чтобы сменить компилятор или генератор, удаляют каталог сборки (или хотя бы `CMakeCache.txt`) и настраивают заново. О кэше и о том, как через него настраивать проект, — урок [Переменные, кэш и типы сборки](#/l/tool-2-3).\n\n## Сообщения CMake\n\nОпечатка в имени команды:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ cmake -S . -B build -G \"MinGW Makefiles\"\n...\nCMake Error at CMakeLists.txt:4 (add_executabel):\n  Unknown CMake command \"add_executabel\".\n\n\n-- Configuring incomplete, errors occurred!\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nОшибка показывает файл, строку и команду. Make при этом не запускается: `Makefile` не записан.\n\nОпечатка в имени исходника обнаруживается тоже при настройке, ещё до компиляции:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nCMake Error at CMakeLists.txt:4 (add_executable):\n  Cannot find source file:\n\n    stak.c\n...\nCMake Generate step failed.  Build files cannot be regenerated correctly.\n```"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Что делает команда `cmake -S . -B build`?",
+       "code": "",
+       "options": [
+        {
+         "text": "читает CMakeLists.txt и записывает в build файлы для инструмента сборки (например, Makefile)",
+         "ok": true
+        },
+        {
+         "text": "компилирует программу",
+         "ok": false
+        },
+        {
+         "text": "устанавливает программу в систему",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Компилирует `cmake --build build`, вызывая make или другой инструмент."
+      },
+      {
+       "q": "Зачем собирать вне исходников, в отдельном каталоге?",
+       "code": "",
+       "options": [
+        {
+         "text": "исходники остаются чистыми, а начать заново можно, просто удалив каталог сборки",
+         "ok": true
+        },
+        {
+         "text": "иначе CMake не найдёт компилятор",
+         "ok": false
+        },
+        {
+         "text": "так быстрее компилирует gcc",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Можно держать рядом несколько сборок: отладочную, выпускную, для другой платы."
+      },
+      {
+       "q": "Почему в `add_executable` не перечисляют заголовки, а правка `stack.h` всё равно вызывает пересборку?",
+       "code": "",
+       "options": [
+        {
+         "text": "gcc с ключами -MD записывает список прочитанных заголовков в файлы .d, а CMake их проверяет",
+         "ok": true
+        },
+        {
+         "text": "CMake сам читает все .h в каталоге",
+         "ok": false
+        },
+        {
+         "text": "make по умолчанию пересобирает всё",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Это тот же приём, что -MMD в части 1."
+      },
+      {
+       "q": "Вы поставили новый gcc, а сборка в старом каталоге build всё ещё вызывает старый. Что сделать?",
+       "code": "",
+       "options": [
+        {
+         "text": "удалить каталог сборки (или CMakeCache.txt) и настроить проект заново",
+         "ok": true
+        },
+        {
+         "text": "запустить cmake --build build ещё раз",
+         "ok": false
+        },
+        {
+         "text": "поменять порядок команд в CMakeLists.txt",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Компилятор выбирается при первой настройке и хранится в кэше."
+      },
+      {
+       "q": "Сработает ли `ADD_EXECUTABLE(program main.c)`?",
+       "code": "",
+       "options": [
+        {
+         "text": "да: имена команд не зависят от регистра",
+         "ok": true
+        },
+        {
+         "text": "нет: CMake различает регистр команд",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Имена переменных и аргументов регистр различают."
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-2-1",
+     "title": "Упражнение T2-1. Журнал сборки",
+     "text": "Повторите журнал, который печатает `cmake --build` при сборке с нуля. Вход — цели в порядке сборки: вид цели (`exe`, `static` или `shared`), имя и исходники, в конце `;`.\n\nКаждый исходник — один шаг: `Building C object CMakeFiles/ИМЯ.dir/ИСХОДНИК.obj`. Компоновка цели — ещё один шаг: `Linking C executable ИМЯ.exe`, `Linking C static library libИМЯ.a` или `Linking C shared library libИМЯ.dll`. После компоновки — строка `Built target ИМЯ` с тем же процентом, что у компоновки.\n\nПроцент шага `k` из `N` (шагов — сумма исходников и компоновок всех целей) — `k * 100 / N` с отбрасыванием дробной части, в виде `[%3d%%]`: `[ 33%]`.\n\nЧтение входа уже написано.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_TARGETS 8\n#define MAX_SOURCES 8\n\nstruct target {\n    char kind[8];                   /* exe, static or shared */\n    char name[24];\n    char sources[MAX_SOURCES][32];\n    int nsources;\n};\n\nstatic struct target targets[MAX_TARGETS];\nstatic int ntargets;\n\n/* Reads \"exe program main.c stack.c ; static stack src/stack.c ;\". */\nstatic void read_targets(void)\n{\n    char tok[32];\n    struct target *t = NULL;\n\n    while (scanf(\"%31s\", tok) == 1) {\n        if (strcmp(tok, \";\") == 0) {\n            t = NULL;\n        } else if (t == NULL) {\n            if (ntargets == MAX_TARGETS || scanf(\"%23s\", targets[ntargets].name) != 1) {\n                break;\n            }\n            t = &targets[ntargets++];\n            snprintf(t->kind, sizeof t->kind, \"%s\", tok);\n        } else if (t->nsources < MAX_SOURCES) {\n            snprintf(t->sources[t->nsources++], sizeof t->sources[0], \"%s\", tok);\n        }\n    }\n}\n\n/* Prints the build log of all targets, like cmake --build after a fresh configure. */\nstatic void print_log(void)\n{\n}\n\nint main(void)\n{\n    read_targets();\n    print_log();\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_TARGETS 8\n#define MAX_SOURCES 8\n\nstruct target {\n    char kind[8];                   /* exe, static or shared */\n    char name[24];\n    char sources[MAX_SOURCES][32];\n    int nsources;\n};\n\nstatic struct target targets[MAX_TARGETS];\nstatic int ntargets;\n\n/* Reads \"exe program main.c stack.c ; static stack src/stack.c ;\". */\nstatic void read_targets(void)\n{\n    char tok[32];\n    struct target *t = NULL;\n\n    while (scanf(\"%31s\", tok) == 1) {\n        if (strcmp(tok, \";\") == 0) {\n            t = NULL;\n        } else if (t == NULL) {\n            if (ntargets == MAX_TARGETS || scanf(\"%23s\", targets[ntargets].name) != 1) {\n                break;\n            }\n            t = &targets[ntargets++];\n            snprintf(t->kind, sizeof t->kind, \"%s\", tok);\n        } else if (t->nsources < MAX_SOURCES) {\n            snprintf(t->sources[t->nsources++], sizeof t->sources[0], \"%s\", tok);\n        }\n    }\n}\n\n/* Prints the build log of all targets, like cmake --build after a fresh configure. */\nstatic void print_log(void)\n{\n    int total = 0, step = 0;\n    int i, j;\n\n    for (i = 0; i < ntargets; i++) {\n        total += targets[i].nsources + 1;       /* every source and the link step */\n    }\n    for (i = 0; i < ntargets; i++) {\n        const struct target *t = &targets[i];\n        int percent;\n\n        for (j = 0; j < t->nsources; j++) {\n            step++;\n            printf(\"[%3d%%] Building C object CMakeFiles/%s.dir/%s.obj\\n\",\n                   step * 100 / total, t->name, t->sources[j]);\n        }\n        step++;\n        percent = step * 100 / total;\n        if (strcmp(t->kind, \"exe\") == 0) {\n            printf(\"[%3d%%] Linking C executable %s.exe\\n\", percent, t->name);\n        } else if (strcmp(t->kind, \"static\") == 0) {\n            printf(\"[%3d%%] Linking C static library lib%s.a\\n\", percent, t->name);\n        } else {\n            printf(\"[%3d%%] Linking C shared library lib%s.dll\\n\", percent, t->name);\n        }\n        printf(\"[%3d%%] Built target %s\\n\", percent, t->name);\n    }\n}\n\nint main(void)\n{\n    read_targets();\n    print_log();\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "exe program main.c stack.c ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "[ 33%] Building C object CMakeFiles/program.dir/main.c.obj\n[ 66%] Building C object CMakeFiles/program.dir/stack.c.obj\n[100%] Linking C executable program.exe\n[100%] Built target program\n"
+      },
+      {
+       "stdin": "static stack src/stack.c ; exe program app/main.c ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "[ 25%] Building C object CMakeFiles/stack.dir/src/stack.c.obj\n[ 50%] Linking C static library libstack.a\n[ 50%] Built target stack\n[ 75%] Building C object CMakeFiles/program.dir/app/main.c.obj\n[100%] Linking C executable program.exe\n[100%] Built target program\n"
+      },
+      {
+       "stdin": "static log log.c ; shared stack stack.c list.c ; exe app main.c ui.c ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "[ 12%] Building C object CMakeFiles/log.dir/log.c.obj\n[ 25%] Linking C static library liblog.a\n[ 25%] Built target log\n[ 37%] Building C object CMakeFiles/stack.dir/stack.c.obj\n[ 50%] Building C object CMakeFiles/stack.dir/list.c.obj\n[ 62%] Linking C shared library libstack.dll\n[ 62%] Built target stack\n[ 75%] Building C object CMakeFiles/app.dir/main.c.obj\n[ 87%] Building C object CMakeFiles/app.dir/ui.c.obj\n[100%] Linking C executable app.exe\n[100%] Built target app\n"
+      }
+     ],
+     "hints": [
+      "Сначала посчитайте все шаги: у каждой цели — по шагу на исходник и один на компоновку. Процент — целочисленное `step * 100 / total`, формат `%3d%%` даёт ширину 3 и знак процента. Первые два теста — настоящий вывод CMake 4.4 из урока и из урока о библиотеках."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-2-2",
+     "title": "Упражнение T2-2. Неизвестная команда",
+     "text": "Найдите в `CMakeLists.txt` первую неизвестную команду, как это делает CMake при настройке. Вход — текст файла.\n\nПравила:\n\n- команда начинается в начале строки (после пробелов) с имени из букв, цифр и `_`; имена команд не зависят от регистра;\n- пустые строки и строки-комментарии (`#` первым непробельным знаком) пропускаются;\n- аргументы команды могут занимать несколько строк — пока не закроются все скобки. Скобки внутри кавычек `\"…\"` и после `#` (комментарий до конца строки) не считаются. Строки внутри аргументов командами не являются.\n\nИзвестные команды уже перечислены в `KNOWN`. Если встретилась неизвестная, напечатайте (имя — как написано в файле):\n\n```text\nCMake Error at CMakeLists.txt:НОМЕР_СТРОКИ (имя):\n  Unknown CMake command \"имя\".\n\n\n-- Configuring incomplete, errors occurred!\n```\n\nи закончите. Если все команды известны — `-- Configuring done` и на второй строке `-- N commands`.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n#include <ctype.h>\n\nstatic const char *KNOWN[] = {\n    \"cmake_minimum_required\", \"project\", \"add_executable\", \"add_library\",\n    \"target_link_libraries\", \"target_include_directories\", \"target_compile_definitions\",\n    \"target_compile_options\", \"set\", \"list\", \"message\", \"option\", \"if\", \"elseif\", \"else\",\n    \"endif\", \"foreach\", \"endforeach\", \"enable_testing\", \"add_test\", \"set_tests_properties\",\n    \"install\", NULL\n};\n\nint main(void)\n{\n    char line[256];\n    int lineno = 0;\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        lineno++;\n    }\n    printf(\"-- Configuring done\\n\");\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n#include <ctype.h>\n\nstatic const char *KNOWN[] = {\n    \"cmake_minimum_required\", \"project\", \"add_executable\", \"add_library\",\n    \"target_link_libraries\", \"target_include_directories\", \"target_compile_definitions\",\n    \"target_compile_options\", \"set\", \"list\", \"message\", \"option\", \"if\", \"elseif\", \"else\",\n    \"endif\", \"foreach\", \"endforeach\", \"enable_testing\", \"add_test\", \"set_tests_properties\",\n    \"install\", NULL\n};\n\n/* 1 if name (in any letter case) is a known command. */\nstatic int is_known(const char *name)\n{\n    char lower[64];\n    size_t i;\n\n    for (i = 0; name[i] != '\\0' && i < sizeof lower - 1; i++) {\n        lower[i] = (char)tolower((unsigned char)name[i]);\n    }\n    lower[i] = '\\0';\n    for (i = 0; KNOWN[i] != NULL; i++) {\n        if (strcmp(KNOWN[i], lower) == 0) {\n            return 1;\n        }\n    }\n    return 0;\n}\n\nint main(void)\n{\n    char line[256];\n    int lineno = 0, depth = 0, commands = 0;\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        const char *p = line;\n        int in_quotes = 0;\n\n        lineno++;\n        if (depth == 0) {\n            char name[64];\n            size_t n = 0;\n\n            while (*p == ' ' || *p == '\\t') {\n                p++;\n            }\n            if (*p == '#' || *p == '\\n' || *p == '\\r' || *p == '\\0') {\n                continue;\n            }\n            while ((isalnum((unsigned char)*p) || *p == '_') && n < sizeof name - 1) {\n                name[n++] = *p++;\n            }\n            name[n] = '\\0';\n            if (!is_known(name)) {\n                printf(\"CMake Error at CMakeLists.txt:%d (%s):\\n\", lineno, name);\n                printf(\"  Unknown CMake command \\\"%s\\\".\\n\\n\\n\", name);\n                printf(\"-- Configuring incomplete, errors occurred!\\n\");\n                return 0;\n            }\n            commands++;\n        }\n        /* brackets of the arguments, not counting quoted text and comments */\n        for (p = line; *p != '\\0'; p++) {\n            if (*p == '\"') {\n                in_quotes = !in_quotes;\n            } else if (!in_quotes && *p == '#') {\n                break;\n            } else if (!in_quotes && *p == '(') {\n                depth++;\n            } else if (!in_quotes && *p == ')') {\n                depth--;\n            }\n        }\n    }\n    printf(\"-- Configuring done\\n\");\n    printf(\"-- %d commands\\n\", commands);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "cmake_minimum_required(VERSION 3.20)\nproject(Stack LANGUAGES C)\n\nadd_executabel(program main.c stack.c)\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "CMake Error at CMakeLists.txt:4 (add_executabel):\n  Unknown CMake command \"add_executabel\".\n\n\n-- Configuring incomplete, errors occurred!\n"
+      },
+      {
+       "stdin": "# build the stack\nCMAKE_MINIMUM_REQUIRED(VERSION 3.20)\nProject(Stack)\nadd_library(stack STATIC\n    src/stack.c   # (main part)\n    src/log.c)\nmessage(STATUS \"stack (static) is ready\")\nTarget_Link_Library(program stack)\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "CMake Error at CMakeLists.txt:8 (Target_Link_Library):\n  Unknown CMake command \"Target_Link_Library\".\n\n\n-- Configuring incomplete, errors occurred!\n"
+      },
+      {
+       "stdin": "cmake_minimum_required(VERSION 3.20)\nproject(S)\nset(SOURCES\n    main.c\n    stack.c\n)\nadd_executable(program ${SOURCES})\n  # done\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "-- Configuring done\n-- 4 commands\n"
+      }
+     ],
+     "hints": [
+      "Глубину скобок храните между строками: команда ищется, только когда глубина 0. Имя сравнивайте после `tolower` каждой буквы, а печатайте как было. Первый тест — настоящее сообщение CMake 4.4 из урока."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "tool-2-2": {
+   "id": "tool-2-2",
+   "title": "Цели: программы и библиотеки",
+   "summary": "add_library STATIC и SHARED; цель как объект со свойствами; target_include_directories, target_compile_definitions, target_link_libraries; PRIVATE, PUBLIC, INTERFACE — требования к сборке и к использованию; что CMake передаёт gcc; DLL и библиотека импорта; старый стиль include_directories; несколько каталогов и add_subdirectory.",
+   "sources": "Scott C. «Professional CMake: A Practical Guide», 21-е изд. (2025), гл. 4 «Building Simple Targets» (4.2–4.6), гл. 8 «Using Subdirectories», гл. 16 «Compiler And Linker Essentials» (16.1–16.3), гл. 23 «Libraries» (23.2, 23.6); документация CMake 4.4 (cmake-buildsystem(7))",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nВ уроке [Библиотеки](#/l/tool-1-3) стек превращали в библиотеку руками: `ar` для статической, `-shared` для DLL, а у программы — `-I`, `-L`, `-l` и правильный порядок библиотек. В CMake всё это описывается **целями** и **связями** между ними.\n\n## Проект с библиотекой\n\nРазложим файлы по каталогам, как в настоящем проекте:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nCMakeLists.txt\ninclude/stack.h      the interface of the library\nsrc/stack.c          its implementation\napp/main.c           the program that uses it\n```"
+    },
+    {
+     "type": "md",
+     "text": "```text\ncmake_minimum_required(VERSION 3.20)\nproject(Stack VERSION 1.2 LANGUAGES C)\n\nadd_library(stack STATIC src/stack.c)\ntarget_include_directories(stack PUBLIC include)\ntarget_compile_definitions(stack\n    PUBLIC  STACK_CAPACITY=100\n    PRIVATE STACK_DEBUG\n)\n\nadd_executable(program app/main.c)\ntarget_link_libraries(program PRIVATE stack)\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `add_library(stack STATIC src/stack.c)` — цель-**библиотека** `stack`. `STATIC` — архив `libstack.a`, `SHARED` — DLL. Имя цели — `stack`, имя файла CMake составит сам по правилам платформы.\n- `target_include_directories(stack PUBLIC include)` — где искать заголовки (`-I`).\n- `target_compile_definitions(stack …)` — макросы (`-D`). Размер стека `STACK_CAPACITY` нужен всем, кто включает `stack.h`; `STACK_DEBUG` включает отладочную печать только внутри `stack.c`.\n- `target_link_libraries(program PRIVATE stack)` — программа использует библиотеку.\n\n`main.c` и `stack.c` — те же, что раньше; только `stack.c` печатает `push …`, если определён `STACK_DEBUG`, а размер массива берёт из `STACK_CAPACITY`.\n\n## PRIVATE, PUBLIC, INTERFACE\n\nУ цели два набора настроек: как собирать **её саму** и что нужно **тем, кто её использует** (*usage requirements*). Слово перед значением выбирает, куда оно идёт:\n\n| Слово | Для сборки самой цели | Для тех, кто с ней связан |\n|---|---|---|\n| `PRIVATE` | да | нет |\n| `INTERFACE` | нет | да |\n| `PUBLIC` | да | да |\n\nКак выбрать: если значение нужно только в `.c` файлах цели — `PRIVATE`; если оно видно в её **заголовке** (тип, размер, макрос в `stack.h`) — `PUBLIC`. `INTERFACE` — для того, что нужно пользователям, но не самой цели (например, библиотека из одних заголовков: `add_library(util INTERFACE)`).\n\nУ `target_link_libraries` те же три слова. `program PRIVATE stack` значит: программа использует `stack`, но тем, кто использует программу, `stack` не передаётся. Если бы библиотека `ui` связалась со `stack` словом `PUBLIC`, то всё публичное у `stack` дошло бы и до тех, кто использует `ui`, — требования передаются по цепочке.\n\n## Что получил gcc\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ cmake --build build --verbose\n[ 25%] Building C object CMakeFiles/stack.dir/src/stack.c.obj\n...\\gcc.exe -DSTACK_CAPACITY=100 -DSTACK_DEBUG @CMakeFiles\\stack.dir\\includes_C.rsp  -MD … -c C:\\work\\lib\\src\\stack.c\n[ 50%] Linking C static library libstack.a\n...\\ar.exe qc libstack.a CMakeFiles/stack.dir/src/stack.c.obj\n...\\ranlib.exe libstack.a\n[ 50%] Built target stack\n[ 75%] Building C object CMakeFiles/program.dir/app/main.c.obj\n...\\gcc.exe -DSTACK_CAPACITY=100 @CMakeFiles\\program.dir\\includes_C.rsp  -MD … -c C:\\work\\lib\\app\\main.c\n[100%] Linking C executable program.exe\n...\\gcc.exe -Wl,--whole-archive CMakeFiles\\program.dir/objects.a -Wl,--no-whole-archive -o program.exe … @CMakeFiles\\program.dir\\linkLibs.rsp\n[100%] Built target program\n$ cat build/CMakeFiles/program.dir/includes_C.rsp\n-I\"C:/work/lib/include\"\n$ cat build/CMakeFiles/program.dir/linkLibs.rsp\n libstack.a -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32\n$ build/program.exe\npush 1\npush 2\npush 3\ntop 3, 2 left\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n(Пути к gcc сокращены многоточием.) Видно всё, что мы писали в части 1 руками:\n\n- `stack.c` собран с обоими макросами, `main.c` — только с публичным `STACK_CAPACITY`; `STACK_DEBUG` до программы не дошёл.\n- Каталог `include` попал к обеим целям: у библиотеки — потому что `PUBLIC` включает её саму, у программы — через связь.\n- CMake сначала собрал библиотеку, потом программу: связь задаёт и **порядок сборки**.\n- При компоновке `libstack.a` стоит перед системными библиотеками Windows — порядок `-l` (урок [Библиотеки](#/l/tool-1-3)) CMake выбирает сам.\n\nЕсли в `main.c` вызвать функцию, которой нет в библиотеке, ошибка будет та же, что без CMake, — `undefined reference to …` от компоновщика.\n\n## Динамическая библиотека\n\nЗаменим `STATIC` на `SHARED`:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n[ 50%] Linking C shared library libstack.dll\n...\\gcc.exe -shared -o libstack.dll -Wl,--out-implib,libstack.dll.a … CMakeFiles\\stack.dir/objects.a …\n$ ls build/*.dll build/*.a build/*.exe\nbuild/libstack.dll\nbuild/libstack.dll.a\nbuild/program.exe\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nCMake сам добавил `-shared` и создал **библиотеку импорта** `libstack.dll.a` — с ней компонуется программа, а при запуске Windows ищет `libstack.dll` рядом с `program.exe` (или в `PATH`). Здесь они лежат в одном каталоге `build`, поэтому программа запускается. Выбрать вид библиотеки для всего проекта можно и не трогая `CMakeLists.txt`: `add_library(stack src/stack.c)` без слова берёт вид из переменной `BUILD_SHARED_LIBS` (`cmake -B build -DBUILD_SHARED_LIBS=ON`).\n\n## Библиотеки, которые не цели\n\n`target_link_libraries` принимает не только цели проекта, но и имена системных библиотек: `target_link_libraries(program PRIVATE m)` даёт `-lm`. Для библиотек из других мест (найденных `find_package`) обычно есть готовые цели с именами вида `ZLIB::ZLIB` — их подключают так же.\n\n## Старый стиль\n\nВ старых проектах встречаются команды, которые действуют на **весь каталог** сразу: `include_directories(include)`, `add_definitions(-DSTACK_CAPACITY=100)`, `link_libraries(m)`. Они применяются ко всем целям ниже по файлу, и уже не видно, кому что нужно и что передаётся дальше. Современный CMake — команды `target_…` с `PRIVATE`/`PUBLIC`/`INTERFACE`.\n\nТот же совет — про флаги: не дописывать их в глобальные переменные вида `CMAKE_C_FLAGS`, а давать нужной цели: `target_compile_options(stack PRIVATE -Wall -Wextra)`.\n\n## Несколько каталогов\n\nБольшой проект делят на каталоги, у каждого — свой `CMakeLists.txt`; главный подключает их командой `add_subdirectory`:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n# CMakeLists.txt\ncmake_minimum_required(VERSION 3.20)\nproject(Stack VERSION 1.2 LANGUAGES C)\nadd_subdirectory(src)        # defines the target stack\nadd_subdirectory(app)        # defines program, which links stack\n\n# src/CMakeLists.txt\nadd_library(stack STATIC stack.c)\ntarget_include_directories(stack PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../include)\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nПути внутри подкаталога считаются от него самого. Цели видны во всём проекте: `app/CMakeLists.txt` может связаться со `stack`, объявленным в `src`.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Макрос `STACK_CAPACITY` задаёт размер массива в `stack.h`. Какое слово выбрать в `target_compile_definitions(stack …)`?",
+       "code": "",
+       "options": [
+        {
+         "text": "PUBLIC: он нужен и самой библиотеке, и всем, кто включает stack.h",
+         "ok": true
+        },
+        {
+         "text": "PRIVATE",
+         "ok": false
+        },
+        {
+         "text": "INTERFACE",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Если значение видно в заголовке библиотеки — оно публичное."
+      },
+      {
+       "q": "Чем `INTERFACE` отличается от `PUBLIC`?",
+       "code": "",
+       "options": [
+        {
+         "text": "INTERFACE передаётся только тем, кто использует цель, а сама цель с ним не собирается",
+         "ok": true
+        },
+        {
+         "text": "ничем",
+         "ok": false
+        },
+        {
+         "text": "INTERFACE действует только на заголовки",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Пример — библиотека из одних заголовков."
+      },
+      {
+       "q": "Что ещё задаёт `target_link_libraries(program PRIVATE stack)`, кроме ключей компоновщика?",
+       "code": "",
+       "options": [
+        {
+         "text": "порядок сборки: сначала stack, потом program",
+         "ok": true
+        },
+        {
+         "text": "имя файла программы",
+         "ok": false
+        },
+        {
+         "text": "тип библиотеки",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Связь — это зависимость между целями."
+      },
+      {
+       "q": "Почему не стоит писать `include_directories(include)` в новом проекте?",
+       "code": "",
+       "options": [
+        {
+         "text": "команда действует на все цели каталога, и уже не видно, какой цели что нужно",
+         "ok": true
+        },
+        {
+         "text": "она не работает в CMake 4",
+         "ok": false
+        },
+        {
+         "text": "она подходит только для C++",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Лучше `target_include_directories` с PRIVATE/PUBLIC."
+      },
+      {
+       "q": "Какие файлы даёт `add_library(stack SHARED …)` с MinGW?",
+       "code": "",
+       "options": [
+        {
+         "text": "libstack.dll и библиотеку импорта libstack.dll.a",
+         "ok": true
+        },
+        {
+         "text": "только libstack.a",
+         "ok": false
+        },
+        {
+         "text": "stack.so",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Программа компонуется с libstack.dll.a, а запускается с libstack.dll."
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-2-3",
+     "title": "Упражнение T2-3. Кому какие макросы",
+     "text": "Модель передачи требований между целями. Вход — команды, каждая кончается `;`:\n\n- `lib ИМЯ ;` и `exe ИМЯ ;` — цели (в этом порядке их и надо напечатать);\n- `def ЦЕЛЬ СЛОВО МАКРОС ;` — `target_compile_definitions`, слово — `PRIVATE`, `PUBLIC` или `INTERFACE`;\n- `link ЦЕЛЬ СЛОВО ЗАВИСИМОСТЬ ;` — `target_link_libraries`.\n\nС какими макросами компилируется цель:\n\n1. её собственные `PRIVATE` и `PUBLIC` макросы в порядке ввода;\n2. затем для каждой её связи (в порядке ввода, с любым словом) — **интерфейс** зависимости: её `PUBLIC` и `INTERFACE` макросы и, по цепочке, интерфейсы её связей со словом `PUBLIC` или `INTERFACE`.\n\nПовторы не печатаются (остаётся первый). Для каждой цели напечатайте `ИМЯ: -DМАКРОС -DМАКРОС …` или `ИМЯ: (none)`. Чтение входа уже написано.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_TARGETS 8\n#define MAX_ITEMS 8\n\nenum scope { PRIVATE, PUBLIC, INTERFACE };\n\nstruct item {\n    enum scope scope;\n    char text[32];          /* a macro, or the name of a linked target */\n};\n\nstruct target {\n    char name[24];\n    struct item defs[MAX_ITEMS];\n    int ndefs;\n    struct item links[MAX_ITEMS];\n    int nlinks;\n};\n\nstatic struct target targets[MAX_TARGETS];\nstatic int ntargets;\n\nstatic int find_target(const char *name)\n{\n    int i;\n\n    for (i = 0; i < ntargets; i++) {\n        if (strcmp(targets[i].name, name) == 0) {\n            return i;\n        }\n    }\n    return -1;\n}\n\nstatic enum scope parse_scope(const char *word)\n{\n    if (strcmp(word, \"PUBLIC\") == 0) {\n        return PUBLIC;\n    }\n    return strcmp(word, \"INTERFACE\") == 0 ? INTERFACE : PRIVATE;\n}\n\n/* Reads \"lib stack ; def stack PUBLIC CAP=100 ; link app PRIVATE stack ;\". */\nstatic void read_project(void)\n{\n    char cmd[16], name[24], word[16], text[32], semi[4];\n\n    while (scanf(\"%15s\", cmd) == 1) {\n        if (strcmp(cmd, \"lib\") == 0 || strcmp(cmd, \"exe\") == 0) {\n            if (scanf(\"%23s %3s\", name, semi) != 2 || ntargets == MAX_TARGETS) {\n                return;\n            }\n            snprintf(targets[ntargets++].name, sizeof targets[0].name, \"%s\", name);\n        } else if (scanf(\"%23s %15s %31s %3s\", name, word, text, semi) == 4) {\n            int t = find_target(name);\n            struct item *it;\n\n            if (t < 0) {\n                continue;\n            }\n            if (strcmp(cmd, \"def\") == 0 && targets[t].ndefs < MAX_ITEMS) {\n                it = &targets[t].defs[targets[t].ndefs++];\n            } else if (strcmp(cmd, \"link\") == 0 && targets[t].nlinks < MAX_ITEMS) {\n                it = &targets[t].links[targets[t].nlinks++];\n            } else {\n                continue;\n            }\n            it->scope = parse_scope(word);\n            snprintf(it->text, sizeof it->text, \"%s\", text);\n        }\n    }\n}\n\nint main(void)\n{\n    int i;\n\n    read_project();\n    for (i = 0; i < ntargets; i++) {\n        printf(\"%s: (none)\\n\", targets[i].name);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_TARGETS 8\n#define MAX_ITEMS 8\n\nenum scope { PRIVATE, PUBLIC, INTERFACE };\n\nstruct item {\n    enum scope scope;\n    char text[32];          /* a macro, or the name of a linked target */\n};\n\nstruct target {\n    char name[24];\n    struct item defs[MAX_ITEMS];\n    int ndefs;\n    struct item links[MAX_ITEMS];\n    int nlinks;\n};\n\nstatic struct target targets[MAX_TARGETS];\nstatic int ntargets;\n\nstatic int find_target(const char *name)\n{\n    int i;\n\n    for (i = 0; i < ntargets; i++) {\n        if (strcmp(targets[i].name, name) == 0) {\n            return i;\n        }\n    }\n    return -1;\n}\n\nstatic enum scope parse_scope(const char *word)\n{\n    if (strcmp(word, \"PUBLIC\") == 0) {\n        return PUBLIC;\n    }\n    return strcmp(word, \"INTERFACE\") == 0 ? INTERFACE : PRIVATE;\n}\n\n/* Reads \"lib stack ; def stack PUBLIC CAP=100 ; link app PRIVATE stack ;\". */\nstatic void read_project(void)\n{\n    char cmd[16], name[24], word[16], text[32], semi[4];\n\n    while (scanf(\"%15s\", cmd) == 1) {\n        if (strcmp(cmd, \"lib\") == 0 || strcmp(cmd, \"exe\") == 0) {\n            if (scanf(\"%23s %3s\", name, semi) != 2 || ntargets == MAX_TARGETS) {\n                return;\n            }\n            snprintf(targets[ntargets++].name, sizeof targets[0].name, \"%s\", name);\n        } else if (scanf(\"%23s %15s %31s %3s\", name, word, text, semi) == 4) {\n            int t = find_target(name);\n            struct item *it;\n\n            if (t < 0) {\n                continue;\n            }\n            if (strcmp(cmd, \"def\") == 0 && targets[t].ndefs < MAX_ITEMS) {\n                it = &targets[t].defs[targets[t].ndefs++];\n            } else if (strcmp(cmd, \"link\") == 0 && targets[t].nlinks < MAX_ITEMS) {\n                it = &targets[t].links[targets[t].nlinks++];\n            } else {\n                continue;\n            }\n            it->scope = parse_scope(word);\n            snprintf(it->text, sizeof it->text, \"%s\", text);\n        }\n    }\n}\n\nstatic char seen[MAX_TARGETS * MAX_ITEMS][32];\nstatic int nseen;\n\n/* Prints a macro unless it was printed for this target already. */\nstatic void emit(const char *macro)\n{\n    int i;\n\n    for (i = 0; i < nseen; i++) {\n        if (strcmp(seen[i], macro) == 0) {\n            return;\n        }\n    }\n    if (nseen < MAX_TARGETS * MAX_ITEMS) {\n        snprintf(seen[nseen++], sizeof seen[0], \"%s\", macro);\n    }\n    printf(\" -D%s\", macro);\n}\n\n/* The usage requirements of target t: PUBLIC and INTERFACE macros, then those of\n   its PUBLIC and INTERFACE links. depth stops a cycle of links. */\nstatic void emit_interface(int t, int depth)\n{\n    int i;\n\n    if (t < 0 || depth > MAX_TARGETS) {\n        return;\n    }\n    for (i = 0; i < targets[t].ndefs; i++) {\n        if (targets[t].defs[i].scope != PRIVATE) {\n            emit(targets[t].defs[i].text);\n        }\n    }\n    for (i = 0; i < targets[t].nlinks; i++) {\n        if (targets[t].links[i].scope != PRIVATE) {\n            emit_interface(find_target(targets[t].links[i].text), depth + 1);\n        }\n    }\n}\n\nint main(void)\n{\n    int i, j;\n\n    read_project();\n    for (i = 0; i < ntargets; i++) {\n        nseen = 0;\n        printf(\"%s:\", targets[i].name);\n        for (j = 0; j < targets[i].ndefs; j++) {\n            if (targets[i].defs[j].scope != INTERFACE) {\n                emit(targets[i].defs[j].text);\n            }\n        }\n        for (j = 0; j < targets[i].nlinks; j++) {\n            emit_interface(find_target(targets[i].links[j].text), 1);\n        }\n        if (nseen == 0) {\n            printf(\" (none)\");\n        }\n        printf(\"\\n\");\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "lib stack ; exe program ; def stack PUBLIC STACK_CAPACITY=100 ; def stack PRIVATE STACK_DEBUG ; link program PRIVATE stack ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "stack: -DSTACK_CAPACITY=100 -DSTACK_DEBUG\nprogram: -DSTACK_CAPACITY=100\n"
+      },
+      {
+       "stdin": "lib log ; lib stack ; lib ui ; exe app ; def log PUBLIC LOG_LEVEL=2 ; def log PRIVATE LOG_FILE ; def stack PUBLIC STACK_CAPACITY=100 ; def stack INTERFACE USES_STACK ; link stack PUBLIC log ; link ui PRIVATE stack ; def ui PRIVATE UI_DEBUG ; link app PRIVATE ui ; link app PRIVATE stack ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "log: -DLOG_LEVEL=2 -DLOG_FILE\nstack: -DSTACK_CAPACITY=100 -DLOG_LEVEL=2\nui: -DUI_DEBUG -DSTACK_CAPACITY=100 -DUSES_STACK -DLOG_LEVEL=2\napp: -DSTACK_CAPACITY=100 -DUSES_STACK -DLOG_LEVEL=2\n"
+      },
+      {
+       "stdin": "lib util ; exe tool ; def util INTERFACE UTIL_INLINE ; link tool PUBLIC util ; def tool PRIVATE TOOL ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "util: (none)\ntool: -DTOOL -DUTIL_INLINE\n"
+      }
+     ],
+     "hints": [
+      "Нужны две функции: что цель даёт **другим** (`PUBLIC` и `INTERFACE` макросы плюс интерфейсы её `PUBLIC`/`INTERFACE` связей — рекурсия) и с чем собирается **она сама** (свои `PRIVATE` и `PUBLIC`, потом интерфейсы всех связей). Список уже напечатанных макросов обнуляйте для каждой цели. Первый тест — проект урока: сравните с командами gcc в листинге."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-2-4",
+     "title": "Упражнение T2-4. Порядок библиотек",
+     "text": "Компоновщик просматривает статические библиотеки слева направо, поэтому библиотека должна стоять **раньше** тех, от которых она зависит (урок [Библиотеки](#/l/tool-1-3)). CMake выстраивает этот порядок сам. Повторите его.\n\nВход — связи `ЦЕЛЬ: ЗАВИСИМОСТИ ;` (в порядке ввода), последним — `goal ИМЯ` — программа, для которой нужна строка компоновки.\n\nПорядок: соберите все библиотеки, до которых можно дойти от программы по связям, в **порядке обнаружения** (обход в ширину: сначала прямые зависимости программы по порядку, потом их зависимости и так далее). Затем повторяйте: из оставшихся взять **первую** по порядку обнаружения, от которой не зависит ни одна из ещё не взятых, и напечатать её. Каждая библиотека печатается как `libИМЯ.a`, через пробел.\n\nЕсли на каком-то шаге взять нечего (связи по кругу), напечатайте `cycle:` и оставшиеся имена через пробел в порядке обнаружения.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_NODES 16\n#define MAX_DEPS 8\n\nstruct node {\n    char name[20];\n    int deps[MAX_DEPS];\n    int ndeps;\n};\n\nstatic struct node nodes[MAX_NODES];\nstatic int nnodes;\n\nstatic int node_index(const char *name)\n{\n    int i;\n\n    for (i = 0; i < nnodes; i++) {\n        if (strcmp(nodes[i].name, name) == 0) {\n            return i;\n        }\n    }\n    if (nnodes == MAX_NODES) {\n        return 0;\n    }\n    snprintf(nodes[nnodes].name, sizeof nodes[0].name, \"%s\", name);\n    return nnodes++;\n}\n\n/* Reads \"app: ui stack ; ui: log ; goal app\" and returns the goal. */\nstatic int read_graph(void)\n{\n    char tok[24];\n    int current = -1, goal = -1;\n\n    while (scanf(\"%23s\", tok) == 1) {\n        size_t len = strlen(tok);\n\n        if (strcmp(tok, \";\") == 0) {\n            current = -1;\n        } else if (strcmp(tok, \"goal\") == 0 && scanf(\"%23s\", tok) == 1) {\n            goal = node_index(tok);\n        } else if (tok[len - 1] == ':') {\n            tok[len - 1] = '\\0';\n            current = node_index(tok);\n        } else if (current >= 0 && nodes[current].ndeps < MAX_DEPS) {\n            nodes[current].deps[nodes[current].ndeps++] = node_index(tok);\n        }\n    }\n    return goal;\n}\n\nint main(void)\n{\n    int goal = read_graph();\n\n    if (goal >= 0) {\n        printf(\"\\n\");\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_NODES 16\n#define MAX_DEPS 8\n\nstruct node {\n    char name[20];\n    int deps[MAX_DEPS];\n    int ndeps;\n};\n\nstatic struct node nodes[MAX_NODES];\nstatic int nnodes;\n\nstatic int node_index(const char *name)\n{\n    int i;\n\n    for (i = 0; i < nnodes; i++) {\n        if (strcmp(nodes[i].name, name) == 0) {\n            return i;\n        }\n    }\n    if (nnodes == MAX_NODES) {\n        return 0;\n    }\n    snprintf(nodes[nnodes].name, sizeof nodes[0].name, \"%s\", name);\n    return nnodes++;\n}\n\n/* Reads \"app: ui stack ; ui: log ; goal app\" and returns the goal. */\nstatic int read_graph(void)\n{\n    char tok[24];\n    int current = -1, goal = -1;\n\n    while (scanf(\"%23s\", tok) == 1) {\n        size_t len = strlen(tok);\n\n        if (strcmp(tok, \";\") == 0) {\n            current = -1;\n        } else if (strcmp(tok, \"goal\") == 0 && scanf(\"%23s\", tok) == 1) {\n            goal = node_index(tok);\n        } else if (tok[len - 1] == ':') {\n            tok[len - 1] = '\\0';\n            current = node_index(tok);\n        } else if (current >= 0 && nodes[current].ndeps < MAX_DEPS) {\n            nodes[current].deps[nodes[current].ndeps++] = node_index(tok);\n        }\n    }\n    return goal;\n}\n\nint main(void)\n{\n    int order[MAX_NODES], norder = 0;    /* libraries in the order they were found */\n    int taken[MAX_NODES] = { 0 };\n    int goal = read_graph();\n    int head, i, j, k, left, first = 1;\n\n    if (goal < 0) {\n        return 0;\n    }\n    /* breadth-first search from the program */\n    for (i = 0; i < nodes[goal].ndeps; i++) {\n        int d = nodes[goal].deps[i];\n        int known = 0;\n\n        for (k = 0; k < norder; k++) {\n            known |= order[k] == d;\n        }\n        if (!known && d != goal) {\n            order[norder++] = d;\n        }\n    }\n    for (head = 0; head < norder; head++) {\n        const struct node *n = &nodes[order[head]];\n\n        for (i = 0; i < n->ndeps; i++) {\n            int d = n->deps[i];\n            int known = d == goal;\n\n            for (k = 0; k < norder; k++) {\n                known |= order[k] == d;\n            }\n            if (!known) {\n                order[norder++] = d;\n            }\n        }\n    }\n    /* repeatedly take the first library nobody left depends on */\n    for (left = norder; left > 0; left--) {\n        int pick = -1;\n\n        for (i = 0; i < norder && pick < 0; i++) {\n            int needed = 0;\n\n            if (taken[i]) {\n                continue;\n            }\n            for (j = 0; j < norder; j++) {\n                if (taken[j] || j == i) {\n                    continue;\n                }\n                for (k = 0; k < nodes[order[j]].ndeps; k++) {\n                    needed |= nodes[order[j]].deps[k] == order[i];\n                }\n            }\n            if (!needed) {\n                pick = i;\n            }\n        }\n        if (pick < 0) {\n            printf(\"%scycle:\", first ? \"\" : \" \");\n            for (i = 0; i < norder; i++) {\n                if (!taken[i]) {\n                    printf(\" %s\", nodes[order[i]].name);\n                }\n            }\n            break;\n        }\n        taken[pick] = 1;\n        printf(\"%slib%s.a\", first ? \"\" : \" \", nodes[order[pick]].name);\n        first = 0;\n    }\n    printf(\"\\n\");\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "program: stack ; goal program\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "libstack.a\n"
+      },
+      {
+       "stdin": "app: ui stack ; ui: log ; stack: log ; goal app\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "libui.a libstack.a liblog.a\n"
+      },
+      {
+       "stdin": "app: net stack ; net: util crc ; stack: util ; util: crc ; goal app\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "libnet.a libstack.a libutil.a libcrc.a\n"
+      },
+      {
+       "stdin": "app: a ; a: b ; b: a ; goal app\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "cycle: a b\n"
+      }
+     ],
+     "hints": [
+      "Сначала обход в ширину: очередь — это сам массив `order`, индекс `head` бежит по нему, а новые библиотеки дописываются в конец. Потом на каждом шаге ищите первую невзятую библиотеку, которую не перечисляет в зависимостях ни одна другая невзятая."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "tool-2-3": {
+   "id": "tool-2-3",
+   "title": "Переменные, кэш и типы сборки",
+   "summary": "Язык CMake — set, ${}, списки, if, foreach, message; режим сценария cmake -P; переменные кэша, -D, option и почему значение «залипает»; cmake -L, -U, --fresh; типы сборки Debug, Release, RelWithDebInfo, MinSizeRel и их ключи; пустой тип сборки; стандарт C — CMAKE_C_STANDARD и расширения GNU.",
+   "sources": "Scott C. «Professional CMake: A Practical Guide», 21-е изд. (2025), гл. 6 «Variables», гл. 7 «Flow Control», гл. 15 «Build Type», гл. 16.6 «Compiler And Linker Variables»; документация CMake 4.4 (cmake-language(7), set, option, CMAKE_BUILD_TYPE, CMAKE_C_STANDARD)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n`CMakeLists.txt` — программа на собственном языке CMake. Он маленький и странный: всё в нём — строки.\n\n## Язык на примерах\n\nЯзык удобно пробовать без проекта: `cmake -P файл.cmake` выполняет **сценарий** — команды по порядку, без компилятора и каталога сборки.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nset(name \"stack\")\nset(version 1.2)\nmessage(\"name = ${name}, version = ${version}\")\n\nset(sources main.c stack.c queue.c)       # a list: \"main.c;stack.c;queue.c\"\nmessage(\"sources = ${sources}\")\nlist(LENGTH sources count)\nlist(APPEND sources log.c)\nmessage(\"count was ${count}, now: ${sources}\")\n\nforeach(file IN LISTS sources)\n    message(\"  file: ${file}\")\nendforeach()\n\nif(version VERSION_GREATER_EQUAL 1.0 AND NOT name STREQUAL \"\")\n    message(\"release ${name} ${version}\")\nendif()\n\nset(empty \"\")\nif(empty)\n    message(\"empty is true\")\nelse()\n    message(\"empty is false\")\nendif()\nmessage(\"undefined = [${no_such_variable}]\")\n```"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ cmake -P vars.cmake\nname = stack, version = 1.2\nsources = main.c;stack.c;queue.c\ncount was 3, now: main.c;stack.c;queue.c;log.c\n  file: main.c\n  file: stack.c\n  file: queue.c\n  file: log.c\nrelease stack 1.2\nempty is false\nundefined = []\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nЧто здесь важно:\n\n- `set(имя значение)` — присвоить, `${имя}` — подставить значение. Числа — тоже строки.\n- **Список** — строка, где элементы разделены `;`. `set(x a b c)` даёт `a;b;c`; команды `list(LENGTH …)`, `list(APPEND …)` работают с такими строками.\n- Необъявленная переменная — **пустая строка**, без ошибки. Опечатка в имени переменной молча превращается в пустое место; это частая причина «CMake не видит мой файл».\n- `if` понимает строки по-своему: ложны `\"\"`, `0`, `OFF`, `NO`, `FALSE`, `N`, `IGNORE`, `NOTFOUND` и всё, что кончается на `-NOTFOUND`; `ON`, `YES`, `TRUE`, `Y` и ненулевые числа — истинны. Для сравнений — `STREQUAL`, `EQUAL` (числа), `VERSION_LESS`/`VERSION_GREATER_EQUAL` (версии), `AND`, `OR`, `NOT`.\n- `message(\"…\")` печатает в процессе настройки; `message(STATUS \"…\")` — с префиксом `-- `, как служебные строки CMake; `message(FATAL_ERROR \"…\")` — остановить настройку с ошибкой.\n\n## Переменные кэша и -D\n\nОбычная переменная живёт, пока выполняется `CMakeLists.txt`. Переменная **кэша** записывается в `CMakeCache.txt` и сохраняется между запусками — так пользователь настраивает проект, не трогая файлы. Добавим в проект стека настройки:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\ncmake_minimum_required(VERSION 3.20)\nproject(Stack VERSION 1.2 LANGUAGES C)\n\nset(CMAKE_C_STANDARD 11)\nset(CMAKE_C_STANDARD_REQUIRED ON)\nset(CMAKE_C_EXTENSIONS OFF)\n\noption(STACK_LOGGING \"Print every push\" OFF)\nset(STACK_CAPACITY 100 CACHE STRING \"Maximum number of items\")\nmessage(STATUS \"Stack ${PROJECT_VERSION}: capacity ${STACK_CAPACITY}, logging ${STACK_LOGGING}, build type '${CMAKE_BUILD_TYPE}'\")\n\nadd_library(stack STATIC src/stack.c)\ntarget_include_directories(stack PUBLIC include)\ntarget_compile_definitions(stack PUBLIC STACK_CAPACITY=${STACK_CAPACITY})\nif(STACK_LOGGING)\n    target_compile_definitions(stack PRIVATE STACK_DEBUG)\nendif()\ntarget_compile_options(stack PRIVATE -Wall -Wextra)\n\nadd_executable(program app/main.c)\ntarget_link_libraries(program PRIVATE stack)\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `option(ИМЯ \"описание\" значение)` — переключатель `ON`/`OFF` в кэше.\n- `set(ИМЯ значение CACHE ТИП \"описание\")` — переменная кэша с типом `STRING`, `BOOL`, `PATH`, `FILEPATH`.\n- `-DИМЯ=значение` в команде `cmake` задаёт переменную кэша снаружи.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ cmake -S . -B build -G \"MinGW Makefiles\"\n-- Stack 1.2: capacity 100, logging OFF, build type ''\n$ cmake -S . -B build -DSTACK_LOGGING=ON -DSTACK_CAPACITY=8\n-- Stack 1.2: capacity 8, logging ON, build type ''\n$ cmake -S . -B build\n-- Stack 1.2: capacity 8, logging ON, build type ''\n$ cmake -L build\n-- Cache values\nCMAKE_BUILD_TYPE:STRING=\nCMAKE_GNUtoMS:BOOL=OFF\nCMAKE_INSTALL_PREFIX:PATH=C:/Program Files (x86)/Stack\nSTACK_CAPACITY:STRING=8\nSTACK_LOGGING:BOOL=ON\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nТретий запуск — без `-D`, а значения прежние: они **залипли** в кэше. Это и удобно (не нужно повторять ключи), и коварно:\n\n- `set(… CACHE …)` и `option` задают значение, **только если** его ещё нет в кэше. Поменяли значение по умолчанию в `CMakeLists.txt` — в старом каталоге сборки ничего не изменится.\n- Обычная переменная с тем же именем **закрывает** переменную кэша: `${ИМЯ}` даёт обычную.\n- `set(ИМЯ значение CACHE ТИП \"…\" FORCE)` перезаписывает кэш всегда — но тогда пользователь уже не может задать своё значение через `-D`. Использовать редко.\n\nУбрать значение из кэша — `cmake -U ИМЯ build`; начать настройку с чистого кэша — `cmake --fresh -S . -B build` или удалить каталог сборки. `cmake -L` печатает переменные кэша (с `-LH` — вместе с описаниями), `ccmake` и `cmake-gui` позволяют править их в окне.\n\nКлючи стали другими — это видно у компилятора:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ cmake --build build --verbose\n...\\gcc.exe -DSTACK_CAPACITY=8 -DSTACK_DEBUG @CMakeFiles\\stack.dir\\includes_C.rsp -std=c11 -Wall -Wextra -MD … -c C:\\work\\vars\\src\\stack.c\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Типы сборки\n\nДля make и Ninja тип сборки задают при настройке переменной `CMAKE_BUILD_TYPE`. Встроенных четыре; вот ключи, которые CMake 4.4 даёт gcc (из `CMakeCache.txt`), и размер `program.exe` из этого урока:\n\n| Тип | Ключи (`CMAKE_C_FLAGS_<ТИП>`) | Для чего | Размер |\n|---|---|---|---|\n| `Debug` | `-g` | отладка в gdb | 92 599 |\n| `Release` | `-O3 -DNDEBUG` | выпуск: максимум скорости | 89 807 |\n| `RelWithDebInfo` | `-O2 -g -DNDEBUG` | выпуск с отладочной информацией | 93 297 |\n| `MinSizeRel` | `-Os -DNDEBUG` | выпуск: минимум размера (микроконтроллеры) | 90 319 |\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ cmake -S . -B build-release -G \"MinGW Makefiles\" -DCMAKE_BUILD_TYPE=Release\n$ cmake --build build-release --verbose\n...\\gcc.exe -DSTACK_CAPACITY=100 @CMakeFiles\\program.dir\\includes_C.rsp -O3 -DNDEBUG -std=c11 -MD … -c C:\\work\\vars\\app\\main.c\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n`-DNDEBUG` выключает `assert` (урок о `assert`): в выпускных сборках проверки исчезают. Каждый тип собирают в своём каталоге — `build-debug`, `build-release` — и переключаются между ними без пересборки.\n\n> [!WARNING]\n> **Пустой тип сборки.** Если `CMAKE_BUILD_TYPE` не задан (как в начале урока), CMake не добавляет **никаких** ключей: нет ни `-O`, ни `-g`. Программа собрана без оптимизации и без отладочной информации — плохо и для работы, и для отладчика. Задавайте тип всегда; в проекте можно поставить значение по умолчанию: `if(NOT CMAKE_BUILD_TYPE) set(CMAKE_BUILD_TYPE Release CACHE STRING \"\" FORCE) endif()`.\n\nГенераторы Visual Studio и `Ninja Multi-Config` собирают **все** типы в одном каталоге; тогда тип выбирают не при настройке, а при сборке: `cmake --build build --config Release`. `CMAKE_BUILD_TYPE` им не нужен.\n\n## Стандарт C\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nset(CMAKE_C_STANDARD 11)          # C11\nset(CMAKE_C_STANDARD_REQUIRED ON) # stop if the compiler cannot do C11\nset(CMAKE_C_EXTENSIONS OFF)       # -std=c11, not -std=gnu11\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nБез `CMAKE_C_EXTENSIONS OFF` CMake выбирает диалект с расширениями GNU (`-std=gnu11`): код с расширениями gcc соберётся, а на другом компиляторе — нет. Стандарт можно задать и одной цели: `target_compile_features(stack PUBLIC c_std_11)` — тогда требование передаётся тем, кто использует библиотеку.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Чему равно `${no_such_variable}`, если такой переменной нет?",
+       "code": "",
+       "options": [
+        {
+         "text": "пустой строке, без ошибки",
+         "ok": true
+        },
+        {
+         "text": "ошибке Unknown variable",
+         "ok": false
+        },
+        {
+         "text": "строке NOTFOUND",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Опечатка в имени переменной молча даёт пустое место."
+      },
+      {
+       "q": "Что хранит `set(sources a b c)`?",
+       "code": "",
+       "options": [],
+       "answers": [
+        "a;b;c"
+       ],
+       "explain": "Список — строка с разделителем `;`."
+      },
+      {
+       "q": "После `cmake -DSTACK_CAPACITY=8` в `CMakeLists.txt` поменяли `set(STACK_CAPACITY 100 CACHE STRING \"…\")` на 200. Какое значение будет после следующей настройки в том же каталоге?",
+       "code": "",
+       "options": [
+        {
+         "text": "8: значение уже в кэше, а set(… CACHE) не меняет существующее",
+         "ok": true
+        },
+        {
+         "text": "200",
+         "ok": false
+        },
+        {
+         "text": "100",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Помогают `-U STACK_CAPACITY`, `--fresh` или новый каталог сборки."
+      },
+      {
+       "q": "Какие ключи добавит CMake к gcc, если `CMAKE_BUILD_TYPE` не задан?",
+       "code": "",
+       "options": [
+        {
+         "text": "никаких: ни -O, ни -g",
+         "ok": true
+        },
+        {
+         "text": "-O2 -g",
+         "ok": false
+        },
+        {
+         "text": "-O3 -DNDEBUG",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Тип сборки стоит задавать всегда."
+      },
+      {
+       "q": "Что делает `set(CMAKE_C_EXTENSIONS OFF)` при стандарте 11?",
+       "code": "",
+       "options": [
+        {
+         "text": "CMake передаёт -std=c11 вместо -std=gnu11",
+         "ok": true
+        },
+        {
+         "text": "выключает все предупреждения",
+         "ok": false
+        },
+        {
+         "text": "запрещает расширение .c",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-2-5",
+     "title": "Упражнение T2-5. Кэш между запусками",
+     "text": "Модель обычных переменных и кэша. Вход — команды, разделённые словом `run` (новый запуск `cmake`; первый запуск начинается сам):\n\n- `-D ИМЯ=ЗНАЧЕНИЕ` — ключ командной строки: записать в кэш, заменив прежнее;\n- `set ИМЯ ЗНАЧЕНИЕ` — обычная переменная;\n- `unset ИМЯ` — убрать обычную переменную;\n- `cache ИМЯ ЗНАЧЕНИЕ` и `option ИМЯ ЗНАЧЕНИЕ` — записать в кэш, **только если** такого имени в кэше нет;\n- `force ИМЯ ЗНАЧЕНИЕ` — записать в кэш всегда (`CACHE … FORCE`);\n- `print ИМЯ` — напечатать `ИМЯ = значение`: обычная переменная, если она есть, иначе значение из кэша, иначе пусто.\n\nОбычные переменные живут только в своём запуске, кэш — всё время. В конце напечатайте `cache:` и содержимое кэша в порядке появления имён, по строке `ИМЯ=ЗНАЧЕНИЕ` (как `cmake -L`). Значения — без пробелов.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_VARS 16\n\nstruct var {\n    char name[24];\n    char value[24];\n    int defined;\n};\n\nstatic struct var normal[MAX_VARS];   /* variables of the current run */\nstatic struct var cache[MAX_VARS];    /* CMakeCache.txt */\n\n/* Finds name in table, adding an undefined entry if needed. */\nstatic struct var *lookup(struct var *table, const char *name)\n{\n    int i;\n\n    for (i = 0; i < MAX_VARS && table[i].name[0] != '\\0'; i++) {\n        if (strcmp(table[i].name, name) == 0) {\n            return &table[i];\n        }\n    }\n    if (i == MAX_VARS) {\n        return &table[MAX_VARS - 1];\n    }\n    snprintf(table[i].name, sizeof table[i].name, \"%s\", name);\n    return &table[i];\n}\n\nint main(void)\n{\n    char cmd[16], name[24], value[24];\n\n    while (scanf(\"%15s\", cmd) == 1) {\n        (void)name;\n        (void)value;\n    }\n    printf(\"cache:\\n\");\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_VARS 16\n\nstruct var {\n    char name[24];\n    char value[24];\n    int defined;\n};\n\nstatic struct var normal[MAX_VARS];   /* variables of the current run */\nstatic struct var cache[MAX_VARS];    /* CMakeCache.txt */\n\n/* Finds name in table, adding an undefined entry if needed. */\nstatic struct var *lookup(struct var *table, const char *name)\n{\n    int i;\n\n    for (i = 0; i < MAX_VARS && table[i].name[0] != '\\0'; i++) {\n        if (strcmp(table[i].name, name) == 0) {\n            return &table[i];\n        }\n    }\n    if (i == MAX_VARS) {\n        return &table[MAX_VARS - 1];\n    }\n    snprintf(table[i].name, sizeof table[i].name, \"%s\", name);\n    return &table[i];\n}\n\nstatic void assign(struct var *v, const char *value)\n{\n    snprintf(v->value, sizeof v->value, \"%s\", value);\n    v->defined = 1;\n}\n\nint main(void)\n{\n    char cmd[16], name[24], value[24], arg[48];\n    int i;\n\n    while (scanf(\"%15s\", cmd) == 1) {\n        if (strcmp(cmd, \"run\") == 0) {\n            memset(normal, 0, sizeof normal);          /* a new cmake process */\n        } else if (strcmp(cmd, \"-D\") == 0 && scanf(\"%47s\", arg) == 1) {\n            char *eq = strchr(arg, '=');\n\n            if (eq != NULL) {\n                *eq = '\\0';\n                assign(lookup(cache, arg), eq + 1);\n            }\n        } else if (strcmp(cmd, \"unset\") == 0 && scanf(\"%23s\", name) == 1) {\n            lookup(normal, name)->defined = 0;\n        } else if (strcmp(cmd, \"print\") == 0 && scanf(\"%23s\", name) == 1) {\n            struct var *n = lookup(normal, name);\n            struct var *c = lookup(cache, name);\n\n            printf(\"%s = %s\\n\", name, n->defined ? n->value : c->defined ? c->value : \"\");\n        } else if (scanf(\"%23s %23s\", name, value) == 2) {\n            if (strcmp(cmd, \"set\") == 0) {\n                assign(lookup(normal, name), value);\n            } else if (strcmp(cmd, \"force\") == 0) {\n                assign(lookup(cache, name), value);\n            } else if (strcmp(cmd, \"cache\") == 0 || strcmp(cmd, \"option\") == 0) {\n                struct var *c = lookup(cache, name);\n\n                if (!c->defined) {\n                    assign(c, value);\n                }\n            }\n        }\n    }\n    printf(\"cache:\\n\");\n    for (i = 0; i < MAX_VARS && cache[i].name[0] != '\\0'; i++) {\n        if (cache[i].defined) {\n            printf(\"%s=%s\\n\", cache[i].name, cache[i].value);\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "option LOGGING OFF cache CAP 100 print CAP run -D CAP=8 -D LOGGING=ON option LOGGING OFF cache CAP 100 print CAP print LOGGING run option LOGGING OFF cache CAP 200 print CAP\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "CAP = 100\nCAP = 8\nLOGGING = ON\nCAP = 8\ncache:\nLOGGING=ON\nCAP=8\n"
+      },
+      {
+       "stdin": "cache MODE fast set MODE slow print MODE unset MODE print MODE run print MODE force MODE safe print MODE -D MODE=user run force MODE safe print MODE\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "MODE = slow\nMODE = fast\nMODE = fast\nMODE = safe\nMODE = safe\ncache:\nMODE=safe\n"
+      },
+      {
+       "stdin": "print NOTHING set A 1 run print A\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "NOTHING =\nA =\ncache:\n"
+      }
+     ],
+     "hints": [
+      "Две таблицы: обычные переменные (очищаются на `run`) и кэш (не очищается). `print` смотрит сначала в обычные, потом в кэш. Первый тест повторяет листинг урока: после `-D` значения залипают."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-2-6",
+     "title": "Упражнение T2-6. Строка вызова gcc",
+     "text": "Соберите команду, которой CMake компилирует файл, в том порядке, что в листингах урока. Вход — пары `ключ значение`:\n\n- `type ТИП` — `CMAKE_BUILD_TYPE` (`Debug`, `Release`, `RelWithDebInfo`, `MinSizeRel` в любом регистре букв; другое или `-` — без ключей);\n- `std ЧИСЛО` — `CMAKE_C_STANDARD` (`-` — не задан), `ext ON|OFF` — `CMAKE_C_EXTENSIONS` (по умолчанию `ON`);\n- `def МАКРОС`, `inc КАТАЛОГ`, `opt КЛЮЧ` — по одному на пару, может быть несколько;\n- `file ФАЙЛ` — что компилировать.\n\nПорядок: `gcc`, все `-DМАКРОС`, все `-IКАТАЛОГ`, ключи типа сборки, `-std=c11` или `-std=gnu11` (если стандарт задан), ключи `opt`, `-c ФАЙЛ` — через один пробел. Ключи типов: `Debug` — `-g`, `Release` — `-O3 -DNDEBUG`, `RelWithDebInfo` — `-O2 -g -DNDEBUG`, `MinSizeRel` — `-Os -DNDEBUG`. Ключи `-MD …` для зависимостей не печатайте.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n#include <ctype.h>\n\nint main(void)\n{\n    char key[8], value[48];\n\n    while (scanf(\"%7s %47s\", key, value) == 2) {\n    }\n    printf(\"gcc\\n\");\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n#include <ctype.h>\n\n#define MAX_ITEMS 8\n\n/* Flags of a build type, like CMAKE_C_FLAGS_<CONFIG>; the name is compared without case. */\nstatic const char *config_flags(const char *type)\n{\n    static const char *const table[][2] = {\n        { \"DEBUG\", \"-g\" },\n        { \"RELEASE\", \"-O3 -DNDEBUG\" },\n        { \"RELWITHDEBINFO\", \"-O2 -g -DNDEBUG\" },\n        { \"MINSIZEREL\", \"-Os -DNDEBUG\" },\n    };\n    char upper[32];\n    size_t i;\n\n    for (i = 0; type[i] != '\\0' && i < sizeof upper - 1; i++) {\n        upper[i] = (char)toupper((unsigned char)type[i]);\n    }\n    upper[i] = '\\0';\n    for (i = 0; i < sizeof table / sizeof table[0]; i++) {\n        if (strcmp(table[i][0], upper) == 0) {\n            return table[i][1];\n        }\n    }\n    return \"\";\n}\n\nint main(void)\n{\n    char key[8], value[48];\n    char defs[MAX_ITEMS][48], incs[MAX_ITEMS][48], opts[MAX_ITEMS][48];\n    int ndefs = 0, nincs = 0, nopts = 0, i;\n    char type[32] = \"-\", std[8] = \"-\", file[48] = \"\";\n    int extensions = 1;\n    const char *flags;\n\n    while (scanf(\"%7s %47s\", key, value) == 2) {\n        if (strcmp(key, \"type\") == 0) {\n            snprintf(type, sizeof type, \"%s\", value);\n        } else if (strcmp(key, \"std\") == 0) {\n            snprintf(std, sizeof std, \"%s\", value);\n        } else if (strcmp(key, \"ext\") == 0) {\n            extensions = strcmp(value, \"OFF\") != 0;\n        } else if (strcmp(key, \"def\") == 0 && ndefs < MAX_ITEMS) {\n            snprintf(defs[ndefs++], sizeof defs[0], \"%s\", value);\n        } else if (strcmp(key, \"inc\") == 0 && nincs < MAX_ITEMS) {\n            snprintf(incs[nincs++], sizeof incs[0], \"%s\", value);\n        } else if (strcmp(key, \"opt\") == 0 && nopts < MAX_ITEMS) {\n            snprintf(opts[nopts++], sizeof opts[0], \"%s\", value);\n        } else if (strcmp(key, \"file\") == 0) {\n            snprintf(file, sizeof file, \"%s\", value);\n        }\n    }\n    printf(\"gcc\");\n    for (i = 0; i < ndefs; i++) {\n        printf(\" -D%s\", defs[i]);\n    }\n    for (i = 0; i < nincs; i++) {\n        printf(\" -I%s\", incs[i]);\n    }\n    flags = config_flags(type);\n    if (flags[0] != '\\0') {\n        printf(\" %s\", flags);\n    }\n    if (strcmp(std, \"-\") != 0) {\n        printf(\" -std=%s%s\", extensions ? \"gnu\" : \"c\", std);\n    }\n    for (i = 0; i < nopts; i++) {\n        printf(\" %s\", opts[i]);\n    }\n    printf(\" -c %s\\n\", file);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "type Release std 11 ext OFF def STACK_CAPACITY=100 inc include file app/main.c\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "gcc -DSTACK_CAPACITY=100 -Iinclude -O3 -DNDEBUG -std=c11 -c app/main.c\n"
+      },
+      {
+       "stdin": "type - std 11 ext OFF def STACK_CAPACITY=8 def STACK_DEBUG inc include opt -Wall opt -Wextra file src/stack.c\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "gcc -DSTACK_CAPACITY=8 -DSTACK_DEBUG -Iinclude -std=c11 -Wall -Wextra -c src/stack.c\n"
+      },
+      {
+       "stdin": "type relwithdebinfo std 99 file x.c\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "gcc -O2 -g -DNDEBUG -std=gnu99 -c x.c\n"
+      },
+      {
+       "stdin": "type Profile std - opt -pg file y.c\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "gcc -pg -c y.c\n"
+      }
+     ],
+     "hints": [
+      "Ключи типа сборки удобно держать в таблице, а имя типа перед сравнением перевести в верхний регистр (`toupper`) — так поступает и CMake. Первые два теста повторяют листинги урока (без ключей `-MD` и без файла ответов с `-I`)."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "tool-2-4": {
+   "id": "tool-2-4",
+   "title": "Тесты и установка",
+   "summary": "enable_testing и add_test; CTest — запуск, отчёт, --output-on-failure, выбор тестов -R, -E, -L, -N; когда тест прошёл — код возврата, PASS_REGULAR_EXPRESSION, WILL_FAIL; метки; install(TARGETS) и install(FILES); cmake --install --prefix; что куда кладётся; Up-to-date; пакеты CPack.",
+   "sources": "Scott C. «Professional CMake: A Practical Guide», 21-е изд. (2025), гл. 5 «Basic Testing And Deployment» (5.1–5.3), гл. 27 «Testing Fundamentals» (27.3–27.4); документация CMake 4.4 (ctest(1), add_test, install)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nПрограмму мало собрать — её нужно проверить и отдать пользователю. Для этого в CMake есть **CTest** (запуск тестов) и команда `install` (раскладка готовых файлов).\n\n## Тесты\n\nТест для CTest — это любая **программа**: код возврата 0 — прошёл, другой — не прошёл. Отдельная библиотека для тестов не нужна (хотя с ней удобнее). Напишем программу `tests/test_stack.c`, которая по первому аргументу выполняет одну проверку стека:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <string.h>\n#include \"stack.h\"\n\n/* Runs one check chosen by the first argument; exit code 0 means \"passed\". */\nint main(int argc, char *argv[])\n{\n    if (argc < 2) {\n        return 2;\n    }\n    if (strcmp(argv[1], \"push_pop\") == 0) {\n        stack_push(7);\n        return stack_pop() == 7 ? 0 : 1;\n    }\n    if (strcmp(argv[1], \"size\") == 0) {\n        stack_push(1);\n        stack_push(2);\n        printf(\"size is %d\\n\", stack_size());\n        return 0;\n    }\n    if (strcmp(argv[1], \"underflow\") == 0) {\n        return stack_size() == 0 ? 1 : 0;   /* fails on purpose: an empty stack */\n    }\n    return 2;\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nВ `CMakeLists.txt` к библиотеке и программе из прошлых уроков добавим:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nenable_testing()\nadd_executable(test_stack tests/test_stack.c)\ntarget_link_libraries(test_stack PRIVATE stack)\n\nadd_test(NAME push_pop COMMAND test_stack push_pop)\nadd_test(NAME size COMMAND test_stack size)\nset_tests_properties(size PROPERTIES PASS_REGULAR_EXPRESSION \"size is 2\")\nadd_test(NAME underflow COMMAND test_stack underflow)\nadd_test(NAME program_runs COMMAND program)\nset_tests_properties(push_pop size PROPERTIES LABELS \"unit\")\nset_tests_properties(program_runs PROPERTIES LABELS \"smoke\")\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `enable_testing()` — включить CTest; без неё `add_test` молча ничего не делает.\n- `add_test(NAME имя COMMAND цель аргументы…)` — тест. Если команда — имя цели, CMake подставит путь к собранной программе.\n- Тест `program_runs` проверяет только, что программа запускается и завершается с кодом 0 (*smoke test*, «дымовой» тест).\n\nСначала собрать, потом запустить тесты:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ ctest --test-dir build\nTest project C:/work/tests/build\n    Start 1: push_pop\n1/4 Test #1: push_pop .........................   Passed    0.05 sec\n    Start 2: size\n2/4 Test #2: size .............................   Passed    0.02 sec\n    Start 3: underflow\n3/4 Test #3: underflow ........................***Failed    0.02 sec\n    Start 4: program_runs\n4/4 Test #4: program_runs .....................   Passed    0.05 sec\n\n75% tests passed, 1 tests failed out of 4\n\nLabel Time Summary:\nsmoke    =   0.05 sec*proc (1 test)\nunit     =   0.07 sec*proc (2 tests)\n\nTotal Test time (real) =   0.16 sec\n\nThe following tests FAILED:\n\t  3 - underflow (Failed)\nErrors while running CTest\nOutput from these tests are in: C:/work/tests/build/Testing/Temporary/LastTest.log\nUse \"--rerun-failed --output-on-failure\" to re-run the failed cases verbosely.\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nКод возврата самого `ctest` — не 0, если хоть один тест не прошёл. На этом строится непрерывная интеграция: сервер после каждого коммита собирает проект, запускает `ctest` и отмечает коммит красным при ошибке.\n\n## Когда тест прошёл\n\n| Свойство теста | Тест прошёл, если |\n|---|---|\n| ничего | код возврата 0 |\n| `PASS_REGULAR_EXPRESSION \"…\"` | вывод содержит совпадение с выражением (код возврата не важен) |\n| `FAIL_REGULAR_EXPRESSION \"…\"` | вывод **не** содержит совпадения (и выполнены остальные условия) |\n| `WILL_FAIL TRUE` | результат обычных правил **переворачивается**: ожидается, что тест не пройдёт |\n\n`WILL_FAIL` нужен для проверок «программа обязана отказать»: неверные аргументы, переполнение. Отметим так `underflow`:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nset_tests_properties(underflow PROPERTIES WILL_FAIL TRUE)\n```"
+    },
+    {
+     "type": "md",
+     "text": "```text\n3/4 Test #3: underflow ........................   Passed    0.02 sec\n100% tests passed out of 4\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nЕщё полезные свойства: `TIMEOUT 5` — считать тест не прошедшим, если он работает дольше 5 секунд (зависшая программа иначе остановит всю проверку); `WORKING_DIRECTORY` — в каком каталоге запускать; `ENVIRONMENT` — переменные окружения.\n\n## Выбор тестов\n\n| Ключ | Что делает |\n|---|---|\n| `-R выражение` | только тесты, имена которых подходят под выражение |\n| `-E выражение` | кроме этих |\n| `-L метка` | только тесты с меткой (`LABELS`) |\n| `-N` | не запускать, только перечислить |\n| `--output-on-failure` | напечатать вывод тестов, которые не прошли |\n| `--rerun-failed` | повторить только упавшие в прошлый раз |\n| `-j 4` | запускать 4 теста одновременно |\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ ctest --test-dir build -L unit\nTest project C:/work/tests/build\n    Start 1: push_pop\n1/2 Test #1: push_pop .........................   Passed    0.02 sec\n    Start 2: size\n2/2 Test #2: size .............................   Passed    0.02 sec\n\n100% tests passed out of 2\n...\n$ ctest --test-dir build -N\nTest project C:/work/tests/build\n  Test #1: push_pop\n  Test #2: size\n  Test #3: underflow\n  Test #4: program_runs\n\nTotal Tests: 4\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nНомер теста (`#3`) не меняется от выбора: это его место в `CMakeLists.txt`. Метками обычно разделяют быстрые модульные тесты (`unit`) и долгие (`slow`, `integration`): первые запускают после каждой правки, вторые — перед выпуском.\n\n## Установка\n\nСобранные файлы лежат в каталоге сборки вперемешку со служебными. **Установка** раскладывает нужное по стандартным каталогам: программы — в `bin`, библиотеки — в `lib`, заголовки — в `include`.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\ninstall(TARGETS program stack)\ninstall(FILES include/stack.h DESTINATION include)\n```"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ cmake --install build --prefix install\n-- Install configuration: \"\"\n-- Installing: C:/work/tests/install/bin/program.exe\n-- Installing: C:/work/tests/install/lib/libstack.a\n-- Installing: C:/work/tests/install/include/stack.h\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `install(TARGETS …)` сам знает, куда что класть: программа — `bin`, статическая библиотека — `lib`. Для DLL в Windows — два файла: сама `libstack.dll` в `bin` (её ищут рядом с программой) и библиотека импорта `libstack.dll.a` в `lib`.\n- `--prefix` — куда устанавливать. Без него — в `CMAKE_INSTALL_PREFIX` из кэша; в Windows это `C:/Program Files (x86)/Stack` (нужны права администратора), в Linux — `/usr/local`.\n- Повторная установка без изменений печатает `-- Up-to-date:` вместо `-- Installing:` и файлы не переписывает.\n\nЕсли библиотека устанавливается вместе с заголовками, каталог `include` в `target_include_directories` пишут через **выражения-генераторы**: при сборке — путь в исходниках, после установки — путь относительно места установки:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\ntarget_include_directories(stack PUBLIC\n    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>\n    $<INSTALL_INTERFACE:include>\n)\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nВыражение вида `$<…>` вычисляется не при чтении `CMakeLists.txt`, а при генерации файлов сборки, отдельно для каждой цели и типа сборки.\n\n## Пакеты\n\nИз того же описания установки **CPack** (поставляется с CMake) делает архивы и установщики. В конец `CMakeLists.txt` добавляют `include(CPack)`, настраивают и собирают проект, а затем в каталоге сборки:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ cpack -G ZIP\nCPack: Create package using ZIP\nCPack: Install projects\nCPack: - Run preinstall target for: Stack\nCPack: - Install project: Stack []\nCPack: Create package\nCPack: - package: C:/work/tests/build/Stack-1.2-win32.zip generated.\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nВ архиве — те же `bin`, `lib`, `include`, что при установке. Версия в имени берётся из `project(… VERSION 1.2)`, а `win32` — потому что gcc из MinGW собирает 32-битные программы.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Когда CTest считает обычный тест (без свойств) прошедшим?",
+       "code": "",
+       "options": [
+        {
+         "text": "когда программа завершилась с кодом 0",
+         "ok": true
+        },
+        {
+         "text": "когда программа ничего не напечатала",
+         "ok": false
+        },
+        {
+         "text": "когда в выводе есть слово Passed",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Тест — это любая программа."
+      },
+      {
+       "q": "У теста есть `PASS_REGULAR_EXPRESSION \"size is 2\"`, программа печатает `size is 2` и возвращает 1. Тест прошёл?",
+       "code": "",
+       "options": [
+        {
+         "text": "да: при этом свойстве важен вывод, а не код возврата",
+         "ok": true
+        },
+        {
+         "text": "нет: код возврата не 0",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Именно поэтому такое свойство ставят осознанно."
+      },
+      {
+       "q": "Что значит `WILL_FAIL TRUE`?",
+       "code": "",
+       "options": [
+        {
+         "text": "ожидается, что тест не пройдёт по обычным правилам; тогда он считается прошедшим",
+         "ok": true
+        },
+        {
+         "text": "тест пропускается",
+         "ok": false
+        },
+        {
+         "text": "тест повторяется до первой удачи",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Так проверяют, что программа отказывает на неверных данных."
+      },
+      {
+       "q": "Какой ключ ctest только перечисляет тесты, не запуская их?",
+       "code": "",
+       "options": [
+        {
+         "text": "-N",
+         "ok": true
+        },
+        {
+         "text": "-L",
+         "ok": false
+        },
+        {
+         "text": "-R",
+         "ok": false
+        },
+        {
+         "text": "-E",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Куда `install(TARGETS …)` кладёт DLL в Windows?",
+       "code": "",
+       "options": [
+        {
+         "text": "саму DLL — в bin, библиотеку импорта .dll.a — в lib",
+         "ok": true
+        },
+        {
+         "text": "обе — в lib",
+         "ok": false
+        },
+        {
+         "text": "обе — в bin",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "DLL ищут рядом с программой."
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-2-7",
+     "title": "Упражнение T2-7. Отчёт CTest",
+     "text": "Повторите отчёт `ctest` (без времён и без сводки по меткам). Вход — сначала ключи выбора (`-R ПОДСТРОКА`, `-E ПОДСТРОКА`, `-L МЕТКА`, каждый не больше одного раза; в модели выражение — просто подстрока имени), затем тесты в порядке объявления:\n\n`test ИМЯ КОД ВЫВОД [will_fail] [regex=ПОДСТРОКА] [label=МЕТКА] ;`\n\nТест прошёл, если: при `regex` — вывод содержит подстроку; иначе — код равен 0. Затем `will_fail` переворачивает результат. Тест выбран, если его имя содержит подстроку `-R` (если задан), не содержит подстроки `-E` (если задан) и у него есть метка `-L` (если задан).\n\nВывод: `Test project build`; для каждого выбранного — `    Start K: ИМЯ` и `I/N Test #K: ИМЯ …` с результатом `   Passed` или `***Failed` (`K` — номер в объявлении, `I/N` — номер среди выбранных и их число; тестов меньше 10). Имя дополняется пробелом и точками до ширины `max(30, длина самого длинного имени среди выбранных) + 4`. Затем пустая строка и `P% tests passed out of N` (если упавших нет) или `P% tests passed, F tests failed out of N` (P — процент, округлённый до целого) и после пустой строки `The following tests FAILED:` со строками `\\t%3d - ИМЯ (Failed)`. Если не выбран ни один тест — после первой строки `No tests were found!!!`.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_TESTS 9\n\nstruct test {\n    char name[40];\n    int code;               /* exit code of the test program */\n    char output[40];\n    int will_fail;\n    char regex[40];         /* \"\" if there is no PASS_REGULAR_EXPRESSION */\n    char label[16];\n};\n\nstatic struct test tests[MAX_TESTS];\nstatic int ntests;\nstatic char include_re[40], exclude_re[40], only_label[16];\n\n/* Reads \"-R pop -L unit test push_pop 0 ok label=unit ; test size 0 size_is_2 regex=is_2 ;\". */\nstatic void read_tests(void)\n{\n    char tok[48];\n    struct test *t = NULL;\n\n    while (scanf(\"%47s\", tok) == 1) {\n        if (strcmp(tok, \"-R\") == 0) {\n            if (scanf(\"%39s\", include_re) != 1) {\n                return;\n            }\n        } else if (strcmp(tok, \"-E\") == 0) {\n            if (scanf(\"%39s\", exclude_re) != 1) {\n                return;\n            }\n        } else if (strcmp(tok, \"-L\") == 0) {\n            if (scanf(\"%15s\", only_label) != 1) {\n                return;\n            }\n        } else if (strcmp(tok, \"test\") == 0 && ntests < MAX_TESTS) {\n            t = &tests[ntests++];\n            if (scanf(\"%39s %d %39s\", t->name, &t->code, t->output) != 3) {\n                ntests--;\n                return;\n            }\n        } else if (t != NULL && strcmp(tok, \"will_fail\") == 0) {\n            t->will_fail = 1;\n        } else if (t != NULL && strncmp(tok, \"regex=\", 6) == 0) {\n            snprintf(t->regex, sizeof t->regex, \"%s\", tok + 6);\n        } else if (t != NULL && strncmp(tok, \"label=\", 6) == 0) {\n            snprintf(t->label, sizeof t->label, \"%s\", tok + 6);\n        } else if (strcmp(tok, \";\") == 0) {\n            t = NULL;\n        }\n    }\n}\n\nint main(void)\n{\n    read_tests();\n    printf(\"Test project build\\n\");\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_TESTS 9\n\nstruct test {\n    char name[40];\n    int code;               /* exit code of the test program */\n    char output[40];\n    int will_fail;\n    char regex[40];         /* \"\" if there is no PASS_REGULAR_EXPRESSION */\n    char label[16];\n};\n\nstatic struct test tests[MAX_TESTS];\nstatic int ntests;\nstatic char include_re[40], exclude_re[40], only_label[16];\n\n/* Reads \"-R pop -L unit test push_pop 0 ok label=unit ; test size 0 size_is_2 regex=is_2 ;\". */\nstatic void read_tests(void)\n{\n    char tok[48];\n    struct test *t = NULL;\n\n    while (scanf(\"%47s\", tok) == 1) {\n        if (strcmp(tok, \"-R\") == 0) {\n            if (scanf(\"%39s\", include_re) != 1) {\n                return;\n            }\n        } else if (strcmp(tok, \"-E\") == 0) {\n            if (scanf(\"%39s\", exclude_re) != 1) {\n                return;\n            }\n        } else if (strcmp(tok, \"-L\") == 0) {\n            if (scanf(\"%15s\", only_label) != 1) {\n                return;\n            }\n        } else if (strcmp(tok, \"test\") == 0 && ntests < MAX_TESTS) {\n            t = &tests[ntests++];\n            if (scanf(\"%39s %d %39s\", t->name, &t->code, t->output) != 3) {\n                ntests--;\n                return;\n            }\n        } else if (t != NULL && strcmp(tok, \"will_fail\") == 0) {\n            t->will_fail = 1;\n        } else if (t != NULL && strncmp(tok, \"regex=\", 6) == 0) {\n            snprintf(t->regex, sizeof t->regex, \"%s\", tok + 6);\n        } else if (t != NULL && strncmp(tok, \"label=\", 6) == 0) {\n            snprintf(t->label, sizeof t->label, \"%s\", tok + 6);\n        } else if (strcmp(tok, \";\") == 0) {\n            t = NULL;\n        }\n    }\n}\n\nstatic int selected(const struct test *t)\n{\n    if (include_re[0] != '\\0' && strstr(t->name, include_re) == NULL) {\n        return 0;\n    }\n    if (exclude_re[0] != '\\0' && strstr(t->name, exclude_re) != NULL) {\n        return 0;\n    }\n    return only_label[0] == '\\0' || strcmp(t->label, only_label) == 0;\n}\n\nstatic int passed(const struct test *t)\n{\n    int ok = t->regex[0] != '\\0' ? strstr(t->output, t->regex) != NULL : t->code == 0;\n\n    return t->will_fail ? !ok : ok;\n}\n\nint main(void)\n{\n    int chosen[MAX_TESTS], nchosen = 0, nfailed = 0;\n    int width = 30, i, j;\n\n    read_tests();\n    printf(\"Test project build\\n\");\n    for (i = 0; i < ntests; i++) {\n        if (selected(&tests[i])) {\n            int len = (int)strlen(tests[i].name);\n\n            chosen[nchosen++] = i;\n            if (len > width) {\n                width = len;\n            }\n        }\n    }\n    if (nchosen == 0) {\n        printf(\"No tests were found!!!\\n\");\n        return 0;\n    }\n    width += 4;\n    for (i = 0; i < nchosen; i++) {\n        const struct test *t = &tests[chosen[i]];\n        int dots = width - (int)strlen(t->name) - 1;\n\n        printf(\"    Start %d: %s\\n\", chosen[i] + 1, t->name);\n        printf(\"%d/%d Test #%d: %s \", i + 1, nchosen, chosen[i] + 1, t->name);\n        for (j = 0; j < dots; j++) {\n            putchar('.');\n        }\n        if (passed(t)) {\n            printf(\"   Passed\\n\");\n        } else {\n            printf(\"***Failed\\n\");\n            nfailed++;\n        }\n    }\n    printf(\"\\n\");\n    if (nfailed == 0) {\n        printf(\"100%% tests passed out of %d\\n\", nchosen);\n        return 0;\n    }\n    printf(\"%d%% tests passed, %d tests failed out of %d\\n\",\n           (int)(100.0 * (nchosen - nfailed) / nchosen + 0.5), nfailed, nchosen);\n    printf(\"\\nThe following tests FAILED:\\n\");\n    for (i = 0; i < nchosen; i++) {\n        if (!passed(&tests[chosen[i]])) {\n            printf(\"\\t%3d - %s (Failed)\\n\", chosen[i] + 1, tests[chosen[i]].name);\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "test push_pop 0 - label=unit ; test size 0 size_is_2 regex=size_is_2 label=unit ; test underflow 1 - ; test program_runs 0 top_3 label=smoke ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "Test project build\n    Start 1: push_pop\n1/4 Test #1: push_pop .........................   Passed\n    Start 2: size\n2/4 Test #2: size .............................   Passed\n    Start 3: underflow\n3/4 Test #3: underflow ........................***Failed\n    Start 4: program_runs\n4/4 Test #4: program_runs .....................   Passed\n\n75% tests passed, 1 tests failed out of 4\n\nThe following tests FAILED:\n\t  3 - underflow (Failed)\n"
+      },
+      {
+       "stdin": "-L unit test push_pop 0 - label=unit ; test size 0 size_is_2 regex=size_is_2 label=unit ; test underflow 1 - will_fail ; test program_runs 0 top_3 label=smoke ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "Test project build\n    Start 1: push_pop\n1/2 Test #1: push_pop .........................   Passed\n    Start 2: size\n2/2 Test #2: size .............................   Passed\n\n100% tests passed out of 2\n"
+      },
+      {
+       "stdin": "-E slow test a 0 - ; test a_rather_long_test_name_here 3 - ; test slow_io 0 - ; test b 1 crash regex=ok ; test c 0 ok regex=ok will_fail ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "Test project build\n    Start 1: a\n1/4 Test #1: a ................................   Passed\n    Start 2: a_rather_long_test_name_here\n2/4 Test #2: a_rather_long_test_name_here .....***Failed\n    Start 4: b\n3/4 Test #4: b ................................***Failed\n    Start 5: c\n4/4 Test #5: c ................................***Failed\n\n25% tests passed, 3 tests failed out of 4\n\nThe following tests FAILED:\n\t  2 - a_rather_long_test_name_here (Failed)\n\t  4 - b (Failed)\n\t  5 - c (Failed)\n"
+      },
+      {
+       "stdin": "-R net test push_pop 0 - ;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "Test project build\nNo tests were found!!!\n"
+      }
+     ],
+     "hints": [
+      "Сначала отберите тесты и найдите длину самого длинного имени среди отобранных — от неё зависит ширина. Точек — `ширина − длина имени − 1` (один знак уходит на пробел после имени). Процент — `(int)(100.0 * прошло / всего + 0.5)`. Первый тест — настоящий вывод CTest из урока без времён."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-2-8",
+     "title": "Упражнение T2-8. Что установит cmake --install",
+     "text": "Модель `cmake --install` для Windows. Вход:\n\n- `prefix КАТАЛОГ` и `config ТИП` (тип может быть `-` — пустой);\n- цели и файлы в порядке команд `install`: `exe ИМЯ`, `static ИМЯ`, `shared ИМЯ`, `header ПУТЬ` (заголовок из `include/…`; устанавливается в `include` под своим именем без каталогов);\n- в конце — сколько раз запускается установка: `runs N`.\n\nКуда: программа — `bin/ИМЯ.exe`; статическая библиотека — `lib/libИМЯ.a`; динамическая — сначала `lib/libИМЯ.dll.a`, затем `bin/libИМЯ.dll`. Каждый запуск начинается со строки `-- Install configuration: \"ТИП\"` (для `-` — пустые кавычки), затем по строке на файл: `-- Installing: ПРЕФИКС/путь` при первом запуске и `-- Up-to-date: ПРЕФИКС/путь` при следующих.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char tok[16], arg[64], prefix[64] = \"install\", config[24] = \"-\";\n\n    while (scanf(\"%15s %63s\", tok, arg) == 2) {\n        if (strcmp(tok, \"prefix\") == 0) {\n            snprintf(prefix, sizeof prefix, \"%s\", arg);\n        } else if (strcmp(tok, \"config\") == 0) {\n            snprintf(config, sizeof config, \"%s\", arg);\n        }\n    }\n    printf(\"-- Install configuration: \\\"\\\"\\n\");\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_FILES 16\n\nint main(void)\n{\n    char tok[16], arg[64], prefix[64] = \"install\", config[24] = \"-\";\n    char files[MAX_FILES][80];\n    int nfiles = 0, runs = 1, r, i;\n\n    while (scanf(\"%15s %63s\", tok, arg) == 2 && nfiles < MAX_FILES - 1) {\n        if (strcmp(tok, \"prefix\") == 0) {\n            snprintf(prefix, sizeof prefix, \"%s\", arg);\n        } else if (strcmp(tok, \"config\") == 0) {\n            snprintf(config, sizeof config, \"%s\", arg);\n        } else if (strcmp(tok, \"runs\") == 0) {\n            sscanf(arg, \"%d\", &runs);\n        } else if (strcmp(tok, \"exe\") == 0) {\n            snprintf(files[nfiles++], sizeof files[0], \"bin/%s.exe\", arg);\n        } else if (strcmp(tok, \"static\") == 0) {\n            snprintf(files[nfiles++], sizeof files[0], \"lib/lib%s.a\", arg);\n        } else if (strcmp(tok, \"shared\") == 0) {\n            snprintf(files[nfiles++], sizeof files[0], \"lib/lib%s.dll.a\", arg);\n            snprintf(files[nfiles++], sizeof files[0], \"bin/lib%s.dll\", arg);\n        } else if (strcmp(tok, \"header\") == 0) {\n            const char *base = strrchr(arg, '/');\n\n            snprintf(files[nfiles++], sizeof files[0], \"include/%s\", base != NULL ? base + 1 : arg);\n        }\n    }\n    for (r = 0; r < runs; r++) {\n        printf(\"-- Install configuration: \\\"%s\\\"\\n\", strcmp(config, \"-\") == 0 ? \"\" : config);\n        for (i = 0; i < nfiles; i++) {\n            printf(\"-- %s: %s/%s\\n\", r == 0 ? \"Installing\" : \"Up-to-date\", prefix, files[i]);\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "prefix C:/work/tests/install config - exe program static stack header include/stack.h runs 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "-- Install configuration: \"\"\n-- Installing: C:/work/tests/install/bin/program.exe\n-- Installing: C:/work/tests/install/lib/libstack.a\n-- Installing: C:/work/tests/install/include/stack.h\n"
+      },
+      {
+       "stdin": "prefix C:/work/tests/install config Release exe program shared stack header include/stack.h runs 2\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "-- Install configuration: \"Release\"\n-- Installing: C:/work/tests/install/bin/program.exe\n-- Installing: C:/work/tests/install/lib/libstack.dll.a\n-- Installing: C:/work/tests/install/bin/libstack.dll\n-- Installing: C:/work/tests/install/include/stack.h\n-- Install configuration: \"Release\"\n-- Up-to-date: C:/work/tests/install/bin/program.exe\n-- Up-to-date: C:/work/tests/install/lib/libstack.dll.a\n-- Up-to-date: C:/work/tests/install/bin/libstack.dll\n-- Up-to-date: C:/work/tests/install/include/stack.h\n"
+      },
+      {
+       "stdin": "prefix D:/opt/app config MinSizeRel shared log shared ui exe app header include/app/api.h runs 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "-- Install configuration: \"MinSizeRel\"\n-- Installing: D:/opt/app/lib/liblog.dll.a\n-- Installing: D:/opt/app/bin/liblog.dll\n-- Installing: D:/opt/app/lib/libui.dll.a\n-- Installing: D:/opt/app/bin/libui.dll\n-- Installing: D:/opt/app/bin/app.exe\n-- Installing: D:/opt/app/include/api.h\n"
+      }
+     ],
+     "hints": [
+      "Сначала составьте список путей в порядке команд (у `shared` — два файла), потом напечатайте его нужное число раз. Имя заголовка без каталогов — то, что после последнего `/` (`strrchr`). Первые два теста — настоящий вывод `cmake --install` для статической и для динамической библиотеки."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "tool-2-5": {
+   "id": "tool-2-5",
+   "title": "Файл тулчейна и кросс-компиляция",
+   "summary": "Хост и целевая система; файл тулчейна — CMAKE_SYSTEM_NAME, CMAKE_SYSTEM_PROCESSOR, CMAKE_C_COMPILER, CMAKE_TRY_COMPILE_TARGET_TYPE; --toolchain; что меняется при кросс-компиляции (CMAKE_CROSSCOMPILING, суффикс программ) и ловушка вечной перекомпоновки; проект для Cortex-M — ключи процессора, скрипт компоновщика, .elf, objcopy и size после сборки; тесты через эмулятор.",
+   "sources": "Scott C. «Professional CMake: A Practical Guide», 21-е изд. (2025), гл. 24 «Toolchains And Cross Compiling» (24.1–24.6), гл. 27.5 «Cross-compiling, Emulators, And Launchers»; документация CMake 4.4 (cmake-toolchains(7)); документация GNU Binutils (objcopy, size)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nДо сих пор программа собиралась там же, где запускается: на компьютере с Windows для Windows. Прошивку для микроконтроллера (трек Embedded, часть [Cortex-M изнутри](#/l/emb-7-1)) собирают на компьютере, а выполняют на плате. Это **кросс-компиляция**: **хост** (*host*) — где работает компилятор, **целевая система** (*target*) — где будет работать программа. Нужен и другой компилятор: `arm-none-eabi-gcc` вместо `gcc`.\n\n## Файл тулчейна\n\nCMake сам ищет компилятор для хоста. Чтобы собирать для другой системы, ему дают **файл тулчейна** (*toolchain file*) — короткий сценарий, который выполняется **до** `project()` и говорит, для чего и чем собирать:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n# arm-cortex-m4.cmake\nset(CMAKE_SYSTEM_NAME Generic)              # no operating system: bare metal\nset(CMAKE_SYSTEM_PROCESSOR arm)\n\nset(CMAKE_C_COMPILER arm-none-eabi-gcc)\nset(CMAKE_C_FLAGS_INIT \"-mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16\")\n\n# the compiler check must not link: there is no startup code or linker script yet\nset(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n| Переменная | Смысл |\n|---|---|\n| `CMAKE_SYSTEM_NAME` | целевая ОС: `Linux`, `Windows`, `Darwin`; `Generic` — без ОС |\n| `CMAKE_SYSTEM_PROCESSOR` | процессор цели — для сведения, CMake сам его не использует |\n| `CMAKE_C_COMPILER` | компилятор (имя в `PATH` или полный путь); `ar`, `objcopy`, `objdump`, `nm`, `strip` CMake ищет рядом с ним, с той же приставкой `arm-none-eabi-` |\n| `CMAKE_C_FLAGS_INIT` | начальные ключи для всех целей: процессор, набор команд, плавающая точка |\n| `CMAKE_TRY_COMPILE_TARGET_TYPE` | как проверять компилятор: `STATIC_LIBRARY` — только компилировать, не компоновать |\n\nПоследняя строка важна для микроконтроллеров. При настройке CMake проверяет компилятор, собирая крошечную программу. Без стартового кода и скрипта компоновщика (урок [Таблица векторов Cortex-M](#/l/emb-7-1)) компоновка такой программы не удаётся, и настройка останавливается с ошибкой «is not able to compile a simple test program». С `STATIC_LIBRARY` проверка только компилирует.\n\nФайл тулчейна передают при **первой** настройке, отдельный каталог сборки на каждую целевую систему:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ cmake -S . -B build-m4 -G \"MinGW Makefiles\" --toolchain arm-cortex-m4.cmake\n$ cmake --build build-m4\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n(`--toolchain файл` — то же, что `-DCMAKE_TOOLCHAIN_FILE=файл`.) Как и компилятор, тулчейн запоминается в кэше; сменить его в готовом каталоге нельзя — только новый каталог или `--fresh`.\n\n## Что меняется: опыт на MinGW\n\nКомпилятора для ARM в учебнике нет, но механизм можно увидеть и с обычным gcc: скажем CMake, что целевая система — `Generic`, а компилятор — тот же MinGW. Проект — стек из урока [Цели](#/l/tool-2-2), а в начало `CMakeLists.txt` добавлены две строки:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nmessage(STATUS \"host: ${CMAKE_HOST_SYSTEM_NAME}, target: ${CMAKE_SYSTEM_NAME} ${CMAKE_SYSTEM_PROCESSOR}\")\nmessage(STATUS \"cross-compiling: ${CMAKE_CROSSCOMPILING}, executable suffix: '${CMAKE_EXECUTABLE_SUFFIX}'\")\n```"
+    },
+    {
+     "type": "md",
+     "text": "```text\n# generic.cmake\nset(CMAKE_SYSTEM_NAME Generic)\nset(CMAKE_SYSTEM_PROCESSOR i686)\nset(CMAKE_C_COMPILER gcc)\nset(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)\n```"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ cmake -S . -B build-host -G \"MinGW Makefiles\"\n-- host: Windows, target: Windows AMD64\n-- cross-compiling: FALSE, executable suffix: '.exe'\n$ cmake -S . -B build-generic -G \"MinGW Makefiles\" --toolchain generic.cmake\n-- The C compiler identification is GNU 6.3.0\n-- host: Windows, target: Generic i686\n-- cross-compiling: TRUE, executable suffix: ''\n-- Configuring done (1.4s)\n-- Generating done (0.1s)\n-- Build files have been written to: C:/work/cross/build-generic\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- Без тулчейна цель совпадает с хостом. Заметьте, процессор `AMD64` — это процессор **компьютера**, хотя MinGW gcc 6.3 собирает 32-битные программы: без тулчейна `CMAKE_SYSTEM_PROCESSOR` берётся у хоста.\n- С тулчейном `CMAKE_CROSSCOMPILING` стал `TRUE` — его проверяют в `CMakeLists.txt`, когда нужно поступить по-разному («не запускать собранную программу при сборке»).\n- Суффикс программ — пустой: у системы без ОС нет `.exe`. CMake ждёт файл `program`.\n\nА MinGW gcc по привычке Windows всё равно дописывает `.exe`:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ cmake --build build-generic\n[ 25%] Building C object CMakeFiles/stack.dir/src/stack.c.obj\n[ 50%] Linking C static library libstack.a\n[ 50%] Built target stack\n[ 75%] Building C object CMakeFiles/program.dir/app/main.c.obj\n[100%] Linking C executable program\n[100%] Built target program\n$ ls build-generic\nCMakeCache.txt\nCMakeFiles\nMakefile\ncmake_install.cmake\nlibstack.a\nprogram.exe\n$ cmake --build build-generic\n[ 50%] Built target stack\n[ 75%] Linking C executable program\n[100%] Built target program\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nЭто ловушка из урока [Первый Makefile](#/l/tool-1-4), только устроенная самим CMake: цель — файл `program`, такого файла нет, поэтому **каждая** сборка заново компонует программу. Настоящий кросс-компилятор (`arm-none-eabi-gcc`) создаёт ровно тот файл, который назван, и этой беды нет. Вывод шире: тулчейн должен описывать **настоящий** компилятор цели — CMake верит каждому слову файла тулчейна.\n\n## Проект для микроконтроллера\n\nС тулчейном `arm-cortex-m4.cmake` проект прошивки выглядит так (скрипт компоновщика и стартовый код — как в треке Embedded):\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\ncmake_minimum_required(VERSION 3.20)\nproject(Blink LANGUAGES C ASM)\n\nadd_executable(firmware src/main.c src/startup.c)\nset_target_properties(firmware PROPERTIES SUFFIX \".elf\")\ntarget_link_options(firmware PRIVATE\n    -T${CMAKE_SOURCE_DIR}/stm32f4.ld      # memory map: FLASH and RAM\n    -nostartfiles\n    -Wl,-Map=firmware.map                 # where every function and variable went\n)\n\n# after every build: a raw image for the programmer and a size report\nfind_program(SIZE_TOOL NAMES arm-none-eabi-size REQUIRED)\nadd_custom_command(TARGET firmware POST_BUILD\n    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:firmware> firmware.bin\n    COMMAND ${SIZE_TOOL} $<TARGET_FILE:firmware>\n)\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `SUFFIX \".elf\"` — файл `firmware.elf`: у прошивки нет ОС с её соглашениями об именах, суффикс выбирают сами.\n- `target_link_options` — ключи компоновщика: скрипт `-T…` с картой памяти, `-nostartfiles` (свой стартовый код), карта компоновки `.map`.\n- `add_custom_command(TARGET … POST_BUILD …)` — команды после сборки цели. `${CMAKE_OBJCOPY}` CMake нашёл сам рядом с компилятором (`arm-none-eabi-objcopy`); для `size` такой переменной нет, её путь находит `find_program` (`REQUIRED` — остановить настройку, если программы нет). `objcopy -O binary` превращает ELF в «сырой» образ памяти для программатора, `size` печатает размеры `text`, `data`, `bss` — сколько займут флеш и ОЗУ.\n- `$<TARGET_FILE:firmware>` — выражение-генератор: полный путь к собранному файлу цели.\n\nДля Raspberry Pi (Linux на ARM) тулчейн похож, только `CMAKE_SYSTEM_NAME Linux`, компилятор `arm-linux-gnueabihf-gcc` и **корень системы** (*sysroot*) — копия каталогов `/usr/include`, `/usr/lib` с платы, чтобы находить её заголовки и библиотеки: `set(CMAKE_SYSROOT /opt/rpi-sysroot)`.\n\n## Тесты при кросс-компиляции\n\nПрограмму для ARM нельзя запустить на компьютере, поэтому `ctest` не выполнит тесты сам. Если есть **эмулятор** целевой системы (например, QEMU), его называют в тулчейне: `set(CMAKE_CROSSCOMPILING_EMULATOR qemu-arm)`. Тогда CTest запускает каждый тест через эмулятор: `qemu-arm test_stack push_pop`. Так те же тесты из урока [Тесты и установка](#/l/tool-2-4) проверяют код прошивки ещё до платы.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Что такое хост при кросс-компиляции?",
+       "code": "",
+       "options": [
+        {
+         "text": "компьютер, на котором работает компилятор",
+         "ok": true
+        },
+        {
+         "text": "плата, на которой работает программа",
+         "ok": false
+        },
+        {
+         "text": "сервер сборки",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Целевая система — где будет работать программа."
+      },
+      {
+       "q": "Зачем в тулчейне для микроконтроллера `set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)`?",
+       "code": "",
+       "options": [
+        {
+         "text": "проверка компилятора не должна компоновать: без стартового кода и скрипта компоновщика компоновка не удастся",
+         "ok": true
+        },
+        {
+         "text": "чтобы все цели стали статическими библиотеками",
+         "ok": false
+        },
+        {
+         "text": "чтобы ускорить сборку",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Иначе настройка остановится с «is not able to compile a simple test program»."
+      },
+      {
+       "q": "Можно ли поменять файл тулчейна в уже настроенном каталоге сборки?",
+       "code": "",
+       "options": [
+        {
+         "text": "нет: он запоминается при первой настройке; нужен новый каталог или --fresh",
+         "ok": true
+        },
+        {
+         "text": "да, повторным cmake с --toolchain",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Как и компилятор, тулчейн хранится в кэше."
+      },
+      {
+       "q": "Почему сборка с Generic и MinGW gcc компонует программу каждый раз?",
+       "code": "",
+       "options": [
+        {
+         "text": "CMake ждёт файл program без суффикса, а gcc создаёт program.exe, так что цель всегда «отсутствует»",
+         "ok": true
+        },
+        {
+         "text": "из-за CMAKE_CROSSCOMPILING",
+         "ok": false
+        },
+        {
+         "text": "make не умеет работать с кросс-компиляцией",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Та же ловушка, что в Makefile из части 1."
+      },
+      {
+       "q": "Что делает `objcopy -O binary firmware.elf firmware.bin`?",
+       "code": "",
+       "options": [
+        {
+         "text": "превращает ELF в сырой образ памяти для записи во флеш",
+         "ok": true
+        },
+        {
+         "text": "сжимает прошивку",
+         "ok": false
+        },
+        {
+         "text": "проверяет прошивку",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "В образе — только байты, без заголовков ELF."
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-2-9",
+     "title": "Упражнение T2-9. Что решит CMake по тулчейну",
+     "text": "Модель первой настройки с файлом тулчейна. Вход: `host СИСТЕМА ПРОЦЕССОР` (хост), затем строки тулчейна `set ПЕРЕМЕННАЯ ЗНАЧЕНИЕ` (их может не быть) и в конце `link yes|no` — умеет ли компилятор скомпоновать программу без дополнительных файлов.\n\nПравила:\n\n- если `CMAKE_SYSTEM_NAME` не задан — цель совпадает с хостом (система и процессор хоста), кросс-компиляции нет; если задан (даже такой же, как у хоста) — кросс-компиляция есть, процессор — из `CMAKE_SYSTEM_PROCESSOR` (если не задан — пусто);\n- компилятор — `CMAKE_C_COMPILER`, по умолчанию `gcc`; суффикс программ — `.exe` для цели `Windows`, иначе пусто;\n- инструменты (в модели — три): если имя компилятора кончается на `gcc`, приставка — всё, что перед `gcc` (`arm-none-eabi-`), инструменты — приставка плюс `ar`, `objcopy`, `size`;\n- проверка компилятора: если `CMAKE_TRY_COMPILE_TARGET_TYPE` равен `STATIC_LIBRARY` — `-- Check for working C compiler: ИМЯ - skipped`; иначе при `link yes` — `-- Check for working C compiler: ИМЯ - works`, а при `link no` — две строки `CMake Error: the C compiler \"ИМЯ\" is not able to compile a simple test program.` и `-- Configuring incomplete, errors occurred!`, и больше ничего.\n\nИначе после строки проверки напечатайте `-- host: …, target: СИСТЕМА ПРОЦЕССОР`, `-- cross-compiling: TRUE|FALSE, executable suffix: 'СУФФИКС'` и `-- tools: ПРИСТАВКАar ПРИСТАВКАobjcopy ПРИСТАВКАsize`.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char tok[16], name[40], value[48];\n    char host[24] = \"\", host_cpu[24] = \"\", link[8] = \"yes\";\n\n    while (scanf(\"%15s\", tok) == 1) {\n        if (strcmp(tok, \"host\") == 0 && scanf(\"%23s %23s\", host, host_cpu) == 2) {\n            continue;\n        }\n        if (strcmp(tok, \"link\") == 0 && scanf(\"%7s\", link) == 1) {\n            continue;\n        }\n        if (strcmp(tok, \"set\") == 0 && scanf(\"%39s %47s\", name, value) == 2) {\n            continue;\n        }\n    }\n    printf(\"-- host: %s, target: %s %s\\n\", host, host, host_cpu);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char tok[16], name[40], value[48];\n    char host[24] = \"\", host_cpu[24] = \"\", link[8] = \"yes\";\n    char system[24] = \"\", cpu[24] = \"\", compiler[48] = \"gcc\", try_type[24] = \"\";\n    char prefix[48] = \"\";\n    int system_set = 0;\n    size_t len;\n\n    while (scanf(\"%15s\", tok) == 1) {\n        if (strcmp(tok, \"host\") == 0 && scanf(\"%23s %23s\", host, host_cpu) == 2) {\n            continue;\n        }\n        if (strcmp(tok, \"link\") == 0 && scanf(\"%7s\", link) == 1) {\n            continue;\n        }\n        if (strcmp(tok, \"set\") == 0 && scanf(\"%39s %47s\", name, value) == 2) {\n            if (strcmp(name, \"CMAKE_SYSTEM_NAME\") == 0) {\n                snprintf(system, sizeof system, \"%s\", value);\n                system_set = 1;\n            } else if (strcmp(name, \"CMAKE_SYSTEM_PROCESSOR\") == 0) {\n                snprintf(cpu, sizeof cpu, \"%s\", value);\n            } else if (strcmp(name, \"CMAKE_C_COMPILER\") == 0) {\n                snprintf(compiler, sizeof compiler, \"%s\", value);\n            } else if (strcmp(name, \"CMAKE_TRY_COMPILE_TARGET_TYPE\") == 0) {\n                snprintf(try_type, sizeof try_type, \"%s\", value);\n            }\n        }\n    }\n    if (!system_set) {                      /* no toolchain: the target is the host */\n        snprintf(system, sizeof system, \"%s\", host);\n        snprintf(cpu, sizeof cpu, \"%s\", host_cpu);\n    }\n    if (strcmp(try_type, \"STATIC_LIBRARY\") == 0) {\n        printf(\"-- Check for working C compiler: %s - skipped\\n\", compiler);\n    } else if (strcmp(link, \"yes\") == 0) {\n        printf(\"-- Check for working C compiler: %s - works\\n\", compiler);\n    } else {\n        printf(\"CMake Error: the C compiler \\\"%s\\\" is not able to compile a simple test program.\\n\", compiler);\n        printf(\"-- Configuring incomplete, errors occurred!\\n\");\n        return 0;\n    }\n    len = strlen(compiler);\n    if (len >= 3 && strcmp(compiler + len - 3, \"gcc\") == 0) {\n        snprintf(prefix, sizeof prefix, \"%.*s\", (int)(len - 3), compiler);\n    }\n    printf(\"-- host: %s, target: %s %s\\n\", host, system, cpu);\n    printf(\"-- cross-compiling: %s, executable suffix: '%s'\\n\",\n           system_set ? \"TRUE\" : \"FALSE\", strcmp(system, \"Windows\") == 0 ? \".exe\" : \"\");\n    printf(\"-- tools: %sar %sobjcopy %ssize\\n\", prefix, prefix, prefix);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "host Windows AMD64 link yes\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "-- Check for working C compiler: gcc - works\n-- host: Windows, target: Windows AMD64\n-- cross-compiling: FALSE, executable suffix: '.exe'\n-- tools: ar objcopy size\n"
+      },
+      {
+       "stdin": "host Windows AMD64 set CMAKE_SYSTEM_NAME Generic set CMAKE_SYSTEM_PROCESSOR i686 set CMAKE_C_COMPILER gcc set CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY link yes\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "-- Check for working C compiler: gcc - skipped\n-- host: Windows, target: Generic i686\n-- cross-compiling: TRUE, executable suffix: ''\n-- tools: ar objcopy size\n"
+      },
+      {
+       "stdin": "host Windows AMD64 set CMAKE_SYSTEM_NAME Generic set CMAKE_SYSTEM_PROCESSOR arm set CMAKE_C_COMPILER arm-none-eabi-gcc link no\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "CMake Error: the C compiler \"arm-none-eabi-gcc\" is not able to compile a simple test program.\n-- Configuring incomplete, errors occurred!\n"
+      },
+      {
+       "stdin": "host Linux x86_64 set CMAKE_SYSTEM_NAME Linux set CMAKE_SYSTEM_PROCESSOR aarch64 set CMAKE_C_COMPILER aarch64-linux-gnu-gcc link yes\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "-- Check for working C compiler: aarch64-linux-gnu-gcc - works\n-- host: Linux, target: Linux aarch64\n-- cross-compiling: TRUE, executable suffix: ''\n-- tools: aarch64-linux-gnu-ar aarch64-linux-gnu-objcopy aarch64-linux-gnu-size\n"
+      }
+     ],
+     "hints": [
+      "Запомните, был ли задан `CMAKE_SYSTEM_NAME`: от этого зависят и цель, и `CMAKE_CROSSCOMPILING`. Приставку инструментов печатает `%.*s` — первые `len − 3` знаков имени компилятора. Второй тест повторяет опыт урока с MinGW."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-2-10",
+     "title": "Упражнение T2-10. Образ для флеш-памяти",
+     "text": "Модель `objcopy -O binary`: из участков памяти, которые компоновщик разложил по адресам, собрать один сплошной образ — от наименьшего адреса до конца самого старшего участка. Промежутки между участками заполняются байтом заполнения.\n\nВход: `fill XX` (байт заполнения в шестнадцатеричном виде, по умолчанию `00`), затем участки `АДРЕС БАЙТЫ`: адрес — шестнадцатеричный, байты — строка шестнадцатеричных цифр, по две на байт (`DEADBEEF` — 4 байта). Участки идут в любом порядке и не пересекаются.\n\nНапечатайте `start 0xАДРЕС size N` (адрес — 8 цифр, заглавными) и дамп образа по 16 байт в строке: `АДРЕС: XX XX …` (адрес строки — 8 цифр, байты — заглавными через пробел).",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_IMAGE 256\n#define MAX_SECTIONS 8\n\nstruct section {\n    unsigned long addr;\n    unsigned char bytes[64];\n    int size;\n};\n\nstatic struct section sections[MAX_SECTIONS];\nstatic int nsections;\n\n/* Value of one hexadecimal digit, or -1. */\nstatic int hex_digit(char c)\n{\n    if (c >= '0' && c <= '9') {\n        return c - '0';\n    }\n    if (c >= 'a' && c <= 'f') {\n        return c - 'a' + 10;\n    }\n    if (c >= 'A' && c <= 'F') {\n        return c - 'A' + 10;\n    }\n    return -1;\n}\n\nint main(void)\n{\n    char tok[16], data[160];\n    unsigned fill = 0;\n\n    while (scanf(\"%15s\", tok) == 1) {\n        if (strcmp(tok, \"fill\") == 0) {\n            if (scanf(\"%x\", &fill) != 1) {\n                return 1;\n            }\n        } else if (nsections < MAX_SECTIONS && scanf(\"%159s\", data) == 1) {\n            (void)data;\n        }\n    }\n    (void)hex_digit;\n    printf(\"start 0x00000000 size 0\\n\");\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_IMAGE 256\n#define MAX_SECTIONS 8\n\nstruct section {\n    unsigned long addr;\n    unsigned char bytes[64];\n    int size;\n};\n\nstatic struct section sections[MAX_SECTIONS];\nstatic int nsections;\n\n/* Value of one hexadecimal digit, or -1. */\nstatic int hex_digit(char c)\n{\n    if (c >= '0' && c <= '9') {\n        return c - '0';\n    }\n    if (c >= 'a' && c <= 'f') {\n        return c - 'a' + 10;\n    }\n    if (c >= 'A' && c <= 'F') {\n        return c - 'A' + 10;\n    }\n    return -1;\n}\n\nint main(void)\n{\n    char tok[16], data[160];\n    unsigned fill = 0;\n    unsigned char image[MAX_IMAGE];\n    unsigned long start = 0, end = 0, size;\n    int i, k;\n\n    while (scanf(\"%15s\", tok) == 1) {\n        if (strcmp(tok, \"fill\") == 0) {\n            if (scanf(\"%x\", &fill) != 1) {\n                return 1;\n            }\n        } else if (nsections < MAX_SECTIONS && scanf(\"%159s\", data) == 1) {\n            struct section *s = &sections[nsections++];\n            size_t n = strlen(data);\n\n            sscanf(tok, \"%lx\", &s->addr);\n            for (k = 0; (size_t)(2 * k + 1) < n && k < (int)sizeof s->bytes; k++) {\n                s->bytes[k] = (unsigned char)(hex_digit(data[2 * k]) * 16 + hex_digit(data[2 * k + 1]));\n            }\n            s->size = k;\n        }\n    }\n    if (nsections == 0) {\n        printf(\"start 0x00000000 size 0\\n\");\n        return 0;\n    }\n    start = sections[0].addr;\n    for (i = 0; i < nsections; i++) {\n        unsigned long last = sections[i].addr + (unsigned long)sections[i].size;\n\n        if (sections[i].addr < start) {\n            start = sections[i].addr;\n        }\n        if (last > end) {\n            end = last;\n        }\n    }\n    size = end - start;\n    if (size > MAX_IMAGE) {\n        printf(\"image too large\\n\");\n        return 0;\n    }\n    memset(image, (int)fill, sizeof image);\n    for (i = 0; i < nsections; i++) {\n        memcpy(image + (sections[i].addr - start), sections[i].bytes, (size_t)sections[i].size);\n    }\n    printf(\"start 0x%08lX size %lu\\n\", start, size);\n    for (k = 0; (unsigned long)k < size; k++) {\n        if (k % 16 == 0) {\n            printf(\"%s%08lX:\", k == 0 ? \"\" : \"\\n\", start + (unsigned long)k);\n        }\n        printf(\" %02X\", image[k]);\n    }\n    printf(\"\\n\");\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "08000000 00500020C1010008 08000010 DEADBEEF\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "start 0x08000000 size 20\n08000000: 00 50 00 20 C1 01 00 08 00 00 00 00 00 00 00 00\n08000010: DE AD BE EF\n"
+      },
+      {
+       "stdin": "fill FF 08000020 0102 08000000 AABBCCDD\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "start 0x08000000 size 34\n08000000: AA BB CC DD FF FF FF FF FF FF FF FF FF FF FF FF\n08000010: FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF\n08000020: 01 02\n"
+      },
+      {
+       "stdin": "20000000 0A0B0C\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "start 0x20000000 size 3\n20000000: 0A 0B 0C\n"
+      }
+     ],
+     "hints": [
+      "Найдите наименьший адрес начала и наибольший адрес конца (`адрес + размер`), заполните массив образа байтом заполнения (`memset`) и скопируйте каждый участок на место `адрес − начало`. Байт из двух цифр — `цифра1 * 16 + цифра2`."
      ],
      "files": {},
      "rules": []
