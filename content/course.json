@@ -602,6 +602,17 @@
             "tools/09-cmake-tests.md",
             "tools/10-cmake-toolchain.md"
           ]
+        },
+        {
+          "title": "Часть 3. gdb",
+          "description": "Отладчик gdb: первый сеанс, падение и стек вызовов, точки останова с условием и точки наблюдения, данные и память, сценарии, удалённая отладка и микроконтроллер.",
+          "lessons": [
+            "tools/11-gdb-first.md",
+            "tools/12-gdb-stack.md",
+            "tools/13-gdb-breakpoints.md",
+            "tools/14-gdb-data.md",
+            "tools/15-gdb-remote.md"
+          ]
         }
       ]
     }

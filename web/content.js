@@ -604,6 +604,17 @@ window.COURSE_DATA = {
        "tool-2-4",
        "tool-2-5"
       ]
+     },
+     {
+      "title": "Часть 3. gdb",
+      "description": "Отладчик gdb: первый сеанс, падение и стек вызовов, точки останова с условием и точки наблюдения, данные и память, сценарии, удалённая отладка и микроконтроллер.",
+      "lessons": [
+       "tool-3-1",
+       "tool-3-2",
+       "tool-3-3",
+       "tool-3-4",
+       "tool-3-5"
+      ]
      }
     ]
    }
@@ -63933,6 +63944,1202 @@ window.COURSE_DATA = {
      ],
      "files": {},
      "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "tool-3-1": {
+   "id": "tool-3-1",
+   "title": "Первый сеанс gdb",
+   "summary": "Зачем отладчик, если есть printf; сборка с -g -O0; запуск gdb; list, break, run; next и step; print и info locals; finish и continue; как читать сообщения gdb; встроенный отладчик учебника и gdb — одно и то же.",
+   "sources": "Zhirkov I. «Low-Level Programming» (2017), прил. A «Using gdb»; Jones L. «Mastering System Programming with C» (2024), 10.1 «Fundamentals of Debugging System Programs», 10.2 «Using gdb for Interactive Debugging»; Seacord R. «Effective C», 2-е изд. (2025), гл. 11 «Debugging, Testing, and Analysis» (Debugging); руководство «Debugging with GDB»",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nУ каждого примера в этом учебнике есть кнопка **Debug**: программа идёт по строкам, а рядом видны переменные и память. На настоящем компьютере то же самое делает **отладчик**. В мире gcc это **gdb** — GNU Debugger. Его же, только с другой оболочкой, вызывают VS Code, CLion, Eclipse, STM32CubeIDE и почти любая среда для микроконтроллеров. Поэтому стоит один раз увидеть, что происходит под оболочкой.\n\nКак и в двух прошлых частях, сеансы в уроках получены на настоящем инструменте: gdb 7.6 из MinGW (лежит рядом с gcc) на 32-битной программе. Строки `[New Thread …]`, которые gdb под Windows печатает при запуске, из листингов убраны. Адреса и номера процессов у вас будут другими.\n\n## Зачем отладчик, если есть printf\n\n`printf` в нужном месте — честный способ искать ошибки, и в уроке 5 он ещё появится. Но у него три недостатка:\n\n- надо заранее знать, **что** печатать, а ошибка обычно там, где не ждали;\n- каждый новый вопрос — правка, пересборка, новый запуск;\n- после падения программы напечатанного может не остаться: вывод сидит в буфере.\n\nОтладчик останавливает программу в любом месте и позволяет спросить что угодно: значение любой переменной, кто вызвал функцию, что лежит в памяти по адресу. Без единой правки исходника.\n\n## Сборка для отладки\n\nОтладчику нужны сведения о строках и переменных — ключ `-g` (урок [Ключи gcc](#/l/tool-1-2)). А чтобы строки исходника и команды процессора шли один к одному, оптимизацию выключают: `-O0`. Что бывает при `-O2`, показано в уроке 4.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "//// sum.c\n#include <stdio.h>\n\nstatic int sum_to(int n)\n{\n    int total = 0;\n    int i;\n\n    for (i = 1; i <= n; i++) {\n        total += i;\n    }\n    return total;\n}\n\nint main(void)\n{\n    int limit = 4;\n    int result = sum_to(limit);\n\n    printf(\"sum %d\\n\", result);\n    return 0;\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc -std=c11 -g -O0 sum.c -o sum\n$ gdb -q ./sum.exe\n(gdb)\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n`-q` убирает заставку с лицензией. Приглашение `(gdb)` значит: программа загружена, но **ещё не запущена**.\n\n## Первый сеанс\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) list sum_to\n1\t#include <stdio.h>\n2\t\n3\tstatic int sum_to(int n)\n4\t{\n5\t    int total = 0;\n6\t    int i;\n7\t\n8\t    for (i = 1; i <= n; i++) {\n9\t        total += i;\n10\t    }\n(gdb) break main\nBreakpoint 1 at 0x4014c4: file sum.c, line 16.\n(gdb) run\n\nBreakpoint 1, main () at sum.c:16\n16\t    int limit = 4;\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `list` показывает исходник вокруг функции или строки. gdb берёт его из файла `sum.c`: отладочные сведения хранят только путь к нему и номера строк.\n- `break main` ставит **точку останова** — место, где программа остановится. gdb сразу сообщил адрес и строку: первая строка `main` после пролога функции.\n- `run` запускает программу. Она дошла до точки останова и замерла **перед** строкой 16: `limit` ещё не присвоено.\n\nДальше по шагам:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) next\n17\t    int result = sum_to(limit);\n(gdb) step\nsum_to (n=4) at sum.c:5\n5\t    int total = 0;\n(gdb) next\n8\t    for (i = 1; i <= n; i++) {\n(gdb) next\n9\t        total += i;\n(gdb) info locals\ntotal = 0\ni = 1\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `next` выполняет одну строку; если в строке есть вызов функции, функция выполняется **целиком**.\n- `step` тоже выполняет строку, но в вызов **заходит**. Строка 17 вызывает `sum_to` — gdb перешёл внутрь и показал аргумент `n=4`.\n- `info locals` печатает все локальные переменные текущей функции.\n\nЕщё виток цикла и вопросы:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) next\n8\t    for (i = 1; i <= n; i++) {\n(gdb) next\n9\t        total += i;\n(gdb) print i\n$1 = 2\n(gdb) print total\n$2 = 1\n(gdb) print total * 2 + n\n$3 = 6\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n`print` понимает выражения Си: арифметику, обращение к полям, разыменование, вызовы функций. Каждый результат получает номер `$1`, `$2`, …, и к нему можно обратиться позже: `print $1 + 1`.\n\n## Выйти из функции и закончить\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) finish\n0x004014d8 in main () at sum.c:17\n17\t    int result = sum_to(limit);\nValue returned is $4 = 10\n(gdb) next\n19\t    printf(\"sum %d\\n\", result);\n(gdb) print result\n$5 = 10\n(gdb) continue\nsum 10\n[Inferior 1 (process 16308) exited normally]\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `finish` выполняет функцию до конца, возвращается к вызывающему и печатает **возвращённое значение**. В обычном сеансе перед этим ещё идёт строка `Run till exit from #0 …`.\n- `continue` пускает программу дальше — до следующей точки останова или до конца. «Inferior» на языке gdb — отлаживаемая программа.\n- `quit` (или `q`) выходит из gdb.\n\nПустая строка (просто Enter) повторяет прошлую команду: пять раз `next` — это `next` и четыре Enter. У команд есть короткие имена: `b` — break, `r` — run, `n` — next, `s` — step, `p` — print, `c` — continue, `l` — list.\n\n| Задача | gdb | Кнопка учебника |\n|---|---|---|\n| остановиться в начале | `break main`, `run` | **Debug** |\n| точка останова | `break 9` | щелчок по номеру строки |\n| строка без захода в функции | `next` | **Step over** |\n| строка с заходом | `step` | **Step** |\n| выйти из функции | `finish` | **Step out** |\n| до следующей остановки | `continue` | **Continue** |\n| посмотреть переменные | `info locals`, `print` | панель переменных |\n\n> [!TIP]\n> Если программа читает ввод, его передают так же, как в командной строке: `run < input.txt` или `run arg1 arg2`. Аргументы можно задать и заранее: `gdb --args ./prog -n 5`.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Чем `step` отличается от `next`?",
+       "code": "",
+       "options": [
+        {
+         "text": "step заходит в вызываемую функцию, next выполняет её целиком",
+         "ok": true
+        },
+        {
+         "text": "step выполняет одну команду процессора",
+         "ok": false
+        },
+        {
+         "text": "next пропускает строку, не выполняя её",
+         "ok": false
+        },
+        {
+         "text": "ничем",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Программа остановилась на `Breakpoint 1, main () at sum.c:16`. Выполнена ли строка 16?",
+       "code": "",
+       "options": [
+        {
+         "text": "нет, программа стоит перед ней",
+         "ok": true
+        },
+        {
+         "text": "да, программа стоит после неё",
+         "ok": false
+        },
+        {
+         "text": "зависит от ключа -O0",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что делает `finish`?",
+       "code": "",
+       "options": [
+        {
+         "text": "дорабатывает текущую функцию до возврата и печатает возвращённое значение",
+         "ok": true
+        },
+        {
+         "text": "завершает программу",
+         "ok": false
+        },
+        {
+         "text": "выходит из gdb",
+         "ok": false
+        },
+        {
+         "text": "удаляет точку останова",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Зачем при отладке ключ `-O0`?",
+       "code": "",
+       "options": [
+        {
+         "text": "чтобы каждая строка исходника соответствовала своему куску кода и переменные не исчезали",
+         "ok": true
+        },
+        {
+         "text": "без него gdb не запустится",
+         "ok": false
+        },
+        {
+         "text": "он включает отладочные сведения",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Отладочные сведения включает -g; -O0 выключает оптимизацию."
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\nВ задачах этой части ошибку удобно искать кнопкой **Debug**: это та же работа, что в gdb, только без ввода команд. Сначала запустите заготовку и посмотрите на неверный вывод, потом пройдите подозрительную функцию по шагам.\n\n"
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-3-1",
+     "title": "Упражнение T3-1. Слишком много гласных",
+     "text": "Программа считает гласные (a, e, i, o, u в любом регистре) в каждом слове ввода, но для любого слова печатает его длину. Пройдите `count_vowels` по шагам и посмотрите, при каких буквах растёт `count`. Найдите и исправьте ошибку.",
+     "starter": "#include <stdio.h>\n#include <ctype.h>\n\n/* Counts the vowels a, e, i, o, u (either case) in a word. */\nstatic int count_vowels(const char *word)\n{\n    int count = 0;\n\n    for (; *word != '\\0'; word++) {\n        int c = tolower((unsigned char)*word);\n\n        if (c == 'a' || 'e' || 'i' || 'o' || 'u') {\n            count++;\n        }\n    }\n    return count;\n}\n\nint main(void)\n{\n    char word[64];\n\n    while (scanf(\"%63s\", word) == 1) {\n        printf(\"%s: %d\\n\", word, count_vowels(word));\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <ctype.h>\n\n/* Counts the vowels a, e, i, o, u (either case) in a word. */\nstatic int count_vowels(const char *word)\n{\n    int count = 0;\n\n    for (; *word != '\\0'; word++) {\n        int c = tolower((unsigned char)*word);\n\n        if (c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u') {\n            count++;\n        }\n    }\n    return count;\n}\n\nint main(void)\n{\n    char word[64];\n\n    while (scanf(\"%63s\", word) == 1) {\n        printf(\"%s: %d\\n\", word, count_vowels(word));\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "debugger Breakpoint gdb\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "debugger: 3\nBreakpoint: 4\ngdb: 0\n"
+      },
+      {
+       "stdin": "rhythm AEIOU queue\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "rhythm: 0\nAEIOU: 5\nqueue: 4\n"
+      },
+      {
+       "stdin": "",
+       "args": [],
+       "argv0": "",
+       "stdout": "\n"
+      }
+     ],
+     "hints": [
+      "В Си `'e'` — это число 101, а любое ненулевое число — «истина». Поэтому `c == 'a' || 'e'` истинно для любой буквы. Каждое сравнение пишется полностью: `c == 'a' || c == 'e' || …` — или `strchr(\"aeiou\", c)` с проверкой, что `c` не ноль."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "\\|\\|\\s*'[a-z]'",
+       "text": "после || стоит голая буква: такое условие всегда истинно"
+      }
+     ]
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-3-2",
+     "title": "Упражнение T3-2. Проценты не те",
+     "text": "Программа переводит показания 10-битного АЦП (0…1023; шумный датчик иногда выдаёт и за пределами) в проценты 0…100. Но для любого значения печатает 100 или 0. Остановитесь в `clamp` (кнопка **Step** на строке с `to_percent`, затем ещё раз — в `clamp`) и посмотрите, какие значения пришли в `lo` и `hi`. Исправьте ошибку, не меняя функцию `clamp`.",
+     "starter": "#include <stdio.h>\n\n/* Limits value to the range lo..hi. */\nstatic int clamp(int value, int lo, int hi)\n{\n    if (value < lo) {\n        return lo;\n    }\n    if (value > hi) {\n        return hi;\n    }\n    return value;\n}\n\n/* Converts a 10-bit ADC reading (0..1023, may be noisy) to percent 0..100. */\nstatic int to_percent(int raw)\n{\n    return clamp(raw * 100 / 1023, 100, 0);\n}\n\nint main(void)\n{\n    int raw;\n\n    while (scanf(\"%d\", &raw) == 1) {\n        printf(\"%d -> %d%%\\n\", raw, to_percent(raw));\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\n/* Limits value to the range lo..hi. */\nstatic int clamp(int value, int lo, int hi)\n{\n    if (value < lo) {\n        return lo;\n    }\n    if (value > hi) {\n        return hi;\n    }\n    return value;\n}\n\n/* Converts a 10-bit ADC reading (0..1023, may be noisy) to percent 0..100. */\nstatic int to_percent(int raw)\n{\n    return clamp(raw * 100 / 1023, 0, 100);\n}\n\nint main(void)\n{\n    int raw;\n\n    while (scanf(\"%d\", &raw) == 1) {\n        printf(\"%d -> %d%%\\n\", raw, to_percent(raw));\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "0 512 1023\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0 -> 0%\n512 -> 50%\n1023 -> 100%\n"
+      },
+      {
+       "stdin": "-40 1100 100 1022\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "-40 -> 0%\n1100 -> 100%\n100 -> 9%\n1022 -> 99%\n"
+      }
+     ],
+     "hints": [
+      "Отладчик показывает `clamp (value=50, lo=100, hi=0)`: границы переданы в обратном порядке. Такие ошибки компилятор не ловит — оба аргумента `int`. В больших программах от них спасают структуры или имена вроде `clamp_range(value, (struct range){0, 100})`."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "require",
+       "re": "value\\s*<\\s*lo",
+       "text": "функцию clamp менять не нужно"
+      }
+     ]
+    }
+   ],
+   "files": {}
+  },
+  "tool-3-2": {
+   "id": "tool-3-2",
+   "title": "Падение и стек вызовов",
+   "summary": "Что видно после падения без отладчика (код 0xC0000005); SIGSEGV в gdb; backtrace и кадры стека; frame, up, down, info args; как по цепочке вызовов найти, откуда пришло плохое значение; переполнение стека при бесконечной рекурсии.",
+   "sources": "Zhirkov I. «Low-Level Programming» (2017), прил. A «Using gdb»; Jones L. «Mastering System Programming with C» (2024), 10.2 «Using gdb for Interactive Debugging»; Seacord R. «Effective C», 2-е изд. (2025), гл. 11 «Debugging, Testing, and Analysis»; руководство «Debugging with GDB», гл. «Examining the Stack»",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nСамая частая причина открыть отладчик — программа **упала**. Без отладчика об этом известно немного:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "//// crash.c\n#include <stdio.h>\n#include <string.h>\n\nstruct node {\n    int value;\n    struct node *next;\n};\n\nstatic int list_sum(const struct node *head)\n{\n    int sum = 0;\n\n    while (head->next != NULL || head->value != 0) {\n        sum += head->value;\n        head = head->next;\n    }\n    return sum;\n}\n\nstatic int total(const struct node *head, int depth)\n{\n    if (depth > 0) {\n        return total(head, depth - 1);\n    }\n    return list_sum(head);\n}\n\nint main(void)\n{\n    struct node c = {3, NULL}, b = {2, &c}, a = {1, &b};\n\n    printf(\"sum %d\\n\", total(&a, 2));\n    return 0;\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nЗапущенная из PowerShell программа молча исчезает, код возврата `-1073741819`, то есть `0xC0000005` — `STATUS_ACCESS_VIOLATION`: обращение к памяти, которой у программы нет. Git Bash в таком случае пишет `Segmentation fault` и код 139. В Linux то же самое называется **SIGSEGV**. Учебная машина в браузере остановила бы программу на строке 13 с ошибкой `segmentation fault: member 'next' accessed through NULL pointer` — поэтому пример здесь только листинг: смотрим, как то же место находит настоящий отладчик.\n\n## Где упало\n\nПод gdb точку останова ставить не нужно: программа сама остановится в момент падения.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) run\n\nProgram received signal SIGSEGV, Segmentation fault.\n0x004014ac in list_sum (head=0x0) at crash.c:13\n13\t    while (head->next != NULL || head->value != 0) {\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\ngdb перехватил сигнал до того, как программа завершилась, и показал место: функция `list_sum`, строка 13, аргумент `head=0x0`. Программа ещё «жива» — можно смотреть всё, что было в памяти в момент ошибки.\n\n## Кто вызвал: backtrace\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) backtrace\n#0  0x004014ac in list_sum (head=0x0) at crash.c:13\n#1  0x004014ef in total (head=0x61ff08, depth=0) at crash.c:25\n#2  0x004014e2 in total (head=0x61ff08, depth=1) at crash.c:23\n#3  0x004014e2 in total (head=0x61ff08, depth=2) at crash.c:23\n#4  0x00401543 in main () at crash.c:32\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n`backtrace` (коротко `bt`) печатает **стек вызовов**: каждая строка — один **кадр** (frame), то есть один ещё не завершённый вызов функции со своими аргументами и локальными переменными. `#0` — где программа стоит сейчас, `#4` — `main`. Рекурсия видна как три кадра `total` с разными `depth`. Адрес в начале строки — куда вернётся управление в этом кадре. Как кадры лежат в памяти, показано в уроке [Функции Си](#/l/asm-2-2) трека «Ассемблер».\n\n> [!TIP]\n> В большой программе стек бывает в сотни кадров. `bt 5` печатает пять верхних, `bt -5` — пять нижних, `bt full` — ещё и локальные переменные каждого кадра.\n\n## Перейти в другой кадр\n\n`print` и `info locals` работают в **выбранном** кадре. Сменить его можно командами `frame N`, `up` (к вызывающему) и `down` (к вызванному):\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) frame 1\n#1  0x004014ef in total (head=0x61ff08, depth=0) at crash.c:25\n25\t    return list_sum(head);\n(gdb) info args\nhead = 0x61ff08\ndepth = 0\n(gdb) up\n#2  0x004014e2 in total (head=0x61ff08, depth=1) at crash.c:23\n23\t        return total(head, depth - 1);\n(gdb) print *head\n$1 = {value = 1, next = 0x61ff10}\n(gdb) print *head->next\n$2 = {value = 2, next = 0x61ff18}\n(gdb) print *head->next->next\n$3 = {value = 3, next = 0x0}\n(gdb) print head->next->next->next\n$4 = (struct node *) 0x0\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nВызывающим `list_sum` получила правильный список `1 → 2 → 3`, последний узел кончается `NULL`. Значит, ошибка не в данных, а в самой `list_sum`. Вернёмся туда:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) frame 0\n#0  0x004014ac in list_sum (head=0x0) at crash.c:13\n13\t    while (head->next != NULL || head->value != 0) {\n(gdb) print head\n$5 = (const struct node *) 0x0\n(gdb) info locals\nsum = 6\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nСумма `6` уже посчитана — все три узла пройдены. После третьего узла `head` стал `NULL`, а условие цикла всё равно читает `head->next`. Условие проверяет не то: нужно `while (head != NULL)`. Это упражнение T3-3.\n\n## Метод: от падения назад\n\nМесто падения редко совпадает с местом ошибки. Падает тот, кто **воспользовался** плохим значением, а испортил его кто-то раньше. Порядок работы:\n\n1. `run` до падения, `bt` — вся цепочка вызовов.\n2. В кадре `#0` — `print` всех указателей и индексов в упавшей строке: какой из них плохой.\n3. `up` по кадрам, пока плохое значение не превратится в хорошее. Ошибка — между этими двумя кадрами.\n4. Поставить точку останова туда, перезапустить (`run` ещё раз) и пройти это место по шагам.\n\n## Бесконечная рекурсия\n\nЕсли у рекурсии нет рабочего выхода, каждый вызов добавляет кадр, пока стек не кончится. В Windows стек основного потока по умолчанию — 1 МБ; программа падает с `0xC00000FD` (`STATUS_STACK_OVERFLOW`), а `bt` в gdb показывает десятки тысяч одинаковых кадров. Смотреть стоит на **аргументы** соседних кадров: если они не меняются или ходят по кругу, база рекурсии никогда не наступит. Учебная машина останавливает такую программу раньше, на 5000 вложенных вызовах, с ошибкой `stack overflow: recursion is too deep (over 5000 calls)` — её вы увидите в упражнении T3-4.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Что показывает `backtrace`?",
+       "code": "",
+       "options": [
+        {
+         "text": "цепочку ещё не завершённых вызовов, от текущей функции до main",
+         "ok": true
+        },
+        {
+         "text": "все функции, которые программа вызывала",
+         "ok": false
+        },
+        {
+         "text": "историю выполненных строк",
+         "ok": false
+        },
+        {
+         "text": "список точек останова",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Программа упала в `#0 strlen`, а `#1 print_name (name=0x0)`. Где, скорее всего, ошибка?",
+       "code": "",
+       "options": [
+        {
+         "text": "в том, кто передал print_name нулевой указатель, — надо идти выше по стеку",
+         "ok": true
+        },
+        {
+         "text": "в strlen: библиотечная функция с ошибкой",
+         "ok": false
+        },
+        {
+         "text": "в gdb",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что делает команда `up`?",
+       "code": "",
+       "options": [
+        {
+         "text": "выбирает кадр вызывающей функции, чтобы смотреть её переменные",
+         "ok": true
+        },
+        {
+         "text": "выполняет программу до возврата из функции",
+         "ok": false
+        },
+        {
+         "text": "поднимается на строку выше в исходнике",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Код возврата `0xC0000005` в Windows означает…",
+       "code": "",
+       "options": [
+        {
+         "text": "обращение к памяти, которая программе не принадлежит",
+         "ok": true
+        },
+        {
+         "text": "переполнение стека",
+         "ok": false
+        },
+        {
+         "text": "деление на ноль",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-3-3",
+     "title": "Упражнение T3-3. Сумма списка",
+     "text": "Программа читает целые числа, строит из них связный список (в порядке ввода) и печатает его сумму и длину: `sum S, length N`. Функция `list_sum` из урока падает на последнем узле, а на пустом списке — сразу. Исправьте `list_sum` и `list_length` так, чтобы они работали для любого списка, в том числе пустого (`sum 0, length 0`).\n\nУзлы лежат в массиве `pool` — динамическая память здесь не нужна.",
+     "starter": "#include <stdio.h>\n\n#define MAX_NODES 32\n\nstruct node {\n    int value;\n    struct node *next;\n};\n\nstatic struct node pool[MAX_NODES];\n\nstatic int list_sum(const struct node *head)\n{\n    int sum = 0;\n\n    while (head->next != NULL || head->value != 0) {\n        sum += head->value;\n        head = head->next;\n    }\n    return sum;\n}\n\nstatic int list_length(const struct node *head)\n{\n    int n = 1;\n\n    while (head->next != NULL) {\n        n++;\n        head = head->next;\n    }\n    return n;\n}\n\nint main(void)\n{\n    struct node *head = NULL, **tail = &head;\n    int n = 0, value;\n\n    while (n < MAX_NODES && scanf(\"%d\", &value) == 1) {\n        pool[n].value = value;\n        pool[n].next = NULL;\n        *tail = &pool[n];               /* append at the end */\n        tail = &pool[n].next;\n        n++;\n    }\n    printf(\"sum %d, length %d\\n\", list_sum(head), list_length(head));\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\n#define MAX_NODES 32\n\nstruct node {\n    int value;\n    struct node *next;\n};\n\nstatic struct node pool[MAX_NODES];\n\nstatic int list_sum(const struct node *head)\n{\n    int sum = 0;\n\n    while (head != NULL) {\n        sum += head->value;\n        head = head->next;\n    }\n    return sum;\n}\n\nstatic int list_length(const struct node *head)\n{\n    int n = 0;\n\n    while (head != NULL) {\n        n++;\n        head = head->next;\n    }\n    return n;\n}\n\nint main(void)\n{\n    struct node *head = NULL, **tail = &head;\n    int n = 0, value;\n\n    while (n < MAX_NODES && scanf(\"%d\", &value) == 1) {\n        pool[n].value = value;\n        pool[n].next = NULL;\n        *tail = &pool[n];               /* append at the end */\n        tail = &pool[n].next;\n        n++;\n    }\n    printf(\"sum %d, length %d\\n\", list_sum(head), list_length(head));\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "1 2 3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "sum 6, length 3\n"
+      },
+      {
+       "stdin": "",
+       "args": [],
+       "argv0": "",
+       "stdout": "sum 0, length 0\n"
+      },
+      {
+       "stdin": "5 0 -5 0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "sum 0, length 4\n"
+      },
+      {
+       "stdin": "42\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "sum 42, length 1\n"
+      }
+     ],
+     "hints": [
+      "Обе функции должны проверять сам указатель, а не его поля: цикл идёт, пока `head != NULL`. Тогда пустой список (`head == NULL`) даёт ноль итераций. Третий тест ловит ещё одну ошибку условия из урока: нулевое значение в середине списка."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-3-4",
+     "title": "Упражнение T3-4. Поиск, который не кончается",
+     "text": "Рекурсивный двоичный поиск в отсортированном массиве. Программа читает искомые числа и для каждого печатает `X at I` или `X not found`. Для чисел, которые в массиве есть, всё работает, а на отсутствующих рекурсия не заканчивается — в браузере машина остановит её, в настоящей программе кончится стек.\n\nЗапустите заготовку с отладчиком на числе, которого нет, сделайте несколько шагов **Step** внутрь `find` и посмотрите, как меняются `lo` и `hi`. Исправьте `find`.",
+     "starter": "#include <stdio.h>\n\nstatic const int data[] = {2, 3, 5, 8, 13, 21, 34, 55};\n#define COUNT ((int)(sizeof data / sizeof data[0]))\n\n/* Index of key in data[lo..hi], or -1. */\nstatic int find(int key, int lo, int hi)\n{\n    int mid = lo + (hi - lo) / 2;\n\n    if (data[mid] == key) {\n        return mid;\n    }\n    if (key < data[mid]) {\n        return find(key, lo, mid);\n    }\n    return find(key, mid, hi);\n}\n\nint main(void)\n{\n    int key;\n\n    while (scanf(\"%d\", &key) == 1) {\n        int i = find(key, 0, COUNT - 1);\n\n        if (i >= 0) {\n            printf(\"%d at %d\\n\", key, i);\n        } else {\n            printf(\"%d not found\\n\", key);\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nstatic const int data[] = {2, 3, 5, 8, 13, 21, 34, 55};\n#define COUNT ((int)(sizeof data / sizeof data[0]))\n\n/* Index of key in data[lo..hi], or -1. */\nstatic int find(int key, int lo, int hi)\n{\n    int mid;\n\n    if (lo > hi) {                      /* the range is empty: not found */\n        return -1;\n    }\n    mid = lo + (hi - lo) / 2;\n    if (data[mid] == key) {\n        return mid;\n    }\n    if (key < data[mid]) {\n        return find(key, lo, mid - 1);\n    }\n    return find(key, mid + 1, hi);\n}\n\nint main(void)\n{\n    int key;\n\n    while (scanf(\"%d\", &key) == 1) {\n        int i = find(key, 0, COUNT - 1);\n\n        if (i >= 0) {\n            printf(\"%d at %d\\n\", key, i);\n        } else {\n            printf(\"%d not found\\n\", key);\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "2 13 55\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "2 at 0\n13 at 4\n55 at 7\n"
+      },
+      {
+       "stdin": "1 4 56 21\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "1 not found\n4 not found\n56 not found\n21 at 5\n"
+      },
+      {
+       "stdin": "34 8 9\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "34 at 6\n8 at 3\n9 not found\n"
+      }
+     ],
+     "hints": [
+      "Отладчик показывает: на отсутствующем числе вызовы идут с одними и теми же `lo` и `hi` (для 4: `find(4, 1, 3)` → `find(4, 1, 2)` → `find(4, 1, 2)` → …). Нужны две вещи: база «диапазон пуст» (`lo > hi` → −1) и сужение диапазона без `mid`: `mid - 1` и `mid + 1` — элемент `mid` уже проверен."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "tool-3-3": {
+   "id": "tool-3-3",
+   "title": "Точки останова с условием и точки наблюдения",
+   "summary": "break … if и condition; tbreak; ignore и счётчик попаданий; info breakpoints, disable, delete; display; until для выхода из цикла; watch — остановка, когда меняется переменная; аппаратные точки наблюдения; как watch находит выход за границу массива.",
+   "sources": "Zhirkov I. «Low-Level Programming» (2017), прил. A «Using gdb»; Jones L. «Mastering System Programming with C» (2024), 10.2 «Using gdb for Interactive Debugging»; руководство «Debugging with GDB», гл. «Stopping and Continuing» (Breakpoints, Watchpoints, Break Conditions)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nПростая точка останова плоха в цикле: ошибка проявляется на тысячном витке, а останавливаться приходится на каждом. В этом уроке — способы остановиться **ровно там, где нужно**.\n\nПример — усреднение показаний АЦП:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "//// data.c\n#include <stdio.h>\n#include <stdint.h>\n\nstruct reading {\n    uint16_t raw;\n    int8_t offset;\n    float volts;\n};\n\nstatic float convert(struct reading *r)\n{\n    r->volts = (r->raw + r->offset) * 3.3f / 4095.0f;\n    return r->volts;\n}\n\nint main(void)\n{\n    struct reading log[5] = {{100, 0, 0}, {2048, -3, 0}, {4095, 0, 0}, {512, 2, 0}, {0, 1, 0}};\n    int i;\n    float sum = 0;\n\n    for (i = 0; i < 5; i++) {\n        sum += convert(&log[i]);\n    }\n    printf(\"average %.3f V\\n\", sum / 5);\n    return 0;\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Условие, временная точка, display\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) break convert if r->raw > 4000\nBreakpoint 1 at 0x40148f: file data.c, line 12.\n(gdb) tbreak 25\nTemporary breakpoint 2 at 0x401577: file data.c, line 25.\n(gdb) run\n\nBreakpoint 1, convert (r=0x61ff00) at data.c:12\n12\t    r->volts = (r->raw + r->offset) * 3.3f / 4095.0f;\n(gdb) print *r\n$1 = {raw = 4095, offset = 0 '\\000', volts = 0}\n(gdb) up\n#1  0x00401561 in main () at data.c:23\n23\t        sum += convert(&log[i]);\n(gdb) print i\n$2 = 2\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `break … if условие` останавливает, только когда условие истинно. Первые два вызова `convert` прошли мимо; остановка — на третьем, где `raw` равно 4095. Условие пишется на Си и вычисляется в кадре точки останова. Добавить условие к уже поставленной точке можно командой `condition 1 r->raw > 4000`, снять — `condition 1`.\n- `tbreak` — **временная** точка: после первой остановки она удаляется сама.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) display sum\n(gdb) info breakpoints\nNum     Type           Disp Enb Address    What\n1       breakpoint     keep y   0x0040148f in convert at data.c:12\n\tstop only if r->raw > 4000\n\tbreakpoint already hit 1 time\n2       breakpoint     del  y   0x00401577 in main at data.c:25\n(gdb) continue\n\nTemporary breakpoint 2, main () at data.c:25\n25\t    printf(\"average %.3f V\\n\", sum / 5);\n1: sum = 5.44358921\n(gdb) print sum / 5\n$3 = 1.08871782\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `display выражение` — показывать значение при **каждой** остановке (строка `1: sum = …`). Убрать — `undisplay 1`.\n- `info breakpoints` — таблица точек: номер, тип, `Disp` (`keep` — остаётся, `del` — удалится после остановки), `Enb` (включена ли), место, условие и сколько раз в неё попадали.\n- `disable 1` и `enable 1` выключают и включают точку, не удаляя её. `delete 1` удаляет, `delete` без номера — все.\n\n## Пропустить N попаданий\n\n`ignore номер N` велит пропустить следующие N попаданий. Это удобно, когда ошибка появляется на известном витке. Пропущенные попадания **считаются**: после двух пропусков и двух остановок gdb пишет `already hit 4 times`. Проверено на `sum.c` из урока 1, точка на строке 9 (тело цикла):\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) break 9\nBreakpoint 1 at 0x40149f: file sum.c, line 9.\n(gdb) ignore 1 2\nWill ignore next 2 crossings of breakpoint 1.\n(gdb) info breakpoints\nNum     Type           Disp Enb Address    What\n1       breakpoint     keep y   0x0040149f in sum_to at sum.c:9\n\tignore next 2 hits\n(gdb) run\n\nBreakpoint 1, sum_to (n=4) at sum.c:9\n9\t        total += i;\n(gdb) continue\n\nBreakpoint 1, sum_to (n=4) at sum.c:9\n9\t        total += i;\n(gdb) info breakpoints\nNum     Type           Disp Enb Address    What\n1       breakpoint     keep y   0x0040149f in sum_to at sum.c:9\n\tbreakpoint already hit 4 times\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nПервая остановка — на третьем витке (`i = 3`), вторая — на четвёртом.\n\nСчётчик помогает и наоборот: поставьте точку с `ignore 1 100000`, дождитесь падения и посмотрите `info breakpoints`. Если там `already hit 731 times`, то перезапустите с `ignore 1 730`, и программа остановится прямо на роковом витке.\n\n## Выйти из цикла: until\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) break 8\nBreakpoint 1 at 0x401496: file sum.c, line 8.\n(gdb) run\n\nBreakpoint 1, sum_to (n=4) at sum.c:8\n8\t    for (i = 1; i <= n; i++) {\n(gdb) next\n9\t        total += i;\n(gdb) next\n8\t    for (i = 1; i <= n; i++) {\n(gdb) until\n11\t    return total;\n(gdb) print i\n$1 = 5\n(gdb) print total\n$2 = 10\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nНа заголовке цикла после витка `next` пошёл бы на следующий виток. `until` выполняет программу, пока она не дойдёт до строки **ниже** текущей: остаток цикла пролетает целиком. `until 11` — то же, но до указанной строки.\n\n## Точка наблюдения: watch\n\nСамые неприятные ошибки — когда переменная меняется «сама». Кто-то пишет мимо массива, через висячий указатель или по неверному индексу. Искать такое место точками останова долго. **Точка наблюдения** останавливает программу в момент, когда меняется значение выражения:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "//// watch.c\n#include <stdio.h>\n\nint main(void)\n{\n    int limit = 100;\n    int samples[4];\n    int i;\n\n    for (i = 0; i <= 4; i++) {\n        samples[i] = i * 10;\n    }\n    printf(\"limit %d\\n\", limit);\n    return 0;\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПрограмма печатает `limit 40`, хотя `limit` нигде не меняется.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) break 9\nBreakpoint 1 at 0x40149f: file watch.c, line 9.\n(gdb) run\n\nBreakpoint 1, main () at watch.c:9\n9\t    for (i = 0; i <= 4; i++) {\n(gdb) print limit\n$1 = 100\n(gdb) print &limit\n$2 = (int *) 0x61ff18\n(gdb) print &samples[4]\n$3 = (int *) 0x61ff18\n(gdb) watch limit\nHardware watchpoint 2: limit\n(gdb) continue\nHardware watchpoint 2: limit\n\nOld value = 100\nNew value = 40\nmain () at watch.c:9\n9\t    for (i = 0; i <= 4; i++) {\n(gdb) print i\n$4 = 4\n(gdb) print samples\n$5 = {0, 10, 20, 30}\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nОстановка случилась сразу после записи, при `i = 4`. gdb показывает следующую строку (9): запись `samples[i] = …` в строке 10 уже выполнена. Ответ виден и в адресах: `&samples[4]` совпадает с `&limit`. Пятый элемент массива из четырёх — это переменная, которая лежит в стеке сразу за ним. Условие цикла `i <= 4` должно быть `i < 4`. Учебная машина нашла бы ту же ошибку сразу: она не даёт выйти за границы массива.\n\n`Hardware watchpoint` — gdb поручил слежку **отладочным регистрам** процессора: процессор сам останавливается при записи по адресу, и программа работает с обычной скоростью. Таких регистров мало (у x86 — четыре, у Cortex-M — тоже единицы; об этом в уроке 5). Если регистров не хватает, gdb переходит на программную точку наблюдения: выполняет программу по одной команде и сравнивает значение. Это работает в сотни раз медленнее.\n\nКогда функция, где живёт переменная, заканчивается, точка наблюдения удаляется сама:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nWatchpoint 2 deleted because the program has left the block in\nwhich its expression is valid.\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nЕсть ещё `rwatch` — остановка при чтении и `awatch` — при любом доступе. За глобальной переменной или за ячейкой по адресу можно следить всё время: `watch *(int *)0x61ff18`.\n\n> [!EMBEDDED]\n> На микроконтроллере точка наблюдения часто единственный способ поймать порчу памяти. Кто затёр флаг, обработчик прерывания или основной цикл? Ставят `watch flag` и запускают: отладчик остановится на той команде, которая писала. Слежка идёт силами самого процессора (блок DWT у Cortex-M), поэтому скорость программы и тайминги прерываний не страдают.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Как остановиться в `convert` только для показания больше 4000?",
+       "code": "",
+       "options": [
+        {
+         "text": "break convert if r->raw > 4000",
+         "ok": true
+        },
+        {
+         "text": "break convert 4000",
+         "ok": false
+        },
+        {
+         "text": "watch r->raw > 4000",
+         "ok": false
+        },
+        {
+         "text": "tbreak convert",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Точка останова с `ignore 1 3` попала в цикл пять раз. Что покажет `info breakpoints`?",
+       "code": "",
+       "options": [
+        {
+         "text": "already hit 5 times: пропущенные попадания тоже считаются",
+         "ok": true
+        },
+        {
+         "text": "already hit 2 times",
+         "ok": false
+        },
+        {
+         "text": "already hit 3 times",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что делает `watch limit`?",
+       "code": "",
+       "options": [
+        {
+         "text": "останавливает программу в момент, когда значение limit меняется",
+         "ok": true
+        },
+        {
+         "text": "печатает limit при каждой остановке",
+         "ok": false
+        },
+        {
+         "text": "запрещает менять limit",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Чем `tbreak` отличается от `break`?",
+       "code": "",
+       "options": [
+        {
+         "text": "после первой остановки точка удаляется",
+         "ok": true
+        },
+        {
+         "text": "останавливает только при условии",
+         "ok": false
+        },
+        {
+         "text": "работает только в циклах",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-3-5",
+     "title": "Упражнение T3-5. Модель точек останова",
+     "text": "Модель того, как gdb обрабатывает точки останова. Вход — команды до слова `run`, затем номера строк, через которые проходит программа (по порядку):\n\n- `break L` и `tbreak L` создают точку на строке L. Номера точек — 1, 2, … в порядке создания, как в gdb (номер удалённой точки не переиспользуется);\n- `ignore N K` — пропустить следующие K попаданий в точку N; `disable N`, `enable N`, `delete N`;\n- если точки N нет (или она удалена): `No breakpoint number N.`\n\nПроход строки, на которой стоит включённая точка (на строке не больше одной точки): попадание считается, даже если оно пропущено по `ignore`. Если пропускать больше нечего, программа останавливается: `Breakpoint N, line L` или `Temporary breakpoint N, line L` (временная после этого удаляется).\n\nВ конце: `exited normally after S stops` (`1 stop` в единственном числе) и таблица оставшихся точек по номерам: `N keep|del  y|n line L` (у временной вместо `keep` — `del ` с пробелом, чтобы столбцы совпадали), под ней, если были попадания, `\\tbreakpoint already hit K time` (`times`, если K не равно 1), и, если пропуски остались, `\\tignore next K hits`. Если точек не осталось: `No breakpoints or watchpoints.`",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_BP 16\n\nstruct breakpoint {\n    int line;\n    int temporary;          /* tbreak: deleted after the first stop */\n    int enabled;\n    int ignore;             /* crossings still to skip */\n    int hits;\n    int deleted;\n};\n\nstatic struct breakpoint bps[MAX_BP + 1];   /* numbers start at 1, like in gdb */\nstatic int nbps;\n\n/* Reads commands, then \"run\" and the lines the program crosses, one by one. */\nint main(void)\n{\n    char cmd[16];\n    int a, b;\n\n    while (scanf(\"%15s\", cmd) == 1 && strcmp(cmd, \"run\") != 0) {\n        if ((strcmp(cmd, \"break\") == 0 || strcmp(cmd, \"tbreak\") == 0) && scanf(\"%d\", &a) == 1\n            && nbps < MAX_BP) {\n            nbps++;\n            bps[nbps].line = a;\n            bps[nbps].enabled = 1;\n            bps[nbps].temporary = cmd[0] == 't';\n        } else if (strcmp(cmd, \"ignore\") == 0 && scanf(\"%d %d\", &a, &b) == 2) {\n            bps[a].ignore = b;\n        }\n    }\n    while (scanf(\"%d\", &a) == 1) {\n        /* a line is crossed */\n    }\n    printf(\"exited normally after 0 stops\\n\");\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_BP 16\n\nstruct breakpoint {\n    int line;\n    int temporary;          /* tbreak: deleted after the first stop */\n    int enabled;\n    int ignore;             /* crossings still to skip */\n    int hits;\n    int deleted;\n};\n\nstatic struct breakpoint bps[MAX_BP + 1];   /* numbers start at 1, like in gdb */\nstatic int nbps;\n\n/* Number of a live breakpoint, or 0 with a message. */\nstatic int existing(int n)\n{\n    if (n < 1 || n > nbps || bps[n].deleted) {\n        printf(\"No breakpoint number %d.\\n\", n);\n        return 0;\n    }\n    return n;\n}\n\n/* One crossing of a source line: returns 1 if the program stops here. */\nstatic int cross(int line)\n{\n    int n;\n\n    for (n = 1; n <= nbps; n++) {\n        struct breakpoint *b = &bps[n];\n\n        if (b->deleted || !b->enabled || b->line != line) {\n            continue;\n        }\n        b->hits++;                              /* ignored crossings count too */\n        if (b->ignore > 0) {\n            b->ignore--;\n            return 0;\n        }\n        printf(\"%s %d, line %d\\n\", b->temporary ? \"Temporary breakpoint\" : \"Breakpoint\", n, line);\n        if (b->temporary) {\n            b->deleted = 1;\n        }\n        return 1;\n    }\n    return 0;\n}\n\nstatic void info_breakpoints(void)\n{\n    int n, any = 0;\n\n    for (n = 1; n <= nbps; n++) {\n        const struct breakpoint *b = &bps[n];\n\n        if (b->deleted) {\n            continue;\n        }\n        any = 1;\n        printf(\"%d %s %c line %d\\n\", n, b->temporary ? \"del \" : \"keep\", b->enabled ? 'y' : 'n', b->line);\n        if (b->hits > 0) {\n            printf(\"\\tbreakpoint already hit %d time%s\\n\", b->hits, b->hits == 1 ? \"\" : \"s\");\n        }\n        if (b->ignore > 0) {\n            printf(\"\\tignore next %d hits\\n\", b->ignore);\n        }\n    }\n    if (!any) {\n        printf(\"No breakpoints or watchpoints.\\n\");\n    }\n}\n\n/* Reads commands, then \"run\" and the lines the program crosses, one by one. */\nint main(void)\n{\n    char cmd[16];\n    int a, b, stops = 0;\n\n    while (scanf(\"%15s\", cmd) == 1 && strcmp(cmd, \"run\") != 0) {\n        if ((strcmp(cmd, \"break\") == 0 || strcmp(cmd, \"tbreak\") == 0) && scanf(\"%d\", &a) == 1\n            && nbps < MAX_BP) {\n            nbps++;\n            bps[nbps].line = a;\n            bps[nbps].enabled = 1;\n            bps[nbps].temporary = cmd[0] == 't';\n        } else if (strcmp(cmd, \"ignore\") == 0 && scanf(\"%d %d\", &a, &b) == 2 && existing(a)) {\n            bps[a].ignore = b;\n        } else if (strcmp(cmd, \"disable\") == 0 && scanf(\"%d\", &a) == 1 && existing(a)) {\n            bps[a].enabled = 0;\n        } else if (strcmp(cmd, \"enable\") == 0 && scanf(\"%d\", &a) == 1 && existing(a)) {\n            bps[a].enabled = 1;\n        } else if (strcmp(cmd, \"delete\") == 0 && scanf(\"%d\", &a) == 1 && existing(a)) {\n            bps[a].deleted = 1;\n        }\n    }\n    while (scanf(\"%d\", &a) == 1) {\n        stops += cross(a);\n    }\n    printf(\"exited normally after %d stop%s\\n\", stops, stops == 1 ? \"\" : \"s\");\n    info_breakpoints();\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "break 9 tbreak 11 break 5 ignore 1 2 run 5 8 9 8 9 8 9 8 9 8 11\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "Breakpoint 3, line 5\nBreakpoint 1, line 9\nBreakpoint 1, line 9\nTemporary breakpoint 2, line 11\nexited normally after 4 stops\n1 keep y line 9\n\tbreakpoint already hit 4 times\n3 keep y line 5\n\tbreakpoint already hit 1 time\n"
+      },
+      {
+       "stdin": "break 9 tbreak 11 break 8 ignore 3 2 disable 1 run 5 8 9 8 9 8 9 8 11\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "Breakpoint 3, line 8\nBreakpoint 3, line 8\nTemporary breakpoint 2, line 11\nexited normally after 3 stops\n1 keep n line 9\n3 keep y line 8\n\tbreakpoint already hit 4 times\n"
+      },
+      {
+       "stdin": "tbreak 3 run 3 3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "Temporary breakpoint 1, line 3\nexited normally after 1 stop\nNo breakpoints or watchpoints.\n"
+      },
+      {
+       "stdin": "break 4 delete 1 ignore 1 1 break 4 ignore 2 5 run 4 4 4\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "No breakpoint number 1.\nexited normally after 0 stops\n2 keep y line 4\n\tbreakpoint already hit 3 times\n\tignore next 2 hits\n"
+      },
+      {
+       "stdin": "run 1 2 3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "exited normally after 0 stops\nNo breakpoints or watchpoints.\n"
+      }
+     ],
+     "hints": [
+      "Порядок в `cross` важен: сначала `hits++`, потом проверка `ignore`. Так пропущенные попадания попадают в счётчик, как в настоящем gdb. Временная точка после остановки помечается `deleted` и больше не срабатывает и не печатается."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-3-6",
+     "title": "Упражнение T3-6. Кто испортил порог",
+     "text": "Программа читает четыре показания датчика и печатает те, что выше порога (`alarm: X`), а в конце — сам порог: `threshold T`. Порог задан один раз и нигде не меняется, но в настоящей программе после цикла он «сам» становится другим, а учебная машина останавливает заготовку с ошибкой. Найдите и исправьте ошибку. В gdb её поймал бы `watch threshold`; в учебнике — кнопка **Debug** и сообщение машины.\n\nНа вход подаётся больше четырёх чисел — лишние программа не читает.",
+     "starter": "#include <stdio.h>\n\n#define COUNT 4\n\nint main(void)\n{\n    int threshold = 50;\n    int samples[COUNT];\n    int i;\n\n    for (i = 0; i <= COUNT; i++) {\n        if (scanf(\"%d\", &samples[i]) != 1) {\n            samples[i] = 0;\n        }\n    }\n    for (i = 0; i < COUNT; i++) {\n        if (samples[i] > threshold) {\n            printf(\"alarm: %d\\n\", samples[i]);\n        }\n    }\n    printf(\"threshold %d\\n\", threshold);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\n#define COUNT 4\n\nint main(void)\n{\n    int threshold = 50;\n    int samples[COUNT];\n    int i;\n\n    for (i = 0; i < COUNT; i++) {\n        if (scanf(\"%d\", &samples[i]) != 1) {\n            samples[i] = 0;\n        }\n    }\n    for (i = 0; i < COUNT; i++) {\n        if (samples[i] > threshold) {\n            printf(\"alarm: %d\\n\", samples[i]);\n        }\n    }\n    printf(\"threshold %d\\n\", threshold);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "10 60 50 99 7\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "alarm: 60\nalarm: 99\nthreshold 50\n"
+      },
+      {
+       "stdin": "51 52 53 54 1000\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "alarm: 51\nalarm: 52\nalarm: 53\nalarm: 54\nthreshold 50\n"
+      },
+      {
+       "stdin": "1 2\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "threshold 50\n"
+      }
+     ],
+     "hints": [
+      "Массив из `COUNT` элементов имеет индексы `0 … COUNT-1`. Условие `i <= COUNT` делает лишний, пятый виток, и `scanf` пишет пятое число туда, где лежит соседняя переменная. Какая именно, решает компилятор, поэтому в gcc такую ошибку и находят по `watch`."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "<=\\s*COUNT",
+       "text": "цикл по массиву из COUNT элементов идёт до i < COUNT"
+      }
+     ]
+    }
+   ],
+   "files": {}
+  },
+  "tool-3-4": {
+   "id": "tool-3-4",
+   "title": "Данные и память в gdb",
+   "summary": "print со структурами и массивами; форматы /x /t /o /d /u; массив из указателя — оператор @ и его ловушка; ptype и whatis; x — сырая память по адресу (x/8xb, x/2xw), байты-дыры структуры и порядок байтов; set var и call; регистры; что видно при -O2 — встроенные функции и <optimized out>.",
+   "sources": "Zhirkov I. «Low-Level Programming» (2017), прил. A «Using gdb»; Jones L. «Mastering System Programming with C» (2024), 10.2 «Using gdb for Interactive Debugging»; руководство «Debugging with GDB», гл. «Examining Data» (Output Formats, Artificial Arrays, Examining Memory)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nОтладчик полезен ровно настолько, насколько хорошо вы умеете спрашивать. Здесь — как смотреть данные в нужном виде, от полей структуры до отдельных байтов. Пример — `data.c` из прошлого урока, программа остановлена на строке 25 (`break 25`, `run`): цикл уже прошёл, все `volts` посчитаны.\n\n## Структуры и массивы\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) print log[2]\n$1 = {raw = 4095, offset = 0 '\\000', volts = 3.29999995}\n(gdb) print log[2]@2\n$2 = {{raw = 4095, offset = 0 '\\000', volts = 3.29999995}, {raw = 512, offset = 2 '\\002', volts = 0.414212465}}\n(gdb) ptype log\ntype = struct reading {\n    uint16_t raw;\n    int8_t offset;\n    float volts;\n} [5]\n(gdb) whatis log[1].offset\ntype = int8_t\n(gdb) print sizeof(struct reading)\n$3 = 8\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- Структура печатается целиком, с именами полей. Поле `int8_t` gdb показывает и как число, и как символ: для него это `signed char`.\n- `ptype` раскрывает тип полностью, `whatis` называет его одним словом. Это помогает, когда в чужом коде всё спрятано за `typedef`.\n- `3.29999995` вместо `3.3`: так `float` хранит число на самом деле (урок [Вещественные числа](#/l/floating-types)).\n\nОператор **`@`** превращает «первый элемент» в массив: `print arr[0]@N` — N элементов подряд. Он нужен, когда у вас только указатель: `print *p@10` покажет 10 значений, на которые указывает `p`. Ведь `print p` даст лишь адрес.\n\n> [!WARNING]\n> `@` берёт N объектов **того типа, что слева, подряд в памяти**. `print log[0].raw@3` не напечатает поля `raw` трёх структур. Он прочтёт три `uint16_t` подряд с адреса `log[0].raw`, захватив `offset`, байт-дыру и половину `volts`:\n>\n> ```text\n> (gdb) print log[0].raw@3\n> $4 = {100, 29952, 2641}\n> ```\n\n## Форматы вывода\n\n`print/формат` показывает число в нужной системе:\n\n| Формат | Что | `int8_t` = −3 | `uint16_t` = 4095 |\n|---|---|---|---|\n| `/x` | шестнадцатеричный | `0xfd` | `0xfff` |\n| `/t` | двоичный (без ведущих нулей) | `11111101` | `111111111111` |\n| `/o` | восьмеричный | `0375` | `07777` |\n| `/d` | десятичный со знаком | `-3` | `4095` |\n| `/u` | десятичный без знака | `253` | `4095` |\n\nВсе значения таблицы получены в gdb 7.6. Есть ещё `/c` — символ и `/f` — число с плавающей точкой. Шестнадцатеричный и двоичный вывод показывает **биты в памяти**, поэтому отрицательное число превращается в дополнительный код своей ширины (`0xfd` у 8-битного, `0xfffffffd` у 32-битного). Подробно о дополнительном коде — в уроке [Двоичная и шестнадцатеричная запись](#/l/bits-1-1). У gdb 7.6 `/d` для беззнакового типа печатает его как беззнаковое; новые версии в этом месте могут вести себя иначе.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) print/d log[1].offset\n$5 = -3\n(gdb) print/x log[2].raw\n$6 = 0xfff\n(gdb) print/t log[2].raw\n$7 = 111111111111\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n> [!TIP]\n> Для регистров периферии `print/t` и `print/x` — главные формы: сразу видно, какие биты установлены. `p/x $pc` — адрес текущей команды, `info registers` — все регистры процессора.\n\n## Сырая память: x\n\n`x/NFU адрес` (examine) показывает память без учёта типов: N единиц формата F размера U. Размеры: `b` — байт, `h` — 2 байта, `w` — 4 байта, `g` — 8 байт. Форматы те же, что у `print`.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) print &log[1]\n$8 = (struct reading *) 0x61fef8\n(gdb) x/8xb &log[1]\n0x61fef8:\t0x00\t0x08\t0xfd\t0xff\t0x2f\t0xf1\t0xd2\t0x3f\n(gdb) x/2xw &log[1]\n0x61fef8:\t0xfffd0800\t0x3fd2f12f\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nЧто видно в восьми байтах `log[1]`:\n\n- `00 08` — поле `raw` = `0x0800` = 2048. Младший байт лежит **первым**: x86 — little-endian ([Порядок байтов, упаковка и контрольные суммы](#/l/bits-2-3));\n- `fd` — поле `offset` = −3;\n- `ff` — **байт-дыра**: выравнивание, чтобы `float` начинался с адреса, кратного 4. Значение там случайное — что осталось в стеке;\n- `2f f1 d2 3f` — `float` 1.648 в формате IEEE 754.\n\nТот же кусок как два слова `x/2xw` читается «задом наперёд»: `0xfffd0800` — это байты `00 08 fd ff`, собранные в число от старшего к младшему.\n\nСтроки gdb печатает по 8 единиц для `b` и `h` и по 4 — для `w`; в начале каждой строки — адрес. Если у адреса есть имя переменной, gdb пишет и его со смещением: `0x404020 <bytes+8>:`.\n\n## Изменить и вызвать\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) set var log[3].raw = 1000\n(gdb) print log[3]\n$9 = {raw = 1000, offset = 2 '\\002', volts = 0.414212465}\n(gdb) call convert(&log[3])\n$10 = 0.807472527\n(gdb) print log[3].volts\n$11 = 0.807472527\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `set var` меняет значение прямо в памяти работающей программы. Так проверяют гипотезу без пересборки: «а если бы здесь было 1000?»\n- `call` вызывает функцию программы, будто её вызвали из текущего места. Функция работает по-настоящему, со всеми побочными эффектами: `volts` поменялось.\n\n## Что делает -O2\n\nТот же `data.c`, собранный с `-g -O2`:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) break convert\nBreakpoint 1 at 0x4096dc: file data.c, line 12.\n(gdb) run\n\nBreakpoint 1, main () at data.c:23\n23\t        sum += convert(&log[i]);\n(gdb) backtrace\n#0  main () at data.c:23\n(gdb) next\n22\t    for (i = 0; i < 5; i++) {\n(gdb) next\n23\t        sum += convert(&log[i]);\n(gdb) next\n22\t    for (i = 0; i < 5; i++) {\n(gdb) print i\n$1 = <optimized out>\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- Функцию `convert` компилятор **встроил** в `main` (inline): отдельного вызова нет, и `bt` не показывает её кадр. Точка останова встала на место, куда вставлен её код.\n- `i` живёт только в регистре, и в этом месте gdb не знает в каком: `<optimized out>`.\n- `next` прыгает между строками 22 и 23: команды разных строк перемешаны.\n\nПоэтому отлаживают сборку `-O0` или `-Og`. Если ошибка проявляется **только** при `-O2`, это почти всегда неопределённое поведение, которое оптимизатор понял буквально: см. [Неопределённое поведение](#/l/undefined-behavior). Тогда в отладчике смотрят ассемблер: `disassemble`, `stepi` и `x/10i $pc`.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Как напечатать 10 элементов, на которые указывает `int *p`?",
+       "code": "",
+       "options": [
+        {
+         "text": "print *p@10",
+         "ok": true
+        },
+        {
+         "text": "print p[10]",
+         "ok": false
+        },
+        {
+         "text": "print p@10",
+         "ok": false
+        },
+        {
+         "text": "x/10 p",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "p@10 — это 10 указателей подряд, а *p@10 — 10 чисел."
+      },
+      {
+       "q": "`x/4xb &value` показывает `0x78 0x56 0x34 0x12`. Чему равно 32-битное value на x86?",
+       "code": "",
+       "options": [
+        {
+         "text": "0x12345678",
+         "ok": true
+        },
+        {
+         "text": "0x78563412",
+         "ok": false
+        },
+        {
+         "text": "0x78",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Младший байт лежит первым (little-endian)."
+      },
+      {
+       "q": "Что покажет `print/x` для `int8_t` со значением −1?",
+       "code": "",
+       "options": [
+        {
+         "text": "0xff",
+         "ok": true
+        },
+        {
+         "text": "-0x1",
+         "ok": false
+        },
+        {
+         "text": "0x1",
+         "ok": false
+        },
+        {
+         "text": "0xffffffff",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему при `-O2` gdb пишет `<optimized out>`?",
+       "code": "",
+       "options": [
+        {
+         "text": "переменная живёт в регистре или выброшена, и в этом месте её значение не восстановить",
+         "ok": true
+        },
+        {
+         "text": "gdb не поддерживает -O2",
+         "ok": false
+        },
+        {
+         "text": "переменная не используется в программе",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-3-7",
+     "title": "Упражнение T3-7. Команда x",
+     "text": "Модель команды gdb `x`. Вход: имя переменной, её адрес (шестнадцатеричный, без `0x`), затем байты памяти с этого адреса (шестнадцатеричные), затем команды вида `x/NFU`. Формат F — `x` (шестнадцатеричный), `d` (со знаком), `u` (без знака); размер U — `b` (1 байт), `h` (2), `w` (4). Порядок байтов — little-endian.\n\nВывод — как у gdb 7.6:\n\n- в начале каждой строки адрес и имя: `0x404018 <bytes>:` для первой строки, `0x404020 <bytes+8>:` для следующих (смещение в байтах от начала);\n- в строке не больше 8 единиц для `b` и `h` и 4 — для `w`; перед каждым значением — табуляция;\n- формат `x` дополняет нулями до ширины единицы: `0x28`, `0x0028`, `0x00000028`;\n- если байтов не хватает на очередную единицу, вывод команды обрывается.\n\nЧтение входа и цикл по командам уже написаны.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n#include <stdlib.h>\n\n#define MAX_BYTES 64\n\nstatic unsigned char mem[MAX_BYTES];\nstatic int nbytes;\nstatic unsigned long base;\nstatic char symbol[32];\n\n/* Reads \"bytes 404018 28 00 00 00 04 ... x/12xb x/3xw\": the name, the address, then the bytes. */\nstatic void read_memory(char *first_cmd, size_t size)\n{\n    char tok[32];\n\n    if (scanf(\"%31s %lx\", symbol, &base) != 2) {\n        exit(0);\n    }\n    first_cmd[0] = '\\0';\n    while (scanf(\"%31s\", tok) == 1) {\n        if (tok[0] == 'x' && tok[1] == '/') {           /* the first command ends the bytes */\n            snprintf(first_cmd, size, \"%s\", tok);\n            return;\n        }\n        if (nbytes < MAX_BYTES) {\n            mem[nbytes++] = (unsigned char)strtoul(tok, NULL, 16);\n        }\n    }\n}\n\n/* Runs one command like x/12xb: count, format (x, d, u), unit (b, h, w). */\nstatic void examine(const char *cmd)\n{\n    printf(\"%s\\n\", cmd);\n}\n\nint main(void)\n{\n    char cmd[32];\n\n    read_memory(cmd, sizeof cmd);\n    while (cmd[0] != '\\0') {\n        examine(cmd);\n        if (scanf(\"%31s\", cmd) != 1) {\n            cmd[0] = '\\0';\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n#include <stdlib.h>\n\n#define MAX_BYTES 64\n\nstatic unsigned char mem[MAX_BYTES];\nstatic int nbytes;\nstatic unsigned long base;\nstatic char symbol[32];\n\n/* Reads \"bytes 404018 28 00 00 00 04 ... x/12xb x/3xw\": the name, the address, then the bytes. */\nstatic void read_memory(char *first_cmd, size_t size)\n{\n    char tok[32];\n\n    if (scanf(\"%31s %lx\", symbol, &base) != 2) {\n        exit(0);\n    }\n    first_cmd[0] = '\\0';\n    while (scanf(\"%31s\", tok) == 1) {\n        if (tok[0] == 'x' && tok[1] == '/') {           /* the first command ends the bytes */\n            snprintf(first_cmd, size, \"%s\", tok);\n            return;\n        }\n        if (nbytes < MAX_BYTES) {\n            mem[nbytes++] = (unsigned char)strtoul(tok, NULL, 16);\n        }\n    }\n}\n\n/* Little-endian value of `size` bytes at offset off. */\nstatic unsigned long read_unit(int off, int size)\n{\n    unsigned long v = 0;\n    int k;\n\n    for (k = size - 1; k >= 0; k--) {\n        v = (v << 8) | mem[off + k];\n    }\n    return v;\n}\n\n/* The same bits as a signed number of `size` bytes. */\nstatic long as_signed(unsigned long v, int size)\n{\n    unsigned long sign = 1ul << (size * 8 - 1);\n    unsigned long mask = size == 4 ? 0xFFFFFFFFul : (1ul << (size * 8)) - 1u;\n\n    return (v & sign) ? -(long)(~v & mask) - 1 : (long)v;     /* -(~v) - 1: no overflow */\n}\n\n/* Runs one command like x/12xb: count, format (x, d, u), unit (b, h, w). */\nstatic void examine(const char *cmd)\n{\n    int count = 0, size, per_line, i;\n    char fmt, unit;\n\n    if (sscanf(cmd, \"x/%d%c%c\", &count, &fmt, &unit) != 3) {\n        printf(\"bad command %s\\n\", cmd);\n        return;\n    }\n    size = unit == 'b' ? 1 : unit == 'h' ? 2 : 4;\n    per_line = unit == 'w' ? 4 : 8;\n    for (i = 0; i < count && (i + 1) * size <= nbytes; i++) {\n        unsigned long v = read_unit(i * size, size);\n\n        if (i % per_line == 0) {\n            if (i > 0) {\n                printf(\"\\n\");\n            }\n            if (i == 0) {\n                printf(\"0x%lx <%s>:\", base, symbol);\n            } else {\n                printf(\"0x%lx <%s+%d>:\", base + (unsigned long)(i * size), symbol, i * size);\n            }\n        }\n        if (fmt == 'x') {\n            printf(\"\\t0x%0*lx\", size * 2, v);\n        } else if (fmt == 'd') {\n            printf(\"\\t%ld\", as_signed(v, size));\n        } else {\n            printf(\"\\t%lu\", v);\n        }\n    }\n    printf(\"\\n\");\n}\n\nint main(void)\n{\n    char cmd[32];\n\n    read_memory(cmd, sizeof cmd);\n    while (cmd[0] != '\\0') {\n        examine(cmd);\n        if (scanf(\"%31s\", cmd) != 1) {\n            cmd[0] = '\\0';\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "bytes 404018 28 00 00 00 04 00 00 00 ff 10 20 7f x/12xb x/3xw x/3dw x/6xh x/5ub x/10xb\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0x404018 <bytes>:\t0x28\t0x00\t0x00\t0x00\t0x04\t0x00\t0x00\t0x00\n0x404020 <bytes+8>:\t0xff\t0x10\t0x20\t0x7f\n0x404018 <bytes>:\t0x00000028\t0x00000004\t0x7f2010ff\n0x404018 <bytes>:\t40\t4\t2132807935\n0x404018 <bytes>:\t0x0028\t0x0000\t0x0004\t0x0000\t0x10ff\t0x7f20\n0x404018 <bytes>:\t40\t0\t0\t0\t4\n0x404018 <bytes>:\t0x28\t0x00\t0x00\t0x00\t0x04\t0x00\t0x00\t0x00\n0x404020 <bytes+8>:\t0xff\t0x10\n"
+      },
+      {
+       "stdin": "log 61fef8 00 08 fd ff 2f f1 d2 3f x/8xb x/2xw x/4dh x/2uw x/3dw\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0x61fef8 <log>:\t0x00\t0x08\t0xfd\t0xff\t0x2f\t0xf1\t0xd2\t0x3f\n0x61fef8 <log>:\t0xfffd0800\t0x3fd2f12f\n0x61fef8 <log>:\t2048\t-3\t-3793\t16338\n0x61fef8 <log>:\t4294772736\t1070788911\n0x61fef8 <log>:\t-194560\t1070788911\n"
+      },
+      {
+       "stdin": "s16 404006 d4 fe ff 0f x/2dh x/2uh x/1dw x/9xb\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0x404006 <s16>:\t-300\t4095\n0x404006 <s16>:\t65236\t4095\n0x404006 <s16>:\t268435156\n0x404006 <s16>:\t0xd4\t0xfe\t0xff\t0x0f\n"
+      }
+     ],
+     "hints": [
+      "Значение единицы собирается от старшего байта к младшему: `v = (v << 8) | mem[off + k]` для `k` от `size - 1` до 0. Для формата `d` старший бит — знак: если он установлен, число равно `-(~v & mask) - 1`. Эта запись не переполняет `long`, даже когда единица 32-битная. Ширину для `0x%0*lx` передайте отдельным аргументом: `size * 2`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-3-8",
+     "title": "Упражнение T3-8. Команда print/FMT",
+     "text": "Модель форматов `print` в gdb 7.6. Каждая строка входа — тройка: тип (`int8`, `uint8`, `int16`, `uint16`, `int32`, `uint32`), значение (десятичное, может не помещаться в тип — тогда берутся его младшие биты, как при присваивании переменной этого типа) и формат: `x`, `t`, `o`, `d`, `u`.\n\nДля каждой тройки gdb печатает `$N = значение`, где N — номер результата (1, 2, …):\n\n- `x` — `0x` и шестнадцатеричные цифры без ведущих нулей (`0x0` для нуля);\n- `t` — двоичные цифры без ведущих нулей (`0` для нуля);\n- `o` — `0` и восьмеричные цифры (просто `0` для нуля);\n- `d` — десятичное число: со знаком для знаковых типов, без знака — для беззнаковых;\n- `u` — десятичное без знака.\n\nФормы `x`, `t`, `o`, `u` показывают биты в памяти: −3 в `int8` — это `0xfd`. Для неизвестного типа: `No symbol \"тип\" in current context.` (номер результата не расходуется).",
+     "starter": "#include <stdio.h>\n#include <string.h>\n#include <stdlib.h>\n\nint main(void)\n{\n    char type[16], fmt[4], number_text[24];\n    int number = 0;\n\n    while (scanf(\"%15s %23s %3s\", type, number_text, fmt) == 3) {\n        long long value = strtoll(number_text, NULL, 10);\n\n        printf(\"$%d = %lld\\n\", ++number, value);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n#include <stdlib.h>\n\n/* Bits of a type name (int8, uint8, int16, uint16, int32, uint32) and its sign; 0 if unknown. */\nstatic int type_bits(const char *type, int *is_signed)\n{\n    const char *digits;\n\n    *is_signed = strncmp(type, \"int\", 3) == 0;\n    if (!*is_signed && strncmp(type, \"uint\", 4) != 0) {\n        return 0;\n    }\n    digits = type + (*is_signed ? 3 : 4);\n    if (strcmp(digits, \"8\") == 0) {\n        return 8;\n    }\n    if (strcmp(digits, \"16\") == 0) {\n        return 16;\n    }\n    if (strcmp(digits, \"32\") == 0) {\n        return 32;\n    }\n    return 0;\n}\n\n/* Prints v in binary without leading zeros (\"0\" for zero). */\nstatic void print_binary(unsigned long v)\n{\n    char buf[40];\n    int n = 0;\n\n    do {\n        buf[n++] = (char)('0' + (v & 1u));\n        v >>= 1;\n    } while (v != 0);\n    while (n > 0) {\n        putchar(buf[--n]);\n    }\n}\n\nint main(void)\n{\n    char type[16], fmt[4], number_text[24];\n    int number = 0;\n\n    while (scanf(\"%15s %23s %3s\", type, number_text, fmt) == 3) {\n        long long value = strtoll(number_text, NULL, 10);\n        int is_signed, bits = type_bits(type, &is_signed);\n        unsigned long mask, raw;\n        long as_signed;\n\n        if (bits == 0) {\n            printf(\"No symbol \\\"%s\\\" in current context.\\n\", type);\n            continue;\n        }\n        mask = bits == 32 ? 0xFFFFFFFFul : (1ul << bits) - 1u;\n        raw = (unsigned long)(value & (long long)mask);         /* the bits in memory */\n        /* The sign bit set: the value is -(~raw) - 1; this form never overflows long. */\n        as_signed = (raw & (1ul << (bits - 1))) ? -(long)(~raw & mask) - 1 : (long)raw;\n\n        printf(\"$%d = \", ++number);\n        switch (fmt[0]) {\n        case 'x':\n            printf(\"0x%lx\", raw);\n            break;\n        case 'o':\n            if (raw == 0) {\n                printf(\"0\");\n            } else {\n                printf(\"0%lo\", raw);\n            }\n            break;\n        case 't':\n            print_binary(raw);\n            break;\n        case 'd':                                       /* gdb 7.6: the type decides the sign */\n            if (is_signed) {\n                printf(\"%ld\", as_signed);\n            } else {\n                printf(\"%lu\", raw);\n            }\n            break;\n        case 'u':\n            printf(\"%lu\", raw);\n            break;\n        default:\n            printf(\"?\");\n            break;\n        }\n        printf(\"\\n\");\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "int8 -3 x int8 -3 t int8 -3 o int8 -3 d int8 -3 u\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "$1 = 0xfd\n$2 = 11111101\n$3 = 0375\n$4 = -3\n$5 = 253\n"
+      },
+      {
+       "stdin": "int16 -300 x int16 -300 t int16 -300 o int16 -300 u uint16 4095 o int32 -1 x int32 -1 o int32 -1 u uint32 3000000000 x uint32 3000000000 o uint32 3000000000 d\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "$1 = 0xfed4\n$2 = 1111111011010100\n$3 = 0177324\n$4 = 65236\n$5 = 07777\n$6 = 0xffffffff\n$7 = 037777777777\n$8 = 4294967295\n$9 = 0xb2d05e00\n$10 = 026264057000\n$11 = 3000000000\n"
+      },
+      {
+       "stdin": "int8 0 x int8 0 t int8 0 o uint8 200 d int8 65 t char 1 x uint8 300 x int16 40000 d\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "$1 = 0x0\n$2 = 0\n$3 = 0\n$4 = 200\n$5 = 1000001\nNo symbol \"char\" in current context.\n$6 = 0x2c\n$7 = -25536\n"
+      }
+     ],
+     "hints": [
+      "Сначала получите биты в памяти: `raw = value & mask`, где `mask` — единицы во всех битах типа. Значение со знаком — из тех же битов: если старший бит установлен, это `-(~raw & mask) - 1`. Двоичную запись удобно собирать с конца: младший бит — `v & 1`, затем `v >>= 1`, пока `v` не станет нулём; потом напечатать собранные цифры в обратном порядке."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "tool-3-5": {
+   "id": "tool-3-5",
+   "title": "Сценарии, удалённая отладка и микроконтроллер",
+   "summary": "Пакетный режим gdb (-batch, -ex, -x); команды при точке останова (commands … end) и dprintf; свои команды define; .gdbinit; gdbserver и target remote; как то же устроено у микроконтроллера (OpenOCD, ST-LINK, J-Link, load, monitor reset); аппаратные точки останова и их нехватка; журнал как отладчик, который всегда с собой.",
+   "sources": "Jones L. «Mastering System Programming with C» (2024), 10.2 «Using gdb for Interactive Debugging», 10.6 «Techniques for Logging and Monitoring»; Zhirkov I. «Low-Level Programming» (2017), прил. A «Using gdb»; руководство «Debugging with GDB», гл. «Canned Sequences of Commands», «Debugging Remote Programs»",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nВ прошлых уроках gdb был собеседником: команда — ответ. Его можно и **программировать**: записать вопросы в файл, повесить действия на точку останова, подключиться к программе на другом компьютере или к микроконтроллеру на плате.\n\n## Пакетный режим\n\nВсе сеансы этой части получены одной командой, без ручного ввода:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gdb -q -batch -ex \"break sum_to\" -ex run -ex \"print n\" ./sum.exe\nBreakpoint 1 at 0x40148f: file sum.c, line 5.\n\nBreakpoint 1, sum_to (n=4) at sum.c:5\n5\t    int total = 0;\n$1 = 4\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `-ex \"команда\"` выполняет команду при запуске; таких может быть много, по порядку.\n- `-x файл` выполняет команды из файла.\n- `-batch` выходит после последней команды, без вопросов.\n\nТак gdb работает в скриптах сборки и на сервере проверок. Например, программа на сервере упала — скрипт запускает её под gdb с `-ex run -ex bt` и сохраняет стек в журнал.\n\n## Действия при точке останова\n\nПосле `commands` и до `end` — команды, которые gdb выполнит при каждой остановке в этой точке. Если последней стоит `continue`, остановки как будто нет: получается **печать без правки исходника**.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n# trace.gdb: print the loop state at line 9 without stopping\nset pagination off\nbreak 9\ncommands\n  silent\n  printf \"i=%d total=%d\\n\", i, total\n  continue\nend\nrun\n```"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gdb -q -batch -x trace.gdb ./sum.exe\nBreakpoint 1 at 0x40149f: file sum.c, line 9.\ni=1 total=0\ni=2 total=1\ni=3 total=3\ni=4 total=6\nsum 10\n[Inferior 1 (process 8568) exited normally]\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n`silent` убирает обычное сообщение об остановке, `printf` gdb работает как в Си. Короткая запись того же — `dprintf 9,\"i=%d total=%d\\n\", i, total` (dynamic printf).\n\n> [!NOTE]\n> Строка `sum 10` стоит после строк gdb, потому что вывод программы шёл в канал (`|`), а не на экран, и копился в буфере до выхода. В окне терминала строки шли бы в том порядке, в каком программа их печатает (о буфере вывода — в уроке [Запись текстового файла](#/l/file-writing)).\n\n## Свои команды и .gdbinit\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\ndefine state\n  printf \"n=%d i=%d total=%d\\n\", n, i, total\nend\ndocument state\nPrint the loop state of sum_to.\nend\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nПосле этого `state` — такая же команда gdb, как `print`; `help state` выведет текст из `document`. Определения, которые нужны всегда, кладут в файл `.gdbinit` в домашнем каталоге — gdb читает его при каждом запуске. Новые версии gdb из соображений безопасности **не** выполняют `.gdbinit` из текущего каталога, пока ему это явно не разрешили (`set auto-load safe-path`).\n\n## Удалённая отладка: gdbserver\n\nОтладчику не обязательно сидеть рядом с программой. **gdbserver** запускает программу и ждёт подключения по сети, а gdb на другом компьютере управляет ею по протоколу RSP (Remote Serial Protocol). Попробовать можно на одном компьютере — gdbserver лежит в MinGW рядом с gdb:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gdbserver localhost:2345 ./sum.exe\nProcess ./sum.exe created; pid = 1234\nListening on port 2345\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nВо втором окне:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gdb -q ./sum.exe\n(gdb) target remote localhost:2345\n0x7773d249 in ?? ()\n(gdb) break sum_to\nBreakpoint 1 at 0x40148f: file sum.c, line 5.\n(gdb) continue\n\nBreakpoint 1, sum_to (n=4) at sum.c:5\n5\t    int total = 0;\n(gdb) print n\n$1 = 4\n(gdb) backtrace\n#0  sum_to (n=4) at sum.c:5\n#1  0x004014d8 in main () at sum.c:17\n(gdb) continue\n[Inferior 1 (Remote target) exited normally]\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nПосле `target remote` программа уже запущена и стоит на первой команде процесса — где-то в системной библиотеке, отсюда `?? ()`. Поэтому дальше не `run`, а `continue`. А в окне сервера тем временем:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nRemote debugging from host 127.0.0.1\nsum 10\n\nChild exited with status 0\nGDBserver exiting\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nВывод программы (`sum 10`) печатается там, где она работает, — в окне сервера.\n\n## Микроконтроллер\n\nОтладка платы устроена так же, только на месте gdbserver — **отладочный адаптер** со своей программой-сервером:\n\n| Звено | Что это |\n|---|---|\n| `arm-none-eabi-gdb` | gdb, собранный для ARM; на компьютере |\n| OpenOCD, ST-LINK GDB server, J-Link GDB Server | сервер протокола RSP; на компьютере, порт 3333, 61234 или 2331 |\n| ST-LINK, J-Link, CMSIS-DAP | адаптер, USB ↔ отладочный порт |\n| SWD (2 провода) или JTAG | отладочный порт микроконтроллера |\n| блоки отладки ядра (Cortex-M: FPB, DWT) | останавливают ядро, сравнивают адреса |\n\nТипичный сеанс:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ arm-none-eabi-gdb firmware.elf\n(gdb) target extended-remote localhost:3333\n(gdb) monitor reset halt\n(gdb) load\n(gdb) break main\n(gdb) continue\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n- `load` записывает прошивку во флеш-память через адаптер;\n- `monitor команда` передаёт команду самому серверу (здесь — OpenOCD: сбросить ядро и остановить);\n- дальше всё как в этой части: `bt`, `print`, `watch`, `x` по адресам регистров периферии (`x/xw 0x40020014` — регистр ODR порта GPIOA у STM32F4).\n\nЭтот сеанс — листинг для чтения: платы и адаптера у учебника нет. Регистры ядра, которые можно увидеть в таком сеансе, разобраны в части [Cortex-M изнутри](#/l/emb-7-1) трека Embedded.\n\n### Аппаратные точки останова\n\nФлеш-память во время работы не перезаписать. Поэтому обычная программная точка останова (gdb подменяет команду в памяти на команду-ловушку) в прошивке во флеше не работает. Работают **аппаратные**: компараторы блока FPB сравнивают адрес выполняемой команды. Компараторов мало: у Cortex-M3/M4 — 6 для точек останова и 4 (в блоке DWT) для точек наблюдения, у Cortex-M0 — 4 и 2. Сервер ставит аппаратные точки сам; в gdb их можно попросить явно: `hbreak строка`.\n\nЕсли точек больше, чем компараторов, ошибка появится не при `break`, а при `continue`, когда gdb пытается вставить их все. Так это выглядит на x86, где на точки останова и наблюдения вместе есть четыре отладочных регистра (точка 1 — обычная `break main`):\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n(gdb) hbreak 8\nHardware assisted breakpoint 2 at 0x401496: file sum.c, line 8.\n(gdb) hbreak 9\nHardware assisted breakpoint 3 at 0x40149f: file sum.c, line 9.\n(gdb) hbreak 11\nHardware assisted breakpoint 4 at 0x4014b1: file sum.c, line 11.\n(gdb) watch result\nHardware watchpoint 5: result\n(gdb) hbreak 19\nHardware assisted breakpoint 6 at 0x4014dc: file sum.c, line 19.\n(gdb) continue\nWarning:\nCould not insert hardware watchpoint 5.\nCould not insert hardware breakpoints:\nYou may have requested too many hardware breakpoints/watchpoints.\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\ngdb вставляет сначала все точки останова, потом точки наблюдения. Поэтому места не хватило именно точке наблюдения 5, хотя создана она раньше точки 6. Лекарство — `delete` или `disable` лишних.\n\n## Журнал: отладчик, который всегда с собой\n\nНа стенде у заказчика, в устройстве, которое падает раз в неделю, в коде, где остановка ядра ломает тайминги двигателя, отладчика нет. Остаётся то, что программа расскажет о себе сама, — **журнал**. Хороший журнал:\n\n- пишет уровень (`ERROR`, `WARN`, `INFO`, `DEBUG`), функцию и событие: `[WARN] parse_reading: value 4200 out of range`;\n- выключается по уровню **при компиляции**: в выпускной сборке отладочные вызовы не стоят ни байта и ни такта;\n- в прошивке пишет не через `printf` (медленно, много памяти), а в кольцевой буфер в ОЗУ. Буфер читают отладчиком (`x/64xb log_buf`) или выдают по UART. Так устроен дамп в `.noinit` из урока [Разбор HardFault](#/l/emb-7-5).\n\nОб этом — упражнение T3-10.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Что делает `gdb -batch -ex run -ex bt ./prog`?",
+       "code": "",
+       "options": [
+        {
+         "text": "запускает программу и, если она остановилась (например, упала), печатает стек и выходит",
+         "ok": true
+        },
+        {
+         "text": "компилирует программу с отладкой",
+         "ok": false
+        },
+        {
+         "text": "печатает стек, не запуская программу",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему после `target remote` пишут `continue`, а не `run`?",
+       "code": "",
+       "options": [
+        {
+         "text": "программа уже запущена сервером и ждёт на первой команде",
+         "ok": true
+        },
+        {
+         "text": "run в удалённом режиме удаляет точки останова",
+         "ok": false
+        },
+        {
+         "text": "run перезапускает gdbserver",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему в прошивке во флеш-памяти нужны аппаратные точки останова?",
+       "code": "",
+       "options": [
+        {
+         "text": "программная точка подменяет команду в памяти, а флеш на ходу не перезаписать",
+         "ok": true
+        },
+        {
+         "text": "аппаратные быстрее",
+         "ok": false
+        },
+        {
+         "text": "gdb для ARM не умеет программные точки",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "На Cortex-M4 поставлено 8 точек `hbreak`. Когда появится ошибка?",
+       "code": "",
+       "options": [
+        {
+         "text": "при continue: gdb вставляет точки, и компараторов (6) не хватает",
+         "ok": true
+        },
+        {
+         "text": "сразу при восьмой hbreak",
+         "ok": false
+        },
+        {
+         "text": "никогда: gdb переключится на программные точки",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-3-9",
+     "title": "Упражнение T3-9. Хватит ли компараторов",
+     "text": "Модель того, как gdb вставляет аппаратные точки. Вход: `cpu ядро`, затем команды:\n\n- `hbreak X` — новая аппаратная точка останова: `Hardware assisted breakpoint N at X`;\n- `watch V` — новая точка наблюдения: `Hardware watchpoint N: V`;\n- `delete N` — удалить точку (если её нет или она уже удалена: `No breakpoint number N.`);\n- `continue` — вставить все живые точки.\n\nНомера — 1, 2, … по порядку создания для обоих видов вместе. Ядра: `cortex-m4` — 6 компараторов для точек останова и 4 для наблюдения, `cortex-m0` — 4 и 2, `x86` — 4 общих на всё.\n\nПри `continue` gdb перебирает сначала все точки останова по возрастанию номеров, потом все точки наблюдения. Каждая занимает один компаратор своего вида (у `x86` — один из общих), если он свободен. Если все поместились: `Continuing: B hw breakpoints, W watchpoints`. Если нет — `Warning:`, затем для каждой не поместившейся по порядку перебора `Could not insert hardware breakpoint N.` или `Could not insert hardware watchpoint N.`, затем две строки:\n\n```text\nCould not insert hardware breakpoints:\nYou may have requested too many hardware breakpoints/watchpoints.\n```\n\nНеизвестное ядро: `unknown cpu`.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_ITEMS 16\n\nstruct item {\n    int watch;              /* 0: hbreak, 1: watch */\n    int deleted;\n};\n\nstatic struct item items[MAX_ITEMS + 1];    /* numbers start at 1, like in gdb */\nstatic int nitems;\nstatic int bp_slots, wp_slots, shared;      /* comparators of the debug unit */\n\n/* Inserts everything before \"continue\": breakpoints first, then watchpoints, by number. */\nstatic void insert_all(void)\n{\n    printf(\"Continuing: %d hw breakpoints, %d watchpoints\\n\", 0, 0);\n}\n\n/* Reads \"cpu cortex-m4 hbreak 8 watch result delete 2 continue ...\". */\nint main(void)\n{\n    char cmd[16], arg[32];\n\n    if (scanf(\"%15s %31s\", cmd, arg) != 2) {\n        return 0;\n    }\n    (void)bp_slots;\n    (void)wp_slots;\n    (void)shared;\n    while (scanf(\"%15s\", cmd) == 1) {\n        if (strcmp(cmd, \"continue\") == 0) {\n            insert_all();\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_ITEMS 16\n\nstruct item {\n    int watch;              /* 0: hbreak, 1: watch */\n    int deleted;\n};\n\nstatic struct item items[MAX_ITEMS + 1];    /* numbers start at 1, like in gdb */\nstatic int nitems;\nstatic int bp_slots, wp_slots, shared;      /* comparators of the debug unit */\n\n/* Chooses the debug unit: cortex-m4 (6 + 4), cortex-m0 (4 + 2), x86 (4 shared). */\nstatic int set_cpu(const char *cpu)\n{\n    shared = 0;\n    if (strcmp(cpu, \"cortex-m4\") == 0) {\n        bp_slots = 6;\n        wp_slots = 4;\n    } else if (strcmp(cpu, \"cortex-m0\") == 0) {\n        bp_slots = 4;\n        wp_slots = 2;\n    } else if (strcmp(cpu, \"x86\") == 0) {\n        bp_slots = wp_slots = 4;\n        shared = 1;\n    } else {\n        return 0;\n    }\n    return 1;\n}\n\n/* Inserts everything before \"continue\": breakpoints first, then watchpoints, by number. */\nstatic void insert_all(void)\n{\n    int pass, n, used_bp = 0, used_wp = 0, failed = 0;\n\n    for (pass = 0; pass < 2; pass++) {              /* pass 0: breakpoints, pass 1: watchpoints */\n        for (n = 1; n <= nitems; n++) {\n            int fits;\n\n            if (items[n].deleted || items[n].watch != pass) {\n                continue;\n            }\n            if (shared) {\n                fits = used_bp + used_wp < bp_slots;\n            } else {\n                fits = pass == 0 ? used_bp < bp_slots : used_wp < wp_slots;\n            }\n            if (fits) {\n                if (pass == 0) {\n                    used_bp++;\n                } else {\n                    used_wp++;\n                }\n                continue;\n            }\n            if (!failed) {\n                printf(\"Warning:\\n\");\n            }\n            failed = 1;\n            printf(\"Could not insert hardware %s %d.\\n\", pass == 0 ? \"breakpoint\" : \"watchpoint\", n);\n        }\n    }\n    if (failed) {\n        printf(\"Could not insert hardware breakpoints:\\n\"\n               \"You may have requested too many hardware breakpoints/watchpoints.\\n\");\n    } else {\n        printf(\"Continuing: %d hw breakpoints, %d watchpoints\\n\", used_bp, used_wp);\n    }\n}\n\n/* Reads \"cpu cortex-m4 hbreak 8 watch result delete 2 continue ...\". */\nint main(void)\n{\n    char cmd[16], arg[32];\n    int n;\n\n    if (scanf(\"%15s %31s\", cmd, arg) != 2 || strcmp(cmd, \"cpu\") != 0 || !set_cpu(arg)) {\n        printf(\"unknown cpu\\n\");\n        return 0;\n    }\n    while (scanf(\"%15s\", cmd) == 1) {\n        if ((strcmp(cmd, \"hbreak\") == 0 || strcmp(cmd, \"watch\") == 0) && scanf(\"%31s\", arg) == 1) {\n            if (nitems == MAX_ITEMS) {\n                continue;\n            }\n            nitems++;\n            items[nitems].watch = cmd[0] == 'w';\n            if (items[nitems].watch) {\n                printf(\"Hardware watchpoint %d: %s\\n\", nitems, arg);\n            } else {\n                printf(\"Hardware assisted breakpoint %d at %s\\n\", nitems, arg);\n            }\n        } else if (strcmp(cmd, \"delete\") == 0 && scanf(\"%d\", &n) == 1) {\n            if (n >= 1 && n <= nitems && !items[n].deleted) {\n                items[n].deleted = 1;\n            } else {\n                printf(\"No breakpoint number %d.\\n\", n);\n            }\n        } else if (strcmp(cmd, \"continue\") == 0) {\n            insert_all();\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "cpu x86 hbreak 8 hbreak 9 hbreak 11 watch result hbreak 19 continue\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "Hardware assisted breakpoint 1 at 8\nHardware assisted breakpoint 2 at 9\nHardware assisted breakpoint 3 at 11\nHardware watchpoint 4: result\nHardware assisted breakpoint 5 at 19\nWarning:\nCould not insert hardware watchpoint 4.\nCould not insert hardware breakpoints:\nYou may have requested too many hardware breakpoints/watchpoints.\n"
+      },
+      {
+       "stdin": "cpu cortex-m0 hbreak 0x800 hbreak 0x810 hbreak 0x820 hbreak 0x830 hbreak 0x840 watch a watch b watch c continue delete 2 delete 7 continue\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "Hardware assisted breakpoint 1 at 0x800\nHardware assisted breakpoint 2 at 0x810\nHardware assisted breakpoint 3 at 0x820\nHardware assisted breakpoint 4 at 0x830\nHardware assisted breakpoint 5 at 0x840\nHardware watchpoint 6: a\nHardware watchpoint 7: b\nHardware watchpoint 8: c\nWarning:\nCould not insert hardware breakpoint 5.\nCould not insert hardware watchpoint 8.\nCould not insert hardware breakpoints:\nYou may have requested too many hardware breakpoints/watchpoints.\nContinuing: 4 hw breakpoints, 2 watchpoints\n"
+      },
+      {
+       "stdin": "cpu cortex-m4 hbreak main hbreak isr watch flag watch count delete 3 delete 3 continue\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "Hardware assisted breakpoint 1 at main\nHardware assisted breakpoint 2 at isr\nHardware watchpoint 3: flag\nHardware watchpoint 4: count\nNo breakpoint number 3.\nContinuing: 2 hw breakpoints, 1 watchpoints\n"
+      },
+      {
+       "stdin": "cpu avr hbreak main\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "unknown cpu\n"
+      }
+     ],
+     "hints": [
+      "Удобно пройти точки дважды: на первом проходе только точки останова, на втором только наблюдения. У `x86` оба вида делят одни и те же четыре регистра, поэтому проверка там одна: `used_bp + used_wp < 4`. Строку `Warning:` печатайте один раз — перед первой не поместившейся точкой."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "tool-ex-3-10",
+     "title": "Упражнение T3-10. Журнал с уровнями",
+     "text": "Напишите макрос журнала `LOG(level, ...)`:\n\n- печатает в `stdout` строку `[УРОВЕНЬ] функция: сообщение`, где сообщение — `printf`-формат с аргументами из `...`, а функция — имя той, откуда вызван макрос (`__func__`);\n- уровни — `LOG_ERROR` (0), `LOG_WARN` (1), `LOG_INFO` (2), `LOG_DEBUG` (3); имена в скобках — `ERROR`, `WARN`, `INFO`, `DEBUG`;\n- печатаются только уровни не выше `LOG_LEVEL`; `LOG_LEVEL` задаётся при сборке (`-DLOG_LEVEL=3`), а если не задан — равен `LOG_INFO`;\n- макрос ведёт себя как один оператор: `if (x) LOG(...); else …` должно компилироваться.\n\nПрограмма читает показания, разбирает их и считает среднее. Строки журнала уже расставлены; при `LOG_LEVEL` по умолчанию строки `DEBUG` не печатаются.",
+     "starter": "#include <stdio.h>\n\n#define LOG_ERROR 0\n#define LOG_WARN  1\n#define LOG_INFO  2\n#define LOG_DEBUG 3\n\n#define LOG(level, ...) ((void)0)\n\n/* Checks one reading: 0..4095 is valid. */\nstatic int parse_reading(int value)\n{\n    LOG(LOG_DEBUG, \"checking %d\", value);\n    if (value < 0 || value > 4095) {\n        LOG(LOG_WARN, \"value %d out of range\", value);\n        return 0;\n    }\n    return 1;\n}\n\nint main(void)\n{\n    int value, good = 0, sum = 0;\n\n    while (scanf(\"%d\", &value) == 1) {\n        if (parse_reading(value)) {\n            good++;\n            sum += value;\n        }\n    }\n    if (good == 0) {\n        LOG(LOG_ERROR, \"no valid readings\");\n        return 1;\n    }\n    LOG(LOG_INFO, \"%d readings, average %d\", good, sum / good);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\n#define LOG_ERROR 0\n#define LOG_WARN  1\n#define LOG_INFO  2\n#define LOG_DEBUG 3\n\n#ifndef LOG_LEVEL\n#define LOG_LEVEL LOG_INFO          /* a build may say -DLOG_LEVEL=3 */\n#endif\n\nstatic const char *const log_names[] = { \"ERROR\", \"WARN\", \"INFO\", \"DEBUG\" };\n\n/*\n * One statement (do ... while (0)), so it works after if without braces.\n * The level test is a constant: below LOG_LEVEL the compiler removes the call.\n */\n#define LOG(level, ...)                                         \\\n    do {                                                        \\\n        if ((level) <= LOG_LEVEL) {                             \\\n            printf(\"[%s] %s: \", log_names[(level)], __func__);  \\\n            printf(__VA_ARGS__);                                \\\n            printf(\"\\n\");                                       \\\n        }                                                       \\\n    } while (0)\n\n/* Checks one reading: 0..4095 is valid. */\nstatic int parse_reading(int value)\n{\n    LOG(LOG_DEBUG, \"checking %d\", value);\n    if (value < 0 || value > 4095) {\n        LOG(LOG_WARN, \"value %d out of range\", value);\n        return 0;\n    }\n    return 1;\n}\n\nint main(void)\n{\n    int value, good = 0, sum = 0;\n\n    while (scanf(\"%d\", &value) == 1) {\n        if (parse_reading(value)) {\n            good++;\n            sum += value;\n        }\n    }\n    if (good == 0) {\n        LOG(LOG_ERROR, \"no valid readings\");\n        return 1;\n    }\n    LOG(LOG_INFO, \"%d readings, average %d\", good, sum / good);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "100 4200 300 -5\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "[WARN] parse_reading: value 4200 out of range\n[WARN] parse_reading: value -5 out of range\n[INFO] main: 2 readings, average 200\n"
+      },
+      {
+       "stdin": "5000\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "[WARN] parse_reading: value 5000 out of range\n[ERROR] main: no valid readings\n"
+      },
+      {
+       "stdin": "4095 0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "[INFO] main: 2 readings, average 2047\n"
+      }
+     ],
+     "hints": [
+      "`__VA_ARGS__` подставляет всё, что стоит на месте `...`, вместе с форматной строкой: `printf(__VA_ARGS__)` и есть печать сообщения. Обёртка `do { … } while (0)` делает из нескольких операторов один (уроки [Макросы с параметрами](#/l/function-macros) и [Операции # и ##](#/l/macro-tricks), где уже был макрос `LOG(...)`). Условие `(level) <= LOG_LEVEL` — константа, и при `-O2` компилятор выбрасывает отключённые вызовы целиком."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "require",
+       "re": "#\\s*ifndef\\s+LOG_LEVEL",
+       "text": "LOG_LEVEL должен задаваться при сборке: определите его под #ifndef"
+      },
+      {
+       "kind": "require",
+       "re": "__func__",
+       "text": "имя функции берётся из __func__"
+      },
+      {
+       "kind": "require",
+       "re": "while\\s*\\(\\s*0\\s*\\)",
+       "text": "макрос должен быть одним оператором: do { … } while (0)"
+      }
+     ]
     }
    ],
    "files": {}
