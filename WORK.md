@@ -24,6 +24,7 @@
 | Дата | Сессия | Что | Коммит |
 |---|---|---|---|
 | 03.12.2026 | первая | Трек Tools, часть 3 «gdb»: `content/tools/11…15`, `tool-3-*`, `tool-ex-3-*`; понятие `gdb` в `maps.js` | `4ff0bbb` |
+| 03.12.2026 | первая | `server.py`: gcc 6.3 учебника раньше gcc из PATH; ловушка в CLAUDE.md | `95672d8` |
 | 02.12.2026 | Python-сессия | Трек Tools, часть 2 «CMake»: `content/tools/06…10`, `tool-2-*`, `tool-ex-2-*`; понятие `cmake` в `maps.js` | `5524610` |
 | 29.11.2026 | первая | Трек Tools, часть 1 «Сборка и make»: `content/tools/01…05`, `tool-1-*`, `tool-ex-1-*`; табуляция в листингах (`app.js`, `app.css`) | `281376b` |
 | 28.11.2026 | первая | Embedded, часть 7 «Cortex-M изнутри»: `content/emb/40…45`, `emb-7-*`, `emb-ex-7-*` | `bbb7b51` |
