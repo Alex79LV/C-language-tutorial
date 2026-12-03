@@ -239,6 +239,8 @@ int isnan(double x); int isinf(double x); int isfinite(double x);
 #define DBL_EPSILON 2.2204460492503131e-16
 #define FLT_MIN 1.17549435e-38F
 #define DBL_MIN 2.2250738585072014e-308
+#define FLT_TRUE_MIN 1.40129846e-45F
+#define DBL_TRUE_MIN 4.9406564584124654e-324
 #define FLT_MAX 3.40282347e+38F
 #define DBL_MAX 1.7976931348623157e+308
 #define FLT_MIN_EXP (-125)
@@ -1879,6 +1881,19 @@ void Sleep(DWORD ms);
   F.llrint = (m, a) => BigInt(rintEven(a[0]));
   F.ilogb = (m, a) => a[0] === 0 || Number.isNaN(a[0]) ? -2147483648 : Number.isFinite(a[0]) ? expOf(a[0]) : 2147483647;
   F.nan = () => NaN;
+  /* nextafterf: следующее число по сетке float, а не double. Общая обёртка addMath считала шаг
+     в double и округляла обратно (Math.fround), поэтому nextafterf(1, 2) давал 1, а nextafterf(0, 1) — 0.
+     Здесь шаг делается над 32-битным представлением: +1 к целому из битов уходит от нуля, -1 — к нулю. */
+  F.nextafterf = (m, a) => {
+    const x = Math.fround(a[0]), y = Math.fround(a[1]);
+    if (Number.isNaN(x) || Number.isNaN(y)) return NaN;
+    if (x === y) return y;
+    if (x === 0) return y > 0 ? 1.401298464324817e-45 : -1.401298464324817e-45;   // FLT_TRUE_MIN
+    const b = new DataView(new ArrayBuffer(4));
+    b.setFloat32(0, x);
+    b.setInt32(0, b.getInt32(0) + ((y > x) === (x > 0) ? 1 : -1));
+    return b.getFloat32(0);
+  };
   F.signbit = (m, a) => (a[0] < 0 || Object.is(a[0], -0)) ? 1 : 0;
   F.__cvm_fpclassify = (m, a) => {
     const x = Math.abs(a[0]);

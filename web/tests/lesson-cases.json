@@ -13100,6 +13100,182 @@
   "argv0": ""
  },
  {
+  "name": "lesson bits-4-1#5",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n/* Печатает поля float и его точное значение в виде m * 2^k (m нечётное).\n   Только для обычных чисел: порядок от 1 до 254. */\nstatic void show(float f)\n{\n    uint32_t bits;\n    memcpy(&bits, &f, sizeof bits);\n\n    unsigned sign = bits >> 31;\n    int e = (int)((bits >> 23) & 0xFFu);\n    uint32_t frac = bits & 0x7FFFFFu;\n\n    uint32_t m = (UINT32_C(1) << 23) | frac;     /* скрытая единица */\n    int k = e - 127 - 23;\n    while (m % 2 == 0) {                          /* сокращаем дробь */\n        m /= 2;\n        k++;\n    }\n    printf(\"%08X  s=%u E=%3d F=0x%06X  = %s%lu * 2^%d\\n\",\n           (unsigned)bits, sign, e, (unsigned)frac, sign ? \"-\" : \"\", (unsigned long)m, k);\n}\n\nint main(void)\n{\n    show(12.375f);\n    show(1.0f);\n    show(-0.75f);\n    show(0.1f);\n    show(1000000.0f);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson bits-4-1#8",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n#include <inttypes.h>\n#include <string.h>\n\nint main(void)\n{\n    double values[] = { 0.1, 12.375, -2.0, 1e100 };\n\n    for (size_t i = 0; i < sizeof values / sizeof values[0]; i++) {\n        uint64_t bits;\n        memcpy(&bits, &values[i], sizeof bits);\n\n        unsigned sign = (unsigned)(bits >> 63);\n        int e = (int)((bits >> 52) & 0x7FFu);\n        uint64_t frac = bits & ((UINT64_C(1) << 52) - 1);\n\n        printf(\"%016\" PRIX64 \"  s=%u  2^%-4d  F=0x%013\" PRIX64 \"\\n\",\n               bits, sign, e - 1023, frac);\n    }\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson bits-4-1#10",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n#include <math.h>\n\n/* Следующее число float — через биты (только для положительных конечных чисел). */\nstatic float next_up(float f)\n{\n    uint32_t bits;\n    memcpy(&bits, &f, sizeof bits);\n    bits++;\n    memcpy(&f, &bits, sizeof f);\n    return f;\n}\n\nint main(void)\n{\n    float xs[] = { 1.0f, 1000.0f, 16777216.0f, 3.0e9f };\n\n    for (size_t i = 0; i < sizeof xs / sizeof xs[0]; i++) {\n        float x = xs[i], n = next_up(x);\n        uint32_t bits;\n        memcpy(&bits, &x, sizeof bits);\n        int step = (int)((bits >> 23) & 0xFFu) - 127 - 23;\n        printf(\"%.1f -> %.9f  step 2^%d  %s\\n\", x, n, step,\n               n == nextafterf(x, INFINITY) ? \"same as nextafterf\" : \"differs\");\n    }\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task bits-4-1/bits-ex-4-1 #1",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\nint main(void)\n{\n    unsigned sign, frac;\n    int p;\n\n    while (scanf(\"%u %d %x\", &sign, &p, &frac) == 3) {\n        if (p < -126 || p > 127) {\n            printf(\"bad power\\n\");\n            continue;\n        }\n        if (frac > 0x7FFFFFu) {\n            printf(\"bad fraction\\n\");\n            continue;\n        }\n        uint32_t bits = ((uint32_t)(sign & 1u) << 31)\n                      | ((uint32_t)(p + 127) << 23)\n                      | frac;\n        float f;\n        memcpy(&f, &bits, sizeof f);\n        printf(\"%08X %.9g\\n\", (unsigned)bits, f);\n    }\n    return 0;\n}\n",
+  "stdin": "0 3 460000\n0 0 0\n1 -1 400000\n0 -4 4CCCCD\n0 23 0\n0 127 7FFFFF\n0 128 0\n0 -127 0\n0 1 800000\n1 10 0\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task bits-4-1/bits-ex-4-2 #1",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\nint main(void)\n{\n    float x;\n\n    while (scanf(\"%f\", &x) == 1) {\n        uint32_t bits;\n        memcpy(&bits, &x, sizeof bits);\n\n        uint32_t next = bits + 1;                      /* у положительных порядок битов = порядок чисел */\n        int step = (int)((bits >> 23) & 0xFFu) - 127 - 23;\n\n        printf(\"%08X next \", (unsigned)bits);\n        if (next == 0x7F800000u)\n            printf(\"inf\");\n        else\n            printf(\"%08X\", (unsigned)next);\n        printf(\" step 2^%d\\n\", step);\n    }\n    return 0;\n}\n",
+  "stdin": "1\n0.1\n3\n16777216\n0.5\n1e30\n340282346638528859811704183484516925440\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "lesson bits-4-2#1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    printf(\"0.1f = %.27f\\n\", 0.1f);\n    printf(\"0.1  = %.55f\\n\", 0.1);\n    printf(\"0.5f = %.27f\\n\", 0.5f);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson bits-4-2#3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    for (int i = 16777213; i <= 16777222; i++) {\n        float f = (float)i;\n        printf(\"%d -> %.1f%s\\n\", i, f, (double)f == i ? \"\" : \"  rounded\");\n    }\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson bits-4-2#5",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n#include <inttypes.h>\n#include <string.h>\n\nstatic uint64_t bits_of(double d)\n{\n    uint64_t b;\n    memcpy(&b, &d, sizeof b);\n    return b;\n}\n\nint main(void)\n{\n    double a = 0.1, b = 0.2, sum = a + b, c = 0.3;\n\n    printf(\"0.1       %016\" PRIX64 \"  %.17g\\n\", bits_of(a), a);\n    printf(\"0.2       %016\" PRIX64 \"  %.17g\\n\", bits_of(b), b);\n    printf(\"0.1 + 0.2 %016\" PRIX64 \"  %.17g\\n\", bits_of(sum), sum);\n    printf(\"0.3       %016\" PRIX64 \"  %.17g\\n\", bits_of(c), c);\n    printf(\"equal: %s\\n\", sum == c ? \"yes\" : \"no\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson bits-4-2#7",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    float big = 100000000.0f;            /* 10^8: шаг сетки здесь 8 */\n    printf(\"big + 1 == big: %s\\n\", big + 1.0f == big ? \"yes\" : \"no\");\n    printf(\"big + 4 == big: %s\\n\", big + 4.0f == big ? \"yes\" : \"no\");\n    printf(\"big + 5 == big: %s\\n\", big + 5.0f == big ? \"yes\" : \"no\");\n\n    /* Сто тысяч раз прибавить 0.1f: точный ответ 10000. */\n    float naive = 0.0f;\n    for (int i = 0; i < 100000; i++)\n        naive += 0.1f;\n\n    /* Суммирование Кэхэна: потерянные младшие цифры копятся в поправке c\n       и прибавляются к следующему слагаемому. */\n    float sum = 0.0f, c = 0.0f;\n    for (int i = 0; i < 100000; i++) {\n        float y = 0.1f - c;\n        float t = sum + y;\n        c = (t - sum) - y;               /* то, что не вошло в t */\n        sum = t;\n    }\n    printf(\"naive %.3f\\nkahan %.3f\\n\", naive, sum);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson bits-4-2#9",
+  "code": "#include <stdio.h>\n#include <math.h>\n#include <float.h>\n\n/* Числа близки, если отличаются не больше чем на rel от большего по модулю. */\nstatic int close_rel(double a, double b, double rel)\n{\n    double diff = fabs(a - b);\n    double scale = fmax(fabs(a), fabs(b));\n    return diff <= rel * scale;\n}\n\nint main(void)\n{\n    double x = 0.1 + 0.2;\n    printf(\"== : %d\\n\", x == 0.3);\n    printf(\"abs 1e-9 : %d\\n\", fabs(x - 0.3) <= 1e-9);\n    printf(\"rel 4 eps: %d\\n\", close_rel(x, 0.3, 4 * DBL_EPSILON));\n    printf(\"1e20 vs 1e20 + 1e4, abs 1e-9: %d\\n\", fabs(1e20 - (1e20 + 1e4)) <= 1e-9);\n    printf(\"1e20 vs 1e20 + 1e4, rel 4 eps: %d\\n\", close_rel(1e20, 1e20 + 1e4, 4 * DBL_EPSILON));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task bits-4-2/bits-ex-4-3 #1",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n\n#define MAXD 200              /* хватает: 2^128 — 39 цифр, m * 5^149 — около 112 цифр */\n\n/* Число как массив десятичных цифр, d[0] — младшая. */\nstatic int d[MAXD];\nstatic int nd;\n\nstatic void mul_small(int k)\n{\n    int carry = 0;\n    for (int i = 0; i < nd; i++) {\n        int v = d[i] * k + carry;\n        d[i] = v % 10;\n        carry = v / 10;\n    }\n    while (carry > 0) {\n        d[nd++] = carry % 10;\n        carry /= 10;\n    }\n}\n\nint main(void)\n{\n    float f;\n\n    while (scanf(\"%f\", &f) == 1) {\n        uint32_t bits;\n        memcpy(&bits, &f, sizeof bits);\n\n        int sign = (int)(bits >> 31);\n        int e = (int)((bits >> 23) & 0xFFu);\n        uint32_t m = bits & 0x7FFFFFu;\n        int k;\n        if (e == 0) {\n            k = 1 - 127 - 23;                 /* субнормальное: без скрытой единицы */\n        } else {\n            m |= UINT32_C(1) << 23;\n            k = e - 127 - 23;\n        }\n\n        if (sign)\n            printf(\"-\");\n        if (m == 0) {\n            printf(\"0\\n\");\n            continue;\n        }\n        while (m % 2 == 0) {                  /* сокращаем: меньше цифр в дробной части */\n            m /= 2;\n            k++;\n        }\n\n        nd = 0;\n        while (m > 0) {\n            d[nd++] = (int)(m % 10);\n            m /= 10;\n        }\n        int frac = 0;                          /* сколько цифр справа — дробная часть */\n        if (k >= 0) {\n            for (int i = 0; i < k; i++)\n                mul_small(2);\n        } else {\n            for (int i = 0; i < -k; i++)\n                mul_small(5);\n            frac = -k;\n        }\n        while (nd <= frac)                     /* ведущий 0 перед точкой */\n            d[nd++] = 0;\n\n        for (int i = nd - 1; i >= frac; i--)\n            printf(\"%d\", d[i]);\n        if (frac > 0) {\n            printf(\".\");\n            for (int i = frac - 1; i >= 0; i--)\n                printf(\"%d\", d[i]);\n        }\n        printf(\"\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "12.375\n0.1\n100\n-2.5\n0.5\n0\n1e10\n0.3\n16777217\n3.4028235e38\n1e-40\n1.4e-45\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task bits-4-2/bits-ex-4-4 #1",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n#include <inttypes.h>\n#include <string.h>\n\n/* Ключ, монотонный по значению числа: ... -2 -1 0 1 2 ... для соседних float. */\nstatic int64_t key(float f)\n{\n    uint32_t b;\n    memcpy(&b, &f, sizeof b);\n    int64_t mag = (int64_t)(b & 0x7FFFFFFFu);\n    return (b >> 31) ? -mag : mag;\n}\n\nint main(void)\n{\n    float a, b;\n\n    while (scanf(\"%f %f\", &a, &b) == 2) {\n        int64_t dist = key(a) - key(b);\n        if (dist < 0)\n            dist = -dist;\n        printf(\"%\" PRId64 \" %s\\n\", dist, dist == 0 ? \"equal\" : dist <= 4 ? \"close\" : \"far\");\n    }\n    return 0;\n}\n",
+  "stdin": "1 1.0000001\n0.3 0.30000003\n0 -0\n1.4e-45 -1.4e-45\n1 2\n-1 -1.0000004\n100000000 100000032\n3.4028235e38 3.4028233e38\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "lesson bits-4-3#1",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n#include <math.h>\n\nint main(void)\n{\n    float pz = 0.0f, nz = -0.0f;\n    uint32_t bp, bn;\n    memcpy(&bp, &pz, sizeof bp);\n    memcpy(&bn, &nz, sizeof bn);\n\n    printf(\"bits %08X %08X\\n\", (unsigned)bp, (unsigned)bn);\n    printf(\"equal: %d\\n\", pz == nz);\n    printf(\"1/+0 = %f, 1/-0 = %f\\n\", 1.0f / pz, 1.0f / nz);\n    printf(\"signbit: %d %d\\n\", signbit(pz) != 0, signbit(nz) != 0);\n    printf(\"printf: %g %g\\n\", pz, nz);\n    printf(\"-1e-30f * 1e-30f = %g\\n\", -1e-30f * 1e-30f);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson bits-4-3#3",
+  "code": "#include <stdio.h>\n#include <float.h>\n#include <math.h>\n\nint main(void)\n{\n    float big = FLT_MAX;\n    float zero = 0.0f;\n\n    printf(\"FLT_MAX * 2 = %f\\n\", big * 2.0f);\n    printf(\"-1 / 0      = %f\\n\", -1.0f / zero);\n    printf(\"1 / inf     = %f\\n\", 1.0f / INFINITY);\n    printf(\"inf > FLT_MAX: %d\\n\", INFINITY > FLT_MAX);\n    printf(\"isinf: %d\\n\", isinf(big * 2.0f) != 0);\n    printf(\"double: %g\\n\", (double)big * 2.0);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson bits-4-3#5",
+  "code": "#include <stdio.h>\n#include <math.h>\n\nint main(void)\n{\n    float zero = 0.0f;\n    float n = zero / zero;\n\n    printf(\"n == n: %d, n != n: %d, isnan: %d\\n\", n == n, n != n, isnan(n) != 0);\n    printf(\"n < 1: %d, n > 1: %d, n == 1: %d\\n\", n < 1.0f, n > 1.0f, n == 1.0f);\n    printf(\"isnan(n + 1): %d, isnan(inf - inf): %d\\n\", isnan(n + 1.0f) != 0, isnan(INFINITY - INFINITY) != 0);\n\n    /* Максимум, который ломает NaN в начале массива. */\n    float v[] = { NAN, 3.0f, 7.0f, 5.0f };\n    float max = v[0];\n    for (int i = 1; i < 4; i++)\n        if (v[i] > max)\n            max = v[i];\n    printf(\"naive max is nan: %d\\n\", isnan(max) != 0);\n\n    /* fmaxf пропускает NaN: из двух аргументов берёт не-NaN. */\n    float good = v[0];\n    for (int i = 1; i < 4; i++)\n        good = fmaxf(good, v[i]);\n    printf(\"fmaxf: %.1f\\n\", good);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson bits-4-3#7",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n#include <float.h>\n\nstatic unsigned bits_of(float f)\n{\n    uint32_t b;\n    memcpy(&b, &f, sizeof b);\n    return (unsigned)b;\n}\n\n/* Класс по полю порядка: 0 — ноль или субнормальное, 255 — inf или NaN. */\nstatic const char *kind(float f)\n{\n    unsigned b = bits_of(f), e = (b >> 23) & 0xFFu, frac = b & 0x7FFFFFu;\n    if (e == 0)\n        return frac ? \"subnormal\" : \"zero\";\n    return e == 0xFFu ? (frac ? \"nan\" : \"inf\") : \"normal\";\n}\n\nint main(void)\n{\n    printf(\"FLT_MIN      %08X  %s\\n\", bits_of(FLT_MIN), kind(FLT_MIN));\n    printf(\"FLT_MIN / 2  %08X  %s\\n\", bits_of(FLT_MIN / 2), kind(FLT_MIN / 2));\n    printf(\"FLT_TRUE_MIN %08X  %s\\n\", bits_of(FLT_TRUE_MIN), kind(FLT_TRUE_MIN));\n\n    /* Сколько раз можно поделить FLT_MIN пополам, пока не получится ноль. */\n    float x = FLT_MIN;\n    int halvings = 0;\n    while (x > 0.0f) {\n        x /= 2.0f;\n        halvings++;\n    }\n    printf(\"halvings to zero: %d\\n\", halvings);\n\n    /* Благодаря субнормальным разность различных чисел не бывает нулём. */\n    float a = 1.5f * FLT_MIN, b = FLT_MIN;\n    printf(\"a != b: %d, a - b != 0: %d\\n\", a != b, a - b != 0.0f);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task bits-4-3/bits-ex-4-5 #1",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <math.h>\n\nstatic double parse(const char *w)\n{\n    if (strcmp(w, \"nan\") == 0)\n        return NAN;\n    if (strcmp(w, \"inf\") == 0)\n        return INFINITY;\n    if (strcmp(w, \"-inf\") == 0)\n        return -INFINITY;\n    return strtod(w, NULL);\n}\n\nint main(void)\n{\n    char w[64];\n    int n = 0, missing = 0, infinite = 0, finite = 0;\n    double min = 0, max = 0, sum = 0;\n\n    while (scanf(\"%63s\", w) == 1) {\n        double x = parse(w);\n        n++;\n        if (isnan(x)) {\n            missing++;\n            continue;\n        }\n        if (isinf(x)) {\n            infinite++;\n            continue;\n        }\n        if (finite == 0 || x < min)\n            min = x;\n        if (finite == 0 || x > max)\n            max = x;\n        sum += x;\n        finite++;\n    }\n    printf(\"values %d missing %d infinite %d\\n\", n, missing, infinite);\n    if (finite == 0)\n        printf(\"no data\\n\");\n    else\n        printf(\"min %.2f max %.2f mean %.2f\\n\", min, max, sum / finite);\n    return 0;\n}\n",
+  "stdin": "nan 3 7 inf -1.5 nan 0\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task bits-4-3/bits-ex-4-5 #2",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <math.h>\n\nstatic double parse(const char *w)\n{\n    if (strcmp(w, \"nan\") == 0)\n        return NAN;\n    if (strcmp(w, \"inf\") == 0)\n        return INFINITY;\n    if (strcmp(w, \"-inf\") == 0)\n        return -INFINITY;\n    return strtod(w, NULL);\n}\n\nint main(void)\n{\n    char w[64];\n    int n = 0, missing = 0, infinite = 0, finite = 0;\n    double min = 0, max = 0, sum = 0;\n\n    while (scanf(\"%63s\", w) == 1) {\n        double x = parse(w);\n        n++;\n        if (isnan(x)) {\n            missing++;\n            continue;\n        }\n        if (isinf(x)) {\n            infinite++;\n            continue;\n        }\n        if (finite == 0 || x < min)\n            min = x;\n        if (finite == 0 || x > max)\n            max = x;\n        sum += x;\n        finite++;\n    }\n    printf(\"values %d missing %d infinite %d\\n\", n, missing, infinite);\n    if (finite == 0)\n        printf(\"no data\\n\");\n    else\n        printf(\"min %.2f max %.2f mean %.2f\\n\", min, max, sum / finite);\n    return 0;\n}\n",
+  "stdin": "4 2.5 -3\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task bits-4-3/bits-ex-4-5 #3",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <math.h>\n\nstatic double parse(const char *w)\n{\n    if (strcmp(w, \"nan\") == 0)\n        return NAN;\n    if (strcmp(w, \"inf\") == 0)\n        return INFINITY;\n    if (strcmp(w, \"-inf\") == 0)\n        return -INFINITY;\n    return strtod(w, NULL);\n}\n\nint main(void)\n{\n    char w[64];\n    int n = 0, missing = 0, infinite = 0, finite = 0;\n    double min = 0, max = 0, sum = 0;\n\n    while (scanf(\"%63s\", w) == 1) {\n        double x = parse(w);\n        n++;\n        if (isnan(x)) {\n            missing++;\n            continue;\n        }\n        if (isinf(x)) {\n            infinite++;\n            continue;\n        }\n        if (finite == 0 || x < min)\n            min = x;\n        if (finite == 0 || x > max)\n            max = x;\n        sum += x;\n        finite++;\n    }\n    printf(\"values %d missing %d infinite %d\\n\", n, missing, infinite);\n    if (finite == 0)\n        printf(\"no data\\n\");\n    else\n        printf(\"min %.2f max %.2f mean %.2f\\n\", min, max, sum / finite);\n    return 0;\n}\n",
+  "stdin": "nan nan -inf\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task bits-4-3/bits-ex-4-5 #4",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <math.h>\n\nstatic double parse(const char *w)\n{\n    if (strcmp(w, \"nan\") == 0)\n        return NAN;\n    if (strcmp(w, \"inf\") == 0)\n        return INFINITY;\n    if (strcmp(w, \"-inf\") == 0)\n        return -INFINITY;\n    return strtod(w, NULL);\n}\n\nint main(void)\n{\n    char w[64];\n    int n = 0, missing = 0, infinite = 0, finite = 0;\n    double min = 0, max = 0, sum = 0;\n\n    while (scanf(\"%63s\", w) == 1) {\n        double x = parse(w);\n        n++;\n        if (isnan(x)) {\n            missing++;\n            continue;\n        }\n        if (isinf(x)) {\n            infinite++;\n            continue;\n        }\n        if (finite == 0 || x < min)\n            min = x;\n        if (finite == 0 || x > max)\n            max = x;\n        sum += x;\n        finite++;\n    }\n    printf(\"values %d missing %d infinite %d\\n\", n, missing, infinite);\n    if (finite == 0)\n        printf(\"no data\\n\");\n    else\n        printf(\"min %.2f max %.2f mean %.2f\\n\", min, max, sum / finite);\n    return 0;\n}\n",
+  "stdin": "-inf 1e6 nan -2\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task bits-4-3/bits-ex-4-6 #1",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n#include <stdlib.h>\n\n/* Ключ totalOrder: целое без знака, растущее вместе с числом. */\nstatic uint32_t key(uint32_t b)\n{\n    return (b >> 31) ? ~b : (b | 0x80000000u);\n}\n\nstatic int cmp(const void *pa, const void *pb)\n{\n    uint32_t a = key(*(const uint32_t *)pa), b = key(*(const uint32_t *)pb);\n    return (a > b) - (a < b);\n}\n\nstatic const char *kind(uint32_t b)\n{\n    uint32_t e = (b >> 23) & 0xFFu, f = b & 0x7FFFFFu;\n    if (e == 0xFFu)\n        return f ? \"nan\" : \"inf\";\n    if (e == 0)\n        return f ? \"subnormal\" : \"zero\";\n    return \"normal\";\n}\n\nint main(void)\n{\n    uint32_t v[100];\n    unsigned x;\n    int n = 0;\n\n    while (n < 100 && scanf(\"%x\", &x) == 1)\n        v[n++] = x;\n    qsort(v, (size_t)n, sizeof v[0], cmp);\n    for (int i = 0; i < n; i++)\n        printf(\"%08X %c%s\\n\", (unsigned)v[i], (v[i] >> 31) ? '-' : '+', kind(v[i]));\n    return 0;\n}\n",
+  "stdin": "3F800000 FFC00000 00000000 80000000 7F800000 BF800000 00000001 FF800000 7FC00000 00800000 80000001 40000000\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task bits-4-3/bits-ex-4-6 #2",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n#include <stdlib.h>\n\n/* Ключ totalOrder: целое без знака, растущее вместе с числом. */\nstatic uint32_t key(uint32_t b)\n{\n    return (b >> 31) ? ~b : (b | 0x80000000u);\n}\n\nstatic int cmp(const void *pa, const void *pb)\n{\n    uint32_t a = key(*(const uint32_t *)pa), b = key(*(const uint32_t *)pb);\n    return (a > b) - (a < b);\n}\n\nstatic const char *kind(uint32_t b)\n{\n    uint32_t e = (b >> 23) & 0xFFu, f = b & 0x7FFFFFu;\n    if (e == 0xFFu)\n        return f ? \"nan\" : \"inf\";\n    if (e == 0)\n        return f ? \"subnormal\" : \"zero\";\n    return \"normal\";\n}\n\nint main(void)\n{\n    uint32_t v[100];\n    unsigned x;\n    int n = 0;\n\n    while (n < 100 && scanf(\"%x\", &x) == 1)\n        v[n++] = x;\n    qsort(v, (size_t)n, sizeof v[0], cmp);\n    for (int i = 0; i < n; i++)\n        printf(\"%08X %c%s\\n\", (unsigned)v[i], (v[i] >> 31) ? '-' : '+', kind(v[i]));\n    return 0;\n}\n",
+  "stdin": "7F7FFFFF 7F800000 7F800001 3F800001 3F800000\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
   "name": "lesson alg-1-1#1",
   "code": "#include <stdio.h>\n\nstatic long steps;\n\n/* Is there a pair of equal elements? Every pair is compared. */\nstatic int has_pair(const int a[], int n)\n{\n    for (int i = 0; i < n; i++) {\n        for (int j = i + 1; j < n; j++) {\n            steps++;\n            if (a[i] == a[j]) {\n                return 1;\n            }\n        }\n    }\n    return 0;\n}\n\nint main(void)\n{\n    static int a[400];\n\n    for (int i = 0; i < 400; i++) {\n        a[i] = i;                           /* all different: the worst case */\n    }\n    for (int n = 50; n <= 400; n *= 2) {\n        steps = 0;\n        has_pair(a, n);\n        printf(\"n = %3d  steps = %ld\\n\", n, steps);\n    }\n    return 0;\n}\n",
   "stdin": "",

@@ -358,6 +358,15 @@
           "lessons": [
             "bits/07-hardware-registers.md"
           ]
+        },
+        {
+          "title": "Часть 4. Плавающая точка по битам",
+          "description": "IEEE 754: поля float и double, сетка чисел и шаг, округление к чётному, 0.1 + 0.2, суммирование Кэхэна и сравнение с допуском, ноль со знаком, бесконечности, NaN и субнормальные числа.",
+          "lessons": [
+            "bits/08-float-bits.md",
+            "bits/09-rounding.md",
+            "bits/10-special-values.md"
+          ]
         }
       ]
     },
