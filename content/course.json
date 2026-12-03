@@ -277,6 +277,15 @@
             "kr/ch08/04-storage-allocator.md"
           ],
           "description": "Дескрипторы и системные вызовы, своя fopen и getc, обход каталогов, свой malloc и free. 8 упражнений."
+        },
+        {
+          "title": "Найди слабое место",
+          "lessons": [
+            "kr/weak/01-brackets.md",
+            "kr/weak/02-search-swap.md",
+            "kr/weak/03-calloc-bfree.md"
+          ],
+          "description": "Опубликованные решения упражнений 1-24, 3-1, 4-14, 8-6 и 8-8 из «The C Answer Book»: где они ломаются, как найти контрпример и как исправить. 7 задач."
         }
       ],
       "tab": "K&R"

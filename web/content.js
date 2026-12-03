@@ -279,6 +279,15 @@ window.COURSE_DATA = {
        "kr-8-4"
       ],
       "description": "Дескрипторы и системные вызовы, своя fopen и getc, обход каталогов, свой malloc и free. 8 упражнений."
+     },
+     {
+      "title": "Найди слабое место",
+      "lessons": [
+       "kr-weak-1",
+       "kr-weak-2",
+       "kr-weak-3"
+      ],
+      "description": "Опубликованные решения упражнений 1-24, 3-1, 4-14, 8-6 и 8-8 из «The C Answer Book»: где они ломаются, как найти контрпример и как исправить. 7 задач."
      }
     ],
     "tab": "K&R"
@@ -36906,6 +36915,621 @@ window.COURSE_DATA = {
      "hints": [
       "Выровненный адрес — ближайший сверху, кратный `sizeof(Header)`: `(addr + sizeof(Header) - 1) / sizeof(Header) * sizeof(Header)`. Для арифметики с адресом приведите указатель к `uintptr_t` из `<stdint.h>`.",
       "Запишите размер в единицах в заголовок и вызовите `my_free` для адреса **после** заголовка — так же, как это делает `morecore`."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "kr-weak-1": {
+   "id": "kr-weak-1",
+   "title": "Как искать слабое место. Проверка скобок",
+   "summary": "Готовое решение работает на обычном вводе, но ломается на краю. Где искать край: пустой ввод, конец ввода посреди конструкции, порядок вместо количества, побочные эффекты, переполнение, состояние до первого вызова. Разбор решения упражнения 1-24 — счётчики скобок и пропуск строк и комментариев.",
+   "sources": "K&R 2nd ed., гл. 1.10, упр. 1-24; Керниган, Ритчи (2001), гл. 1.10; Тондо, Гимпел «The C Answer Book», 2nd ed., упр. 1-24 (с. 40–42)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nУ упражнений K&R есть опубликованные решения — книга Тондо и Гимпела «The C Answer Book». Решения в ней короткие, понятные и на обычном вводе работают. Но «работает на примере» и «работает всегда» — разные вещи. В этой части мы берём пять таких решений, ищем ввод, на котором они ломаются, и исправляем их.\n\nКод книги здесь не приводится: каждое решение пересказано своим кодом, с той же идеей и с тем же слабым местом. Сами упражнения вы уже решали в треке — ссылки на них стоят в каждом уроке.\n\n## Где искать слабое место\n\nПрограммист проверяет то, о чём думал, когда писал. Ошибки прячутся там, о чём он не думал. Список мест, которые стоит проверять у любой функции:\n\n| Что проверить | Пример вопроса |\n|---|---|\n| Пустой ввод, ноль элементов | что делает поиск в массиве из 0 элементов? |\n| Один элемент, предельное значение | `INT_MAX`, `n == 1`, строка ровно в размер буфера |\n| Ввод кончился посреди конструкции | файл оборвался внутри строки или комментария |\n| Порядок, а не только количество | две открытые скобки и две закрытые — всегда ли это правильно? |\n| Аргумент с побочным эффектом | `f(a[i++])`, если `f` — макрос |\n| Переполнение в арифметике | `n * size`, `low + high` |\n| Состояние до первого вызова | функцию вызвали раньше, чем инициализацию |\n\nНайденный ввод — это **контрпример**. Он полезнее любого рассуждения: его можно запустить, показать автору и превратить в тест, чтобы ошибка не вернулась.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Решение прошло все примеры из условия. Что это доказывает?",
+       "code": "",
+       "options": [
+        {
+         "text": "что решение правильное",
+         "ok": false
+        },
+        {
+         "text": "только то, что на этих примерах оно даёт верный ответ",
+         "ok": true
+        },
+        {
+         "text": "что слабых мест в нём не больше одного",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Примеры из условия — обычный ввод. Слабые места обычно на краю: пустой ввод, предельные значения, оборванный ввод."
+      },
+      {
+       "q": "Какой ввод в первую очередь стоит дать функции поиска в массиве?",
+       "code": "",
+       "options": [
+        {
+         "text": "массив из 1000 случайных чисел",
+         "ok": false
+        },
+        {
+         "text": "пустой массив и массив из одного элемента",
+         "ok": true
+        },
+        {
+         "text": "массив, где искомое число стоит в середине",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "На случайном массиве ошибка на краю почти никогда не проявится."
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнение 1-24: что предлагает книга\n\nУсловие (своими словами): проверить программу на Си на простейшие ошибки — непарные круглые, квадратные и фигурные скобки, с учётом кавычек, escape-последовательностей и комментариев.\n\nРешение в книге устроено так:\n\n- три счётчика — для `()`, `[]` и `{}`. Открывающая скобка увеличивает свой счётчик, закрывающая уменьшает. Если счётчик стал отрицательным — ошибка; если в конце он не ноль — тоже ошибка;\n- встретив кавычку, программа вызывает функцию, которая читает символы до такой же кавычки (пропуская символ после `\\`). Встретив `/*`, вызывает функцию, которая читает до `*/`.\n\nАвторы честно пишут, что решение «не в полной общности». Посмотрим, что именно оно пропускает.\n\n## Слабое место 1: счётчики не видят порядок\n\nТри счётчика проверяют, что каждой скобки поровну. Но правильная расстановка — это ещё и **порядок**: последняя открытая скобка должна закрыться первой. Модель того же подхода:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\n/* counters_ok: the \"three counters\" idea; 1 means \"looks balanced\" */\nint counters_ok(const char *s)\n{\n    int paren = 0, brack = 0, brace = 0;\n\n    for (; *s != '\\0'; s++) {\n        if (*s == '(') paren++;\n        else if (*s == ')') paren--;\n        else if (*s == '[') brack++;\n        else if (*s == ']') brack--;\n        else if (*s == '{') brace++;\n        else if (*s == '}') brace--;\n        if (paren < 0 || brack < 0 || brace < 0)\n            return 0;\n    }\n    return paren == 0 && brack == 0 && brace == 0;\n}\n\nint main(void)\n{\n    printf(\"%d\\n\", counters_ok(\"f(a[1])\"));\n    printf(\"%d\\n\", counters_ok(\"f(a[1)]\"));\n    printf(\"%d\\n\", counters_ok(\")(\"));\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nВторая строка неправильная — `)` закрывает `[`, — но счётчики её пропускают: каждой скобки поровну, и ни один счётчик не ушёл в минус. Третью строку проверка «счётчик стал отрицательным» ловит.\n\nПравильный инструмент — **стек**: открывающая скобка кладётся в стек, закрывающая снимает верхнюю и сравнивается с ней. Так проверка сделана в нашем решении [упражнения 1-24](#/l/kr-1-5).\n\n## Слабое место 2: ввод кончился внутри строки\n\nФункция пропуска строки в книге устроена как цикл «читать, пока не встретится та же кавычка». Своими словами:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "void skip_quote(int q)\n{\n    int c;\n\n    while ((c = getchar()) != q)\n        if (c == '\\\\')\n            getchar();          /* skip the escaped character */\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nЕсли файл оборвался внутри строки (`printf(\"hello` — и всё), `getchar` возвращает `EOF`. `EOF` не равен кавычке, цикл продолжается, `getchar` снова возвращает `EOF` — и так бесконечно. Программа, которая должна была найти ошибку, зависает. То же с комментарием: цикл «до `*/`» никогда не кончится, если файл оборвался внутри `/* …`.\n\n> [!TIP]\n> Любой цикл вида `while ((c = getchar()) != X)` должен отдельно проверять `EOF`. Это одно из самых частых слабых мест в программах, которые читают ввод.\n\nУчебная машина в браузере останавливает такую программу с сообщением `time limit exceeded`. Настоящая программа будет крутиться, пока её не прервут.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Строка `{[}]`. Что скажет проверка тремя счётчиками?",
+       "code": "",
+       "options": [
+        {
+         "text": "что скобки в порядке",
+         "ok": true
+        },
+        {
+         "text": "что фигурные скобки не сбалансированы",
+         "ok": false
+        },
+        {
+         "text": "что квадратные скобки не сбалансированы",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Каждой скобки по одной открытой и одной закрытой, ни один счётчик не ушёл в минус. Ошибку видит только стек."
+      },
+      {
+       "q": "Почему цикл `while ((c = getchar()) != '\"')` зависает на оборванной строке?",
+       "code": "",
+       "options": [
+        {
+         "text": "`getchar` ждёт, пока пользователь нажмёт Enter",
+         "ok": false
+        },
+        {
+         "text": "после конца ввода `getchar` каждый раз возвращает `EOF`, а `EOF` не равен кавычке",
+         "ok": true
+        },
+        {
+         "text": "`EOF` равен нулю, и цикл не может его обработать",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "`EOF` — отрицательное число (обычно −1). Цикл, который ждёт определённый символ, должен проверять и его."
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Задачи\n\n"
+    },
+    {
+     "type": "task",
+     "id": "kr-weak-ex-1",
+     "title": "Контрпример для трёх счётчиков",
+     "text": "В программе две проверки скобок: `counters_ok` — как в книге, тремя счётчиками, и `stack_ok` — стеком. Найдите строку из скобок, которую счётчики считают правильной, а стек — нет, и запишите её в `probe`.\n\nСами функции не меняйте: правится только строка `probe`. Программа печатает ответ обеих проверок и строку `weak spot found`, если ваш контрпример работает.",
+     "starter": "#include <stdio.h>\n\nint counters_ok(const char *s)\n{\n    int paren = 0, brack = 0, brace = 0;\n\n    for (; *s != '\\0'; s++) {\n        if (*s == '(') paren++;\n        else if (*s == ')') paren--;\n        else if (*s == '[') brack++;\n        else if (*s == ']') brack--;\n        else if (*s == '{') brace++;\n        else if (*s == '}') brace--;\n        if (paren < 0 || brack < 0 || brace < 0)\n            return 0;\n    }\n    return paren == 0 && brack == 0 && brace == 0;\n}\n\nint stack_ok(const char *s)\n{\n    char stack[100];\n    int top = 0;\n\n    for (; *s != '\\0'; s++) {\n        if (*s == '(' || *s == '[' || *s == '{') {\n            if (top == 100)\n                return 0;\n            stack[top++] = *s;\n        } else if (*s == ')' || *s == ']' || *s == '}') {\n            char want = *s == ')' ? '(' : *s == ']' ? '[' : '{';\n            if (top == 0 || stack[top - 1] != want)\n                return 0;\n            top--;\n        }\n    }\n    return top == 0;\n}\n\nint main(void)\n{\n    const char *probe = \"(a[1])\";       /* put your counterexample here */\n\n    printf(\"counters: %s\\n\", counters_ok(probe) ? \"ok\" : \"error\");\n    printf(\"stack:    %s\\n\", stack_ok(probe) ? \"ok\" : \"error\");\n    if (counters_ok(probe) && !stack_ok(probe))\n        printf(\"weak spot found\\n\");\n    else\n        printf(\"not yet\\n\");\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint counters_ok(const char *s)\n{\n    int paren = 0, brack = 0, brace = 0;\n\n    for (; *s != '\\0'; s++) {\n        if (*s == '(') paren++;\n        else if (*s == ')') paren--;\n        else if (*s == '[') brack++;\n        else if (*s == ']') brack--;\n        else if (*s == '{') brace++;\n        else if (*s == '}') brace--;\n        if (paren < 0 || brack < 0 || brace < 0)\n            return 0;\n    }\n    return paren == 0 && brack == 0 && brace == 0;\n}\n\nint stack_ok(const char *s)\n{\n    char stack[100];\n    int top = 0;\n\n    for (; *s != '\\0'; s++) {\n        if (*s == '(' || *s == '[' || *s == '{') {\n            if (top == 100)\n                return 0;\n            stack[top++] = *s;\n        } else if (*s == ')' || *s == ']' || *s == '}') {\n            char want = *s == ')' ? '(' : *s == ']' ? '[' : '{';\n            if (top == 0 || stack[top - 1] != want)\n                return 0;\n            top--;\n        }\n    }\n    return top == 0;\n}\n\nint main(void)\n{\n    const char *probe = \"([)]\";         /* put your counterexample here */\n\n    printf(\"counters: %s\\n\", counters_ok(probe) ? \"ok\" : \"error\");\n    printf(\"stack:    %s\\n\", stack_ok(probe) ? \"ok\" : \"error\");\n    if (counters_ok(probe) && !stack_ok(probe))\n        printf(\"weak spot found\\n\");\n    else\n        printf(\"not yet\\n\");\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "",
+       "args": [],
+       "argv0": "",
+       "stdout": "counters: ok\nstack:    error\nweak spot found\n"
+      }
+     ],
+     "hints": [
+      "Счётчикам важно только количество. Возьмите по одной скобке двух видов и закройте их не в том порядке, в каком открыли."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "kr-weak-ex-2",
+     "title": "Строка и комментарий до конца ввода",
+     "text": "Программа проверяет скобки стеком и пропускает строки, символьные константы и комментарии `/* */`. Функции пропуска написаны как в книге: `skip_quote` читает до закрывающей кавычки, `skip_comment` — до `*/`. Если ввод обрывается внутри строки или комментария, программа зависает.\n\nИсправьте `skip_quote` и `skip_comment`: каждая возвращает 1, если нашла конец, и 0, если ввод кончился раньше. Тогда программа напечатает:\n\n- `unterminated string`, `unterminated character constant` или `unterminated comment` — ввод кончился внутри них;\n- иначе `ok` или `unbalanced` — по скобкам.\n\n`\\` внутри кавычек экранирует следующий символ, и `\\` прямо перед концом ввода — тоже оборванная строка.",
+     "starter": "#include <stdio.h>\n\n#define MAXDEPTH 100\n\nstatic char open[MAXDEPTH];     /* brackets that are still open */\nstatic int depth = 0;\nstatic int bad = 0;             /* 1 after a wrong bracket */\n\n/* bracket: push an opening bracket, check a closing one */\nstatic void bracket(int c)\n{\n    if (c == '(' || c == '[' || c == '{') {\n        if (depth < MAXDEPTH)\n            open[depth++] = (char)c;\n        else\n            bad = 1;\n    } else if (c == ')' || c == ']' || c == '}') {\n        int want = c == ')' ? '(' : c == ']' ? '[' : '{';\n        if (depth == 0 || open[depth - 1] != want)\n            bad = 1;\n        else\n            depth--;\n    }\n}\n\n/* skip_quote: skip a string or character constant opened by q */\nstatic int skip_quote(int q)\n{\n    int c;\n\n    while ((c = getchar()) != q)\n        if (c == '\\\\')\n            getchar();\n    return 1;\n}\n\n/* skip_comment: skip the rest of a comment after the opening slash-star */\nstatic int skip_comment(void)\n{\n    int prev = 0, c;\n\n    while ((c = getchar()) != '/' || prev != '*')\n        prev = c;\n    return 1;\n}\n\nint main(void)\n{\n    int c, next;\n\n    while ((c = getchar()) != EOF) {\n        if (c == '\"' || c == '\\'') {\n            if (!skip_quote(c)) {\n                printf(\"unterminated %s\\n\", c == '\"' ? \"string\" : \"character constant\");\n                return 0;\n            }\n        } else if (c == '/') {\n            next = getchar();\n            if (next == '*') {\n                if (!skip_comment()) {\n                    printf(\"unterminated comment\\n\");\n                    return 0;\n                }\n            } else if (next != EOF)\n                ungetc(next, stdin);\n        } else\n            bracket(c);\n    }\n    printf(\"%s\\n\", bad || depth > 0 ? \"unbalanced\" : \"ok\");\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\n#define MAXDEPTH 100\n\nstatic char open[MAXDEPTH];     /* brackets that are still open */\nstatic int depth = 0;\nstatic int bad = 0;             /* 1 after a wrong bracket */\n\n/* bracket: push an opening bracket, check a closing one */\nstatic void bracket(int c)\n{\n    if (c == '(' || c == '[' || c == '{') {\n        if (depth < MAXDEPTH)\n            open[depth++] = (char)c;\n        else\n            bad = 1;\n    } else if (c == ')' || c == ']' || c == '}') {\n        int want = c == ')' ? '(' : c == ']' ? '[' : '{';\n        if (depth == 0 || open[depth - 1] != want)\n            bad = 1;\n        else\n            depth--;\n    }\n}\n\n/* skip_quote: skip a string or character constant opened by q;\n   0 if the input ends first */\nstatic int skip_quote(int q)\n{\n    int c;\n\n    while ((c = getchar()) != q) {\n        if (c == EOF)\n            return 0;\n        if (c == '\\\\' && getchar() == EOF)\n            return 0;\n    }\n    return 1;\n}\n\n/* skip_comment: skip the rest of a comment after the opening slash-star;\n   0 if the input ends first */\nstatic int skip_comment(void)\n{\n    int prev = 0, c;\n\n    while ((c = getchar()) != EOF) {\n        if (prev == '*' && c == '/')\n            return 1;\n        prev = c;\n    }\n    return 0;\n}\n\nint main(void)\n{\n    int c, next;\n\n    while ((c = getchar()) != EOF) {\n        if (c == '\"' || c == '\\'') {\n            if (!skip_quote(c)) {\n                printf(\"unterminated %s\\n\", c == '\"' ? \"string\" : \"character constant\");\n                return 0;\n            }\n        } else if (c == '/') {\n            next = getchar();\n            if (next == '*') {\n                if (!skip_comment()) {\n                    printf(\"unterminated comment\\n\");\n                    return 0;\n                }\n            } else if (next != EOF)\n                ungetc(next, stdin);\n        } else\n            bracket(c);\n    }\n    printf(\"%s\\n\", bad || depth > 0 ? \"unbalanced\" : \"ok\");\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "int main(void) { printf(\"(%d]\", a[0]); }\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "ok\n"
+      },
+      {
+       "stdin": "char *s = \"abc;\nint x = (1);\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "unterminated string\n"
+      },
+      {
+       "stdin": "x = 1; /* see (a\nmore text\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "unterminated comment\n"
+      },
+      {
+       "stdin": "c = '(\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "unterminated character constant\n"
+      },
+      {
+       "stdin": "x = '\\''; y = (1;\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "unbalanced\n"
+      },
+      {
+       "stdin": "s = \"a\\\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "unterminated string\n"
+      },
+      {
+       "stdin": "a = b / c; /**/ f(x[2]) /* } */\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "ok\n"
+      },
+      {
+       "stdin": "",
+       "args": [],
+       "argv0": "",
+       "stdout": "ok\n"
+      }
+     ],
+     "hints": [
+      "В обеих функциях цикл должен кончаться не только на «своём» символе, но и на `EOF`. Удобно сначала прочитать символ, проверить `EOF`, а потом всё остальное.",
+      "После `\\` вызывается ещё один `getchar()` — его результат тоже может быть `EOF`."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "kr-weak-2": {
+   "id": "kr-weak-2",
+   "title": "Двоичный поиск и макрос swap",
+   "summary": "Разбор решений упражнений 3-1 и 4-14. Двоичный поиск «с одной проверкой» читает элемент пустого массива и по-прежнему сравнивает дважды. Макрос swap в блоке ломает if-else, захватывает имя переменной и вычисляет аргументы дважды.",
+   "sources": "K&R 2nd ed., гл. 3.3, упр. 3-1; гл. 4.11.2, упр. 4-14; Керниган, Ритчи (2001), гл. 3.3, 4.11.2; Тондо, Гимпел «The C Answer Book», 2nd ed., упр. 3-1 (с. 59–60), упр. 4-14 (с. 96)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nДва коротких решения — и в каждом слабое место, которое не видно на примере из условия.\n\n## Упражнение 3-1: поиск «с одной проверкой»\n\nУсловие: в двоичном поиске K&R внутри цикла две проверки (`x < v[mid]` и `x > v[mid]`); нужно оставить одну, а равенство проверить после цикла. Наше решение — в [уроке 3.1 трека](#/l/kr-3-1).\n\nРешение книги (своими словами): `mid` вычисляется до цикла и в конце каждого шага; условие цикла — `low <= high && x != v[mid]`; внутри одна проверка `x < v[mid]`; после цикла — `if (x == v[mid]) return mid;`.\n\n### Слабое место 1: пустой массив\n\nПри `n == 0` получается `low = 0`, `high = -1`, `mid = (0 + -1) / 2 = 0`. Условие цикла ложно сразу (`low <= high` не выполняется), и функция идёт к проверке после цикла — `x == v[0]`. Но у пустого массива нет элемента `v[0]`: это чтение за его границей. В настоящей программе оно вернёт мусор, и если мусор случайно равен `x`, поиск «найдёт» число в пустом массиве.\n\n### Слабое место 2: проверок по-прежнему две\n\nВнутри цикла написан один `if`, но условие самого цикла тоже сравнивает `x != v[mid]`. На каждом шаге — два сравнения с элементом, как и было. Книга сама признаёт, что выигрыша почти нет. Посчитаем обращения к элементам: функция `elem` читает элемент и увеличивает счётчик.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nstatic int reads;\n\n/* elem: read v[i] and count the read */\nstatic int elem(const int v[], int i)\n{\n    reads++;\n    return v[i];\n}\n\n/* two comparisons per step, like the book's answer */\nint search_book(int x, const int v[], int n)\n{\n    int low = 0, high = n - 1;\n    int mid = (low + high) / 2;\n\n    while (low <= high && x != elem(v, mid)) {\n        if (x < elem(v, mid))\n            high = mid - 1;\n        else\n            low = mid + 1;\n        mid = (low + high) / 2;\n    }\n    return x == elem(v, mid) ? mid : -1;\n}\n\n/* one comparison per step, equality checked once after the loop */\nint search_one(int x, const int v[], int n)\n{\n    int low = 0, high = n - 1;\n\n    if (n <= 0)\n        return -1;\n    while (low < high) {\n        int mid = low + (high - low) / 2;\n        if (x <= elem(v, mid))\n            high = mid;\n        else\n            low = mid + 1;\n    }\n    return elem(v, low) == x ? low : -1;\n}\n\nint main(void)\n{\n    int v[1000], r;\n\n    for (int i = 0; i < 1000; i++)\n        v[i] = 2 * i;\n    reads = 0;\n    r = search_book(1, v, 1000);        /* call first, then print reads */\n    printf(\"book: %d, reads %d\\n\", r, reads);\n    reads = 0;\n    r = search_one(1, v, 1000);\n    printf(\"one:  %d, reads %d\\n\", r, reads);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nДля числа, которого в массиве нет, вариант книги прочитал элементы 21 раз, а вариант с настоящей одной проверкой — 11: вдвое меньше. Платой за это — поиск не останавливается, даже если наткнулся на число раньше времени. `mid` в нём считается как `low + (high - low) / 2`: сумма `low + high` может переполнить `int` на массиве больше `INT_MAX / 2` элементов, а разность — нет.\n\n## Упражнение 4-14: макрос swap\n\nУсловие: определить макрос `swap(t, x, y)`, который меняет местами два аргумента типа `t`. Наше решение — в [уроке 4.4 трека](#/l/kr-4-4).\n\nРешение книги: тело макроса — блок `{ t _z; _z = y; y = x; x = _z; }`. Книга сама называет одно слабое место: макрос не работает, если аргумент называется `_z`. Их больше.\n\n### Слабое место 1: точка с запятой перед else\n\nМакрос пишут как функцию — с `;` после вызова. Если вызов стоит в `if` без фигурных скобок, после подстановки получается блок, за ним пустая инструкция `;`, и `else` остаётся без своего `if`:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\n#define swap(t, x, y) { t _z; _z = y; y = x; x = _z; }\n\nint main(void)\n{\n    int a = 2, b = 1;\n\n    if (a > b)\n        swap(int, a, b);    /* becomes { ... }; */\n    else\n        printf(\"in order\\n\");\n    printf(\"%d %d\\n\", a, b);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "compile",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\ngcc отвечает `error: 'else' without a previous 'if'`. Стандартное лечение — обернуть тело в `do { … } while (0)`. Это одна инструкция, которой нужна `;` после неё, как вызову функции.\n\n### Слабое место 2: аргумент вычисляется дважды\n\n`x` встречается в теле дважды (`y = x;` и `x = _z;`), и `y` тоже. Если аргумент — `a[i++]`, то `i` увеличится дважды, а значения уйдут не в те элементы:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\n#define swap(t, x, y) do { t _z; _z = y; y = x; x = _z; } while (0)\n\nint main(void)\n{\n    int a[4] = {10, 20, 30, 40}, i = 0;\n\n    swap(int, a[i++], a[3]);\n    printf(\"i = %d: %d %d %d %d\\n\", i, a[0], a[1], a[2], a[3]);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nХотели поменять `a[0]` и `a[3]`. Но `y = x;` превращается в `a[3] = a[i++];` — в `a[3]` уходит `a[0]`, и `i` становится 1. Затем `x = _z;` превращается в `a[i++] = _z;` — старое `a[3]` записывается уже в `a[1]`, и `i` становится 2. `a[0]` не изменился. Лечение — взять адреса аргументов один раз: `t *px = &(x);` и дальше работать через `*px`. Каждый аргумент тогда вычисляется ровно один раз.\n\n### Слабое место 3: захват имени\n\nМакрос подставляет текст, а не значения. Если переменная вызывающего называется так же, как временная переменная макроса, имя внутри блока означает уже временную переменную. Полностью от этого в Си не защититься, но можно сделать совпадение маловероятным: давать внутренним именам макроса длинные имена с суффиксом, например `swap_tmp_`.\n\n> [!NOTE]\n> Имя `_z` в блоке допустимо, но стандарт резервирует для реализации все имена, начинающиеся с `_` и заглавной буквы или с двух `_`, а имена с `_` в начале — ещё и на уровне файла. Суффикс вместо префикса снимает вопрос.\n\n> [!WARNING]\n> Если писать объявление двух указателей одной строкой — `t *px = &(x), *py = &(y);`, — то при `t` = `char *` получится `char * *px = …, *py = …`, и `py` будет иметь тип `char *`, а не `char **`. Каждое объявление — отдельной строкой.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Чем опасна строка `if (x == v[mid])` после цикла поиска при `n == 0`?",
+       "code": "",
+       "options": [
+        {
+         "text": "деление на ноль при вычислении `mid`",
+         "ok": false
+        },
+        {
+         "text": "читается `v[0]`, которого у пустого массива нет",
+         "ok": true
+        },
+        {
+         "text": "цикл никогда не кончится",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "`mid = (0 + -1) / 2` равно 0 (деление в Си отбрасывает дробную часть к нулю), и проверка читает элемент за границей."
+      },
+      {
+       "q": "Зачем тело макроса оборачивают в `do { … } while (0)`?",
+       "code": "",
+       "options": [
+        {
+         "text": "чтобы макрос выполнялся в цикле",
+         "ok": false
+        },
+        {
+         "text": "чтобы вызов макроса с `;` был одной инструкцией и не ломал `if … else`",
+         "ok": true
+        },
+        {
+         "text": "чтобы макрос можно было вызывать рекурсивно",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Сколько раз вычисляется `a[i++]` в `swap(int, a[i++], b)` у макроса из книги?",
+       "code": "",
+       "options": [
+        {
+         "text": "один",
+         "ok": false
+        },
+        {
+         "text": "два",
+         "ok": true
+        },
+        {
+         "text": "ни разу: макрос подставляет значение",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Аргумент `x` встречается в теле макроса дважды, и каждое вхождение — это заново вычисленное выражение `a[i++]`."
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Задачи\n\n"
+    },
+    {
+     "type": "task",
+     "id": "kr-weak-ex-3",
+     "title": "Поиск без чтения за границей",
+     "text": "`binsearch` написана как в книге. Чтения элементов идут через `elem(v, n, i)`: она считает обращения и отмечает чтение за границей массива.\n\nИсправьте `binsearch` так, чтобы:\n\n- ни одного чтения за границей, в том числе при `n == 0`;\n- на один поиск было не больше `⌈log₂ n⌉ + 1` обращений к `elem` (программа сама считает предел и печатает, сколько поисков его превысили).\n\nПрограмма читает `n` (от 0 до 100), `n` упорядоченных разных чисел и искомые числа до конца ввода. Для каждого печатает индекс или −1, в конце — число чтений за границей и число поисков с лишними обращениями. В правильном решении обе цифры — 0.",
+     "starter": "#include <stdio.h>\n\nstatic int outside = 0;     /* reads outside v[0..n-1] */\nstatic int reads = 0;       /* reads in the current search */\n\n/* elem: read v[i], counting the read and checking the bounds */\nstatic int elem(const int v[], int n, int i)\n{\n    reads++;\n    if (i < 0 || i >= n) {\n        outside++;\n        return 0;\n    }\n    return v[i];\n}\n\nint binsearch(int x, const int v[], int n)\n{\n    int low = 0, high = n - 1;\n    int mid = (low + high) / 2;\n\n    while (low <= high && x != elem(v, n, mid)) {\n        if (x < elem(v, n, mid))\n            high = mid - 1;\n        else\n            low = mid + 1;\n        mid = (low + high) / 2;\n    }\n    if (x == elem(v, n, mid))\n        return mid;\n    return -1;\n}\n\n/* limit: ceil(log2 n) + 1 reads are enough for one search */\nstatic int limit(int n)\n{\n    int lim = 1;\n\n    for (int k = n; k > 1; k = (k + 1) / 2)\n        lim++;\n    return lim;\n}\n\nint main(void)\n{\n    int n, v[100], x, too_many = 0;\n\n    if (scanf(\"%d\", &n) != 1 || n < 0 || n > 100)\n        return 1;\n    for (int i = 0; i < n; i++)\n        if (scanf(\"%d\", &v[i]) != 1)\n            return 1;\n    while (scanf(\"%d\", &x) == 1) {\n        reads = 0;\n        printf(\"%d\\n\", binsearch(x, v, n));\n        if (reads > limit(n))\n            too_many++;\n    }\n    printf(\"outside reads: %d\\n\", outside);\n    printf(\"searches over the limit: %d\\n\", too_many);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nstatic int outside = 0;     /* reads outside v[0..n-1] */\nstatic int reads = 0;       /* reads in the current search */\n\n/* elem: read v[i], counting the read and checking the bounds */\nstatic int elem(const int v[], int n, int i)\n{\n    reads++;\n    if (i < 0 || i >= n) {\n        outside++;\n        return 0;\n    }\n    return v[i];\n}\n\nint binsearch(int x, const int v[], int n)\n{\n    int low = 0, high = n - 1;\n\n    if (n <= 0)\n        return -1;\n    while (low < high) {\n        int mid = low + (high - low) / 2;\n        if (x <= elem(v, n, mid))\n            high = mid;\n        else\n            low = mid + 1;\n    }\n    return elem(v, n, low) == x ? low : -1;\n}\n\n/* limit: ceil(log2 n) + 1 reads are enough for one search */\nstatic int limit(int n)\n{\n    int lim = 1;\n\n    for (int k = n; k > 1; k = (k + 1) / 2)\n        lim++;\n    return lim;\n}\n\nint main(void)\n{\n    int n, v[100], x, too_many = 0;\n\n    if (scanf(\"%d\", &n) != 1 || n < 0 || n > 100)\n        return 1;\n    for (int i = 0; i < n; i++)\n        if (scanf(\"%d\", &v[i]) != 1)\n            return 1;\n    while (scanf(\"%d\", &x) == 1) {\n        reads = 0;\n        printf(\"%d\\n\", binsearch(x, v, n));\n        if (reads > limit(n))\n            too_many++;\n    }\n    printf(\"outside reads: %d\\n\", outside);\n    printf(\"searches over the limit: %d\\n\", too_many);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "0\n5 0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "-1\n-1\noutside reads: 0\nsearches over the limit: 0\n"
+      },
+      {
+       "stdin": "1\n7\n7 6 8\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0\n-1\n-1\noutside reads: 0\nsearches over the limit: 0\n"
+      },
+      {
+       "stdin": "10\n2 3 5 7 11 13 17 19 23 29\n2 29 13 1 30 14 19\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0\n9\n5\n-1\n-1\n-1\n7\noutside reads: 0\nsearches over the limit: 0\n"
+      },
+      {
+       "stdin": "7\n-30 -20 -10 0 10 20 30\n-30 30 0 -25 25\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0\n6\n3\n-1\n-1\noutside reads: 0\nsearches over the limit: 0\n"
+      }
+     ],
+     "hints": [
+      "Пустой массив проверьте отдельно, до всех чтений. Дальше сужайте отрезок `[low, high]` до одного элемента: при `x <= v[mid]` искомое в `[low, mid]`, иначе в `[mid + 1, high]`.",
+      "Одно обращение к `elem` на шаг и одно после цикла. Не вызывайте `elem` в условии цикла."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "kr-weak-ex-4",
+     "title": "Надёжный swap",
+     "text": "Определите макрос `swap(t, x, y)`, который меняет местами два значения типа `t` и выдерживает всё, что ломает макрос из книги:\n\n- вызов `swap(...);` внутри `if` без фигурных скобок, перед `else`;\n- переменная вызывающего с именем `_z`;\n- аргумент с побочным эффектом `a[i++]` — он должен вычисляться один раз;\n- тип-указатель `char *`.\n\nПрограмма `main` уже написана и меняться не должна: она читает два числа и проверяет все четыре случая.",
+     "starter": "#include <stdio.h>\n\n#define swap(t, x, y) { t _z; _z = y; y = x; x = _z; }\n\nint main(void)\n{\n    int a, b, i = 0;\n    int arr[4] = {10, 20, 30, 40};\n    int _z = 5, y = 7;                  /* the name the book's macro uses */\n    char *p = \"first\", *q = \"second\";\n\n    if (scanf(\"%d %d\", &a, &b) != 2)\n        return 1;\n    if (a > b)\n        swap(int, a, b);\n    else\n        printf(\"already in order\\n\");\n    printf(\"%d %d\\n\", a, b);\n\n    swap(int, _z, y);\n    printf(\"%d %d\\n\", _z, y);\n\n    swap(int, arr[i++], arr[3]);\n    printf(\"i = %d: %d %d %d %d\\n\", i, arr[0], arr[1], arr[2], arr[3]);\n\n    swap(char *, p, q);\n    printf(\"%s %s\\n\", p, q);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\n/* swap: take each address once, then exchange through the pointers */\n#define swap(t, x, y)                   \\\n    do {                                \\\n        t *swap_px_ = &(x);             \\\n        t *swap_py_ = &(y);             \\\n        t swap_tmp_ = *swap_px_;        \\\n        *swap_px_ = *swap_py_;          \\\n        *swap_py_ = swap_tmp_;          \\\n    } while (0)\n\nint main(void)\n{\n    int a, b, i = 0;\n    int arr[4] = {10, 20, 30, 40};\n    int _z = 5, y = 7;                  /* the name the book's macro uses */\n    char *p = \"first\", *q = \"second\";\n\n    if (scanf(\"%d %d\", &a, &b) != 2)\n        return 1;\n    if (a > b)\n        swap(int, a, b);\n    else\n        printf(\"already in order\\n\");\n    printf(\"%d %d\\n\", a, b);\n\n    swap(int, _z, y);\n    printf(\"%d %d\\n\", _z, y);\n\n    swap(int, arr[i++], arr[3]);\n    printf(\"i = %d: %d %d %d %d\\n\", i, arr[0], arr[1], arr[2], arr[3]);\n\n    swap(char *, p, q);\n    printf(\"%s %s\\n\", p, q);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "3 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "1 3\n7 5\ni = 1: 40 20 30 10\nsecond first\n"
+      },
+      {
+       "stdin": "1 3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "already in order\n1 3\n7 5\ni = 1: 40 20 30 10\nsecond first\n"
+      }
+     ],
+     "hints": [
+      "Тело — в `do { … } while (0)`. Внутри возьмите адреса аргументов в два указателя типа `t *`, каждый отдельным объявлением, и меняйте значения через них.",
+      "Внутренним переменным дайте имена, которых у вызывающего наверняка нет: например, с суффиксом `_`."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "kr-weak-3": {
+   "id": "kr-weak-3",
+   "title": "calloc и bfree",
+   "summary": "Разбор решений упражнений 8-6 и 8-8. calloc умножает n на size без проверки, и произведение переполняется — память выделяется меньше, чем нужно. Частая «проверка» переполнения тоже ошибочна. bfree, вызванная до первого malloc, разыменовывает пустой список.",
+   "sources": "K&R 2nd ed., гл. 8.7, упр. 8-6, 8-8; Керниган, Ритчи (2001), гл. 8.7; Тондо, Гимпел «The C Answer Book», 2nd ed., упр. 8-6 (с. 199), упр. 8-8 (с. 202); стандарт C11 (n1570), 6.2.5 п. 9 (беззнаковая арифметика по модулю)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nОшибки в распределителе памяти опаснее остальных: программа не падает сразу, а портит чужие данные, и ломается потом и в другом месте. Распределитель — из [урока 8.4 трека](#/l/kr-8-4).\n\n## Упражнение 8-6: calloc\n\nУсловие: `calloc(n, size)` выделяет память под `n` объектов размера `size` и заполняет её нулями. Решение книги: `nb = n * size`, затем `malloc(nb)` и цикл, который пишет `nb` нулей.\n\n### Слабое место: произведение переполняется\n\n`n` и `size` — `unsigned`. В учебнике `unsigned` 32-битный, и произведение берётся **по модулю 2³²**: лишние старшие биты просто отбрасываются, без ошибки и предупреждения.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nint main(void)\n{\n    unsigned n = 65536, size = 65537;   /* 4295032832 bytes are needed */\n    unsigned nb = n * size;\n\n    printf(\"asked for %u bytes\\n\", nb);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПрограмме нужно больше 4 ГБ, а `calloc` попросит у `malloc` 65536 байт — и получит их. Вызывающий будет считать, что у него `n` объектов, и запишет за конец выделенного блока. Это не учебная выдумка: такая ошибка в `calloc` и похожих функциях находилась в настоящих библиотеках, и через неё портили память специально подобранным размером.\n\n### Правильная проверка\n\nПереполнение надо поймать **до** умножения: `n * size` не помещается в `unsigned`, если `size != 0 && n > UINT_MAX / size`. Деление здесь не может переполниться.\n\nЧастая ошибка — проверять результат: «если произведение меньше множителя, было переполнение». Для сложения беззнаковых это верно (`a + b < a` ровно тогда, когда сумма переполнилась), а для умножения — нет:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nint main(void)\n{\n    unsigned a = 65537, b = 65537;\n    unsigned r = a * b;                 /* 4295098369 does not fit */\n\n    printf(\"r = %u, r < a: %d\\n\", r, r < a);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПроизведение переполнилось, но остаток `131073` больше обоих множителей, и «проверка» молчит.\n\n## Упражнение 8-8: bfree\n\nУсловие: `bfree(p, n)` отдаёт в список свободных блоков произвольный кусок памяти — например, статический массив. Решение книги: если `n < sizeof(Header)`, вернуть 0; иначе записать в начало куска заголовок с размером `n / sizeof(Header)` и вызвать `free` для адреса после заголовка.\n\n### Слабое место 1: вызов до первого malloc\n\nСписок свободных блоков создаётся при первом вызове `malloc`: до этого `freep` равен `NULL`. `free` в K&R начинает обход с `freep` и сразу читает `p->s.ptr`. Если программа отдала статический массив **раньше**, чем что-то выделила, — а для `bfree` это естественный порядок, — `free` разыменует `NULL`.\n\n### Слабое место 2: выравнивание и размер\n\n- Адрес статического массива `char` не обязан быть выровнен по `Header`. Заголовок по невыровненному адресу на x86 сработает, хотя и медленнее, а на многих других процессорах (ARM Cortex-M0, старые SPARC) вызовет аварию. Адрес нужно сдвинуть вверх до границы и уменьшить `n` на сдвиг.\n- Проверка `n < sizeof(Header)` пропускает кусок ровно в один `Header`: получится блок из одного заголовка без места для данных. Нужно минимум **две** единицы.\n\nСвоё решение со всеми этими проверками вы уже писали в [упражнении 8-8](#/l/kr-8-4). Здесь задача — найти и исправить их в чужом коде.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "`unsigned` 32-битный. Чему равно `65536u * 65536u`?",
+       "code": "",
+       "options": [
+        {
+         "text": "4294967296",
+         "ok": false
+        },
+        {
+         "text": "0",
+         "ok": true
+        },
+        {
+         "text": "программа падает с ошибкой переполнения",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "2³² по модулю 2³² — ноль. Беззнаковая арифметика в Си не переполняется с ошибкой, а «заворачивается»."
+      },
+      {
+       "q": "Какая проверка надёжно ловит переполнение `n * size` для `unsigned`?",
+       "code": "",
+       "options": [
+        {
+         "text": "`n * size < n`",
+         "ok": false
+        },
+        {
+         "text": "`n * size < size`",
+         "ok": false
+        },
+        {
+         "text": "`size != 0 && n > UINT_MAX / size`",
+         "ok": true
+        }
+       ],
+       "answers": [],
+       "explain": "Первые две проверяют уже испорченный результат и пропускают, например, 65537 × 65537."
+      },
+      {
+       "q": "Почему `bfree` до первого `malloc` опасна в решении книги?",
+       "code": "",
+       "options": [
+        {
+         "text": "список свободных блоков ещё не создан, `freep` равен `NULL`, и `free` его разыменует",
+         "ok": true
+        },
+        {
+         "text": "статический массив нельзя освобождать",
+         "ok": false
+        },
+        {
+         "text": "`bfree` возвращает 0",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Задачи\n\n"
+    },
+    {
+     "type": "task",
+     "id": "kr-weak-ex-5",
+     "title": "Контрпример для calloc",
+     "text": "`book_bytes` считает, сколько байтов `calloc` из книги попросит у `malloc`: просто `n * size`. Подберите такие `n` и `size`, чтобы `calloc` попросила **меньше**, чем нужно на самом деле.\n\nПравится только строка с `n` и `size`. Программа проверяет, «завернулось» ли произведение, и печатает `weak spot found`, если контрпример работает.",
+     "starter": "#include <stdio.h>\n\n/* book_bytes: what the book's calloc passes to malloc */\nunsigned book_bytes(unsigned n, unsigned size)\n{\n    return n * size;\n}\n\nint main(void)\n{\n    unsigned n = 10, size = 4;          /* put your counterexample here */\n    unsigned nb = book_bytes(n, size);\n\n    /* the true product fits only if dividing it back gives size again */\n    int wrapped = n != 0 && nb / n != size;\n\n    printf(\"product wrapped: %s\\n\", wrapped ? \"yes\" : \"no\");\n    printf(\"%s\\n\", wrapped ? \"weak spot found\" : \"not yet\");\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\n/* book_bytes: what the book's calloc passes to malloc */\nunsigned book_bytes(unsigned n, unsigned size)\n{\n    return n * size;\n}\n\nint main(void)\n{\n    unsigned n = 65536, size = 65537;   /* put your counterexample here */\n    unsigned nb = book_bytes(n, size);\n\n    /* the true product fits only if dividing it back gives size again */\n    int wrapped = n != 0 && nb / n != size;\n\n    printf(\"product wrapped: %s\\n\", wrapped ? \"yes\" : \"no\");\n    printf(\"%s\\n\", wrapped ? \"weak spot found\" : \"not yet\");\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "",
+       "args": [],
+       "argv0": "",
+       "stdout": "product wrapped: yes\nweak spot found\n"
+      }
+     ],
+     "hints": [
+      "`unsigned` здесь 32-битный: произведение должно быть не меньше 2³² = 4294967296. Например, оба множителя около 65536."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "kr-weak-ex-6",
+     "title": "Проверка переполнения умножения",
+     "text": "`mul_size(n, size, &bytes)` должна записать в `bytes` произведение и вернуть 1, а если произведение не помещается в `unsigned` — вернуть 0. В заготовке стоит частая ошибочная проверка «произведение меньше множителя». Найдите, где она ошибается, и замените на правильную.\n\nПрограмма читает пары `n size` до конца ввода и для каждой печатает число байтов или `overflow`. `unsigned` 32-битный, наибольшее значение — `4294967295`.",
+     "starter": "#include <stdio.h>\n#include <stdlib.h>\n#include <limits.h>\n\n/* mul_size: bytes = n * size; 0 if the product does not fit */\nint mul_size(unsigned n, unsigned size, unsigned *bytes)\n{\n    unsigned r = n * size;\n\n    if (n != 0 && size != 0 && (r < n || r < size))\n        return 0;\n    *bytes = r;\n    return 1;\n}\n\nint main(void)\n{\n    char a[32], b[32];\n    unsigned bytes;\n\n    while (scanf(\"%31s %31s\", a, b) == 2) {\n        unsigned n = (unsigned)strtoul(a, NULL, 10);\n        unsigned size = (unsigned)strtoul(b, NULL, 10);\n        if (mul_size(n, size, &bytes))\n            printf(\"%u x %u = %u\\n\", n, size, bytes);\n        else\n            printf(\"%u x %u: overflow\\n\", n, size);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdlib.h>\n#include <limits.h>\n\n/* mul_size: bytes = n * size; 0 if the product does not fit */\nint mul_size(unsigned n, unsigned size, unsigned *bytes)\n{\n    if (size != 0 && n > UINT_MAX / size)\n        return 0;\n    *bytes = n * size;\n    return 1;\n}\n\nint main(void)\n{\n    char a[32], b[32];\n    unsigned bytes;\n\n    while (scanf(\"%31s %31s\", a, b) == 2) {\n        unsigned n = (unsigned)strtoul(a, NULL, 10);\n        unsigned size = (unsigned)strtoul(b, NULL, 10);\n        if (mul_size(n, size, &bytes))\n            printf(\"%u x %u = %u\\n\", n, size, bytes);\n        else\n            printf(\"%u x %u: overflow\\n\", n, size);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "10 4\n65536 65536\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "10 x 4 = 40\n65536 x 65536: overflow\n"
+      },
+      {
+       "stdin": "65537 65537\n65535 65537\n65536 65537\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "65537 x 65537: overflow\n65535 x 65537 = 4294967295\n65536 x 65537: overflow\n"
+      },
+      {
+       "stdin": "0 4294967295\n4294967295 0\n4294967295 1\n1 4294967295\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0 x 4294967295 = 0\n4294967295 x 0 = 0\n4294967295 x 1 = 4294967295\n1 x 4294967295 = 4294967295\n"
+      },
+      {
+       "stdin": "2147483648 2\n2147483647 2\n3 1431655765\n3 1431655766\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "2147483648 x 2: overflow\n2147483647 x 2 = 4294967294\n3 x 1431655765 = 4294967295\n3 x 1431655766: overflow\n"
+      }
+     ],
+     "hints": [
+      "Попробуйте `65537 65537`: произведение переполнилось, но остаток больше обоих множителей.",
+      "Проверяйте до умножения: при `size != 0` произведение помещается, только если `n <= UINT_MAX / size`."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "r\\s*<\\s*n|r\\s*<\\s*size",
+       "text": "Проверка «произведение меньше множителя» не ловит переполнение умножения."
+      }
+     ]
+    },
+    {
+     "type": "task",
+     "id": "kr-weak-ex-7",
+     "title": "bfree до первого malloc",
+     "text": "Распределитель — как в K&R, `bfree` — как в книге ответов. Программа отдаёт распределителю статический массив **до** первого вызова `my_malloc`, и `my_free` разыменовывает пустой список.\n\nИсправьте `bfree` (остальные функции распределителя не меняйте):\n\n- если список свободных блоков ещё не создан (`freep == NULL`), создайте его так же, как это делает `my_malloc`;\n- сдвиньте адрес вверх до ближайшего кратного `sizeof(Header)` и уменьшите `n` на сдвиг;\n- если после этого кусок меньше двух единиц `Header`, ничего не делайте и верните 0;\n- иначе верните число единиц, отданных в список.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\ntypedef long Align;\nunion header { struct { union header *ptr; unsigned size; } s; Align x; };\ntypedef union header Header;\n\n#define NALLOC 8\n#define ARENA_UNITS 256\nstatic Header arena[ARENA_UNITS];\nstatic unsigned arena_used = 0;\nstatic Header base;\nstatic Header *freep = NULL;\n\nstatic Header *my_sbrk(unsigned nunits)\n{\n    if (arena_used + nunits > ARENA_UNITS)\n        return NULL;\n    arena_used += nunits;\n    return arena + arena_used - nunits;\n}\n\nvoid my_free(void *ap);\n\nstatic Header *morecore(unsigned nu)\n{\n    Header *up;\n\n    if (nu < NALLOC)\n        nu = NALLOC;\n    if ((up = my_sbrk(nu)) == NULL)\n        return NULL;\n    up->s.size = nu;\n    my_free((void *)(up + 1));\n    return freep;\n}\n\nvoid *my_malloc(unsigned nbytes)\n{\n    Header *p, *prevp;\n    unsigned nunits = (nbytes + sizeof(Header) - 1) / sizeof(Header) + 1;\n\n    if ((prevp = freep) == NULL) {\n        base.s.ptr = freep = prevp = &base;\n        base.s.size = 0;\n    }\n    for (p = prevp->s.ptr; ; prevp = p, p = p->s.ptr) {\n        if (p->s.size >= nunits) {\n            if (p->s.size == nunits)\n                prevp->s.ptr = p->s.ptr;\n            else {\n                p->s.size -= nunits;\n                p += p->s.size;\n                p->s.size = nunits;\n            }\n            freep = prevp;\n            return (void *)(p + 1);\n        }\n        if (p == freep)\n            if ((p = morecore(nunits)) == NULL)\n                return NULL;\n    }\n}\n\n/* my_free: as in K&R, it expects the free list to exist */\nvoid my_free(void *ap)\n{\n    Header *bp = (Header *)ap - 1, *p;\n\n    for (p = freep; !(bp > p && bp < p->s.ptr); p = p->s.ptr)\n        if (p >= p->s.ptr && (bp > p || bp < p->s.ptr))\n            break;\n    if (bp + bp->s.size == p->s.ptr) {\n        bp->s.size += p->s.ptr->s.size;\n        bp->s.ptr = p->s.ptr->s.ptr;\n    } else\n        bp->s.ptr = p->s.ptr;\n    if (p + p->s.size == bp) {\n        p->s.size += bp->s.size;\n        p->s.ptr = bp->s.ptr;\n    } else\n        p->s.ptr = bp;\n    freep = p;\n}\n\n/* bfree: give an arbitrary block p of n bytes to the free list */\nunsigned bfree(void *p, unsigned n)\n{\n    Header *hp;\n\n    if (n < sizeof(Header))\n        return 0;\n    hp = (Header *)p;\n    hp->s.size = n / sizeof(Header);\n    my_free((void *)(hp + 1));\n    return hp->s.size;\n}\n\nstatic char buffer[100];\n\nint main(void)\n{\n    printf(\"one header: %u units\\n\", bfree(buffer, sizeof(Header)));\n    printf(\"added %u units\\n\", bfree(buffer + 1, sizeof buffer - 1));\n\n    char *x = my_malloc(20);\n    char *y = my_malloc(30);\n    printf(\"x in buffer: %d, aligned: %d\\n\", x >= buffer && x < buffer + sizeof buffer,\n           (uintptr_t)x % sizeof(Header) == 0);\n    printf(\"y in buffer: %d, aligned: %d\\n\", y >= buffer && y < buffer + sizeof buffer,\n           (uintptr_t)y % sizeof(Header) == 0);\n    printf(\"arena used: %u\\n\", arena_used);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\ntypedef long Align;\nunion header { struct { union header *ptr; unsigned size; } s; Align x; };\ntypedef union header Header;\n\n#define NALLOC 8\n#define ARENA_UNITS 256\nstatic Header arena[ARENA_UNITS];\nstatic unsigned arena_used = 0;\nstatic Header base;\nstatic Header *freep = NULL;\n\nstatic Header *my_sbrk(unsigned nunits)\n{\n    if (arena_used + nunits > ARENA_UNITS)\n        return NULL;\n    arena_used += nunits;\n    return arena + arena_used - nunits;\n}\n\nvoid my_free(void *ap);\n\nstatic Header *morecore(unsigned nu)\n{\n    Header *up;\n\n    if (nu < NALLOC)\n        nu = NALLOC;\n    if ((up = my_sbrk(nu)) == NULL)\n        return NULL;\n    up->s.size = nu;\n    my_free((void *)(up + 1));\n    return freep;\n}\n\nvoid *my_malloc(unsigned nbytes)\n{\n    Header *p, *prevp;\n    unsigned nunits = (nbytes + sizeof(Header) - 1) / sizeof(Header) + 1;\n\n    if ((prevp = freep) == NULL) {\n        base.s.ptr = freep = prevp = &base;\n        base.s.size = 0;\n    }\n    for (p = prevp->s.ptr; ; prevp = p, p = p->s.ptr) {\n        if (p->s.size >= nunits) {\n            if (p->s.size == nunits)\n                prevp->s.ptr = p->s.ptr;\n            else {\n                p->s.size -= nunits;\n                p += p->s.size;\n                p->s.size = nunits;\n            }\n            freep = prevp;\n            return (void *)(p + 1);\n        }\n        if (p == freep)\n            if ((p = morecore(nunits)) == NULL)\n                return NULL;\n    }\n}\n\n/* my_free: as in K&R, it expects the free list to exist */\nvoid my_free(void *ap)\n{\n    Header *bp = (Header *)ap - 1, *p;\n\n    for (p = freep; !(bp > p && bp < p->s.ptr); p = p->s.ptr)\n        if (p >= p->s.ptr && (bp > p || bp < p->s.ptr))\n            break;\n    if (bp + bp->s.size == p->s.ptr) {\n        bp->s.size += p->s.ptr->s.size;\n        bp->s.ptr = p->s.ptr->s.ptr;\n    } else\n        bp->s.ptr = p->s.ptr;\n    if (p + p->s.size == bp) {\n        p->s.size += bp->s.size;\n        p->s.ptr = bp->s.ptr;\n    } else\n        p->s.ptr = bp;\n    freep = p;\n}\n\n/* bfree: give an arbitrary block p of n bytes to the free list;\n   returns the number of Header units added, 0 if the block is too small */\nunsigned bfree(void *p, unsigned n)\n{\n    uintptr_t addr = (uintptr_t)p;\n    uintptr_t aligned = (addr + sizeof(Header) - 1) / sizeof(Header) * sizeof(Header);\n    unsigned skip = (unsigned)(aligned - addr);\n    unsigned units;\n    Header *hp;\n\n    if (n < skip)\n        return 0;\n    units = (n - skip) / sizeof(Header);\n    if (units < 2)                      /* a header and at least one unit */\n        return 0;\n    if (freep == NULL) {                /* no malloc yet: create the list */\n        base.s.ptr = freep = &base;\n        base.s.size = 0;\n    }\n    hp = (Header *)aligned;\n    hp->s.size = units;\n    my_free((void *)(hp + 1));\n    return units;\n}\n\nstatic char buffer[100];\n\nint main(void)\n{\n    printf(\"one header: %u units\\n\", bfree(buffer, sizeof(Header)));\n    printf(\"added %u units\\n\", bfree(buffer + 1, sizeof buffer - 1));\n\n    char *x = my_malloc(20);\n    char *y = my_malloc(30);\n    printf(\"x in buffer: %d, aligned: %d\\n\", x >= buffer && x < buffer + sizeof buffer,\n           (uintptr_t)x % sizeof(Header) == 0);\n    printf(\"y in buffer: %d, aligned: %d\\n\", y >= buffer && y < buffer + sizeof buffer,\n           (uintptr_t)y % sizeof(Header) == 0);\n    printf(\"arena used: %u\\n\", arena_used);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "",
+       "args": [],
+       "argv0": "",
+       "stdout": "one header: 0 units\nadded 11 units\nx in buffer: 1, aligned: 1\ny in buffer: 1, aligned: 1\narena used: 0\n"
+      }
+     ],
+     "hints": [
+      "Начните с создания списка: те же три строки, что в начале `my_malloc`. Без них `my_free` читает `freep->s.ptr` при `freep == NULL`.",
+      "Выровненный адрес: `(addr + sizeof(Header) - 1) / sizeof(Header) * sizeof(Header)`, где `addr` — `(uintptr_t)p`. Единиц после сдвига: `(n - skip) / sizeof(Header)`, и их должно быть не меньше двух."
      ],
      "files": {},
      "rules": []

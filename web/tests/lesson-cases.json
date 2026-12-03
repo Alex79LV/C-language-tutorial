@@ -11863,6 +11863,214 @@
   "argv0": ""
  },
  {
+  "name": "lesson kr-weak-1#3",
+  "code": "#include <stdio.h>\n\n/* counters_ok: the \"three counters\" idea; 1 means \"looks balanced\" */\nint counters_ok(const char *s)\n{\n    int paren = 0, brack = 0, brace = 0;\n\n    for (; *s != '\\0'; s++) {\n        if (*s == '(') paren++;\n        else if (*s == ')') paren--;\n        else if (*s == '[') brack++;\n        else if (*s == ']') brack--;\n        else if (*s == '{') brace++;\n        else if (*s == '}') brace--;\n        if (paren < 0 || brack < 0 || brace < 0)\n            return 0;\n    }\n    return paren == 0 && brack == 0 && brace == 0;\n}\n\nint main(void)\n{\n    printf(\"%d\\n\", counters_ok(\"f(a[1])\"));\n    printf(\"%d\\n\", counters_ok(\"f(a[1)]\"));\n    printf(\"%d\\n\", counters_ok(\")(\"));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task kr-weak-1/kr-weak-ex-1 #1",
+  "code": "#include <stdio.h>\n\nint counters_ok(const char *s)\n{\n    int paren = 0, brack = 0, brace = 0;\n\n    for (; *s != '\\0'; s++) {\n        if (*s == '(') paren++;\n        else if (*s == ')') paren--;\n        else if (*s == '[') brack++;\n        else if (*s == ']') brack--;\n        else if (*s == '{') brace++;\n        else if (*s == '}') brace--;\n        if (paren < 0 || brack < 0 || brace < 0)\n            return 0;\n    }\n    return paren == 0 && brack == 0 && brace == 0;\n}\n\nint stack_ok(const char *s)\n{\n    char stack[100];\n    int top = 0;\n\n    for (; *s != '\\0'; s++) {\n        if (*s == '(' || *s == '[' || *s == '{') {\n            if (top == 100)\n                return 0;\n            stack[top++] = *s;\n        } else if (*s == ')' || *s == ']' || *s == '}') {\n            char want = *s == ')' ? '(' : *s == ']' ? '[' : '{';\n            if (top == 0 || stack[top - 1] != want)\n                return 0;\n            top--;\n        }\n    }\n    return top == 0;\n}\n\nint main(void)\n{\n    const char *probe = \"([)]\";         /* put your counterexample here */\n\n    printf(\"counters: %s\\n\", counters_ok(probe) ? \"ok\" : \"error\");\n    printf(\"stack:    %s\\n\", stack_ok(probe) ? \"ok\" : \"error\");\n    if (counters_ok(probe) && !stack_ok(probe))\n        printf(\"weak spot found\\n\");\n    else\n        printf(\"not yet\\n\");\n    return 0;\n}\n",
+  "stdin": "",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-1/kr-weak-ex-2 #1",
+  "code": "#include <stdio.h>\n\n#define MAXDEPTH 100\n\nstatic char open[MAXDEPTH];     /* brackets that are still open */\nstatic int depth = 0;\nstatic int bad = 0;             /* 1 after a wrong bracket */\n\n/* bracket: push an opening bracket, check a closing one */\nstatic void bracket(int c)\n{\n    if (c == '(' || c == '[' || c == '{') {\n        if (depth < MAXDEPTH)\n            open[depth++] = (char)c;\n        else\n            bad = 1;\n    } else if (c == ')' || c == ']' || c == '}') {\n        int want = c == ')' ? '(' : c == ']' ? '[' : '{';\n        if (depth == 0 || open[depth - 1] != want)\n            bad = 1;\n        else\n            depth--;\n    }\n}\n\n/* skip_quote: skip a string or character constant opened by q;\n   0 if the input ends first */\nstatic int skip_quote(int q)\n{\n    int c;\n\n    while ((c = getchar()) != q) {\n        if (c == EOF)\n            return 0;\n        if (c == '\\\\' && getchar() == EOF)\n            return 0;\n    }\n    return 1;\n}\n\n/* skip_comment: skip the rest of a comment after the opening slash-star;\n   0 if the input ends first */\nstatic int skip_comment(void)\n{\n    int prev = 0, c;\n\n    while ((c = getchar()) != EOF) {\n        if (prev == '*' && c == '/')\n            return 1;\n        prev = c;\n    }\n    return 0;\n}\n\nint main(void)\n{\n    int c, next;\n\n    while ((c = getchar()) != EOF) {\n        if (c == '\"' || c == '\\'') {\n            if (!skip_quote(c)) {\n                printf(\"unterminated %s\\n\", c == '\"' ? \"string\" : \"character constant\");\n                return 0;\n            }\n        } else if (c == '/') {\n            next = getchar();\n            if (next == '*') {\n                if (!skip_comment()) {\n                    printf(\"unterminated comment\\n\");\n                    return 0;\n                }\n            } else if (next != EOF)\n                ungetc(next, stdin);\n        } else\n            bracket(c);\n    }\n    printf(\"%s\\n\", bad || depth > 0 ? \"unbalanced\" : \"ok\");\n    return 0;\n}\n",
+  "stdin": "int main(void) { printf(\"(%d]\", a[0]); }\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-1/kr-weak-ex-2 #2",
+  "code": "#include <stdio.h>\n\n#define MAXDEPTH 100\n\nstatic char open[MAXDEPTH];     /* brackets that are still open */\nstatic int depth = 0;\nstatic int bad = 0;             /* 1 after a wrong bracket */\n\n/* bracket: push an opening bracket, check a closing one */\nstatic void bracket(int c)\n{\n    if (c == '(' || c == '[' || c == '{') {\n        if (depth < MAXDEPTH)\n            open[depth++] = (char)c;\n        else\n            bad = 1;\n    } else if (c == ')' || c == ']' || c == '}') {\n        int want = c == ')' ? '(' : c == ']' ? '[' : '{';\n        if (depth == 0 || open[depth - 1] != want)\n            bad = 1;\n        else\n            depth--;\n    }\n}\n\n/* skip_quote: skip a string or character constant opened by q;\n   0 if the input ends first */\nstatic int skip_quote(int q)\n{\n    int c;\n\n    while ((c = getchar()) != q) {\n        if (c == EOF)\n            return 0;\n        if (c == '\\\\' && getchar() == EOF)\n            return 0;\n    }\n    return 1;\n}\n\n/* skip_comment: skip the rest of a comment after the opening slash-star;\n   0 if the input ends first */\nstatic int skip_comment(void)\n{\n    int prev = 0, c;\n\n    while ((c = getchar()) != EOF) {\n        if (prev == '*' && c == '/')\n            return 1;\n        prev = c;\n    }\n    return 0;\n}\n\nint main(void)\n{\n    int c, next;\n\n    while ((c = getchar()) != EOF) {\n        if (c == '\"' || c == '\\'') {\n            if (!skip_quote(c)) {\n                printf(\"unterminated %s\\n\", c == '\"' ? \"string\" : \"character constant\");\n                return 0;\n            }\n        } else if (c == '/') {\n            next = getchar();\n            if (next == '*') {\n                if (!skip_comment()) {\n                    printf(\"unterminated comment\\n\");\n                    return 0;\n                }\n            } else if (next != EOF)\n                ungetc(next, stdin);\n        } else\n            bracket(c);\n    }\n    printf(\"%s\\n\", bad || depth > 0 ? \"unbalanced\" : \"ok\");\n    return 0;\n}\n",
+  "stdin": "char *s = \"abc;\nint x = (1);\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-1/kr-weak-ex-2 #3",
+  "code": "#include <stdio.h>\n\n#define MAXDEPTH 100\n\nstatic char open[MAXDEPTH];     /* brackets that are still open */\nstatic int depth = 0;\nstatic int bad = 0;             /* 1 after a wrong bracket */\n\n/* bracket: push an opening bracket, check a closing one */\nstatic void bracket(int c)\n{\n    if (c == '(' || c == '[' || c == '{') {\n        if (depth < MAXDEPTH)\n            open[depth++] = (char)c;\n        else\n            bad = 1;\n    } else if (c == ')' || c == ']' || c == '}') {\n        int want = c == ')' ? '(' : c == ']' ? '[' : '{';\n        if (depth == 0 || open[depth - 1] != want)\n            bad = 1;\n        else\n            depth--;\n    }\n}\n\n/* skip_quote: skip a string or character constant opened by q;\n   0 if the input ends first */\nstatic int skip_quote(int q)\n{\n    int c;\n\n    while ((c = getchar()) != q) {\n        if (c == EOF)\n            return 0;\n        if (c == '\\\\' && getchar() == EOF)\n            return 0;\n    }\n    return 1;\n}\n\n/* skip_comment: skip the rest of a comment after the opening slash-star;\n   0 if the input ends first */\nstatic int skip_comment(void)\n{\n    int prev = 0, c;\n\n    while ((c = getchar()) != EOF) {\n        if (prev == '*' && c == '/')\n            return 1;\n        prev = c;\n    }\n    return 0;\n}\n\nint main(void)\n{\n    int c, next;\n\n    while ((c = getchar()) != EOF) {\n        if (c == '\"' || c == '\\'') {\n            if (!skip_quote(c)) {\n                printf(\"unterminated %s\\n\", c == '\"' ? \"string\" : \"character constant\");\n                return 0;\n            }\n        } else if (c == '/') {\n            next = getchar();\n            if (next == '*') {\n                if (!skip_comment()) {\n                    printf(\"unterminated comment\\n\");\n                    return 0;\n                }\n            } else if (next != EOF)\n                ungetc(next, stdin);\n        } else\n            bracket(c);\n    }\n    printf(\"%s\\n\", bad || depth > 0 ? \"unbalanced\" : \"ok\");\n    return 0;\n}\n",
+  "stdin": "x = 1; /* see (a\nmore text\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-1/kr-weak-ex-2 #4",
+  "code": "#include <stdio.h>\n\n#define MAXDEPTH 100\n\nstatic char open[MAXDEPTH];     /* brackets that are still open */\nstatic int depth = 0;\nstatic int bad = 0;             /* 1 after a wrong bracket */\n\n/* bracket: push an opening bracket, check a closing one */\nstatic void bracket(int c)\n{\n    if (c == '(' || c == '[' || c == '{') {\n        if (depth < MAXDEPTH)\n            open[depth++] = (char)c;\n        else\n            bad = 1;\n    } else if (c == ')' || c == ']' || c == '}') {\n        int want = c == ')' ? '(' : c == ']' ? '[' : '{';\n        if (depth == 0 || open[depth - 1] != want)\n            bad = 1;\n        else\n            depth--;\n    }\n}\n\n/* skip_quote: skip a string or character constant opened by q;\n   0 if the input ends first */\nstatic int skip_quote(int q)\n{\n    int c;\n\n    while ((c = getchar()) != q) {\n        if (c == EOF)\n            return 0;\n        if (c == '\\\\' && getchar() == EOF)\n            return 0;\n    }\n    return 1;\n}\n\n/* skip_comment: skip the rest of a comment after the opening slash-star;\n   0 if the input ends first */\nstatic int skip_comment(void)\n{\n    int prev = 0, c;\n\n    while ((c = getchar()) != EOF) {\n        if (prev == '*' && c == '/')\n            return 1;\n        prev = c;\n    }\n    return 0;\n}\n\nint main(void)\n{\n    int c, next;\n\n    while ((c = getchar()) != EOF) {\n        if (c == '\"' || c == '\\'') {\n            if (!skip_quote(c)) {\n                printf(\"unterminated %s\\n\", c == '\"' ? \"string\" : \"character constant\");\n                return 0;\n            }\n        } else if (c == '/') {\n            next = getchar();\n            if (next == '*') {\n                if (!skip_comment()) {\n                    printf(\"unterminated comment\\n\");\n                    return 0;\n                }\n            } else if (next != EOF)\n                ungetc(next, stdin);\n        } else\n            bracket(c);\n    }\n    printf(\"%s\\n\", bad || depth > 0 ? \"unbalanced\" : \"ok\");\n    return 0;\n}\n",
+  "stdin": "c = '(\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-1/kr-weak-ex-2 #5",
+  "code": "#include <stdio.h>\n\n#define MAXDEPTH 100\n\nstatic char open[MAXDEPTH];     /* brackets that are still open */\nstatic int depth = 0;\nstatic int bad = 0;             /* 1 after a wrong bracket */\n\n/* bracket: push an opening bracket, check a closing one */\nstatic void bracket(int c)\n{\n    if (c == '(' || c == '[' || c == '{') {\n        if (depth < MAXDEPTH)\n            open[depth++] = (char)c;\n        else\n            bad = 1;\n    } else if (c == ')' || c == ']' || c == '}') {\n        int want = c == ')' ? '(' : c == ']' ? '[' : '{';\n        if (depth == 0 || open[depth - 1] != want)\n            bad = 1;\n        else\n            depth--;\n    }\n}\n\n/* skip_quote: skip a string or character constant opened by q;\n   0 if the input ends first */\nstatic int skip_quote(int q)\n{\n    int c;\n\n    while ((c = getchar()) != q) {\n        if (c == EOF)\n            return 0;\n        if (c == '\\\\' && getchar() == EOF)\n            return 0;\n    }\n    return 1;\n}\n\n/* skip_comment: skip the rest of a comment after the opening slash-star;\n   0 if the input ends first */\nstatic int skip_comment(void)\n{\n    int prev = 0, c;\n\n    while ((c = getchar()) != EOF) {\n        if (prev == '*' && c == '/')\n            return 1;\n        prev = c;\n    }\n    return 0;\n}\n\nint main(void)\n{\n    int c, next;\n\n    while ((c = getchar()) != EOF) {\n        if (c == '\"' || c == '\\'') {\n            if (!skip_quote(c)) {\n                printf(\"unterminated %s\\n\", c == '\"' ? \"string\" : \"character constant\");\n                return 0;\n            }\n        } else if (c == '/') {\n            next = getchar();\n            if (next == '*') {\n                if (!skip_comment()) {\n                    printf(\"unterminated comment\\n\");\n                    return 0;\n                }\n            } else if (next != EOF)\n                ungetc(next, stdin);\n        } else\n            bracket(c);\n    }\n    printf(\"%s\\n\", bad || depth > 0 ? \"unbalanced\" : \"ok\");\n    return 0;\n}\n",
+  "stdin": "x = '\\''; y = (1;\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-1/kr-weak-ex-2 #6",
+  "code": "#include <stdio.h>\n\n#define MAXDEPTH 100\n\nstatic char open[MAXDEPTH];     /* brackets that are still open */\nstatic int depth = 0;\nstatic int bad = 0;             /* 1 after a wrong bracket */\n\n/* bracket: push an opening bracket, check a closing one */\nstatic void bracket(int c)\n{\n    if (c == '(' || c == '[' || c == '{') {\n        if (depth < MAXDEPTH)\n            open[depth++] = (char)c;\n        else\n            bad = 1;\n    } else if (c == ')' || c == ']' || c == '}') {\n        int want = c == ')' ? '(' : c == ']' ? '[' : '{';\n        if (depth == 0 || open[depth - 1] != want)\n            bad = 1;\n        else\n            depth--;\n    }\n}\n\n/* skip_quote: skip a string or character constant opened by q;\n   0 if the input ends first */\nstatic int skip_quote(int q)\n{\n    int c;\n\n    while ((c = getchar()) != q) {\n        if (c == EOF)\n            return 0;\n        if (c == '\\\\' && getchar() == EOF)\n            return 0;\n    }\n    return 1;\n}\n\n/* skip_comment: skip the rest of a comment after the opening slash-star;\n   0 if the input ends first */\nstatic int skip_comment(void)\n{\n    int prev = 0, c;\n\n    while ((c = getchar()) != EOF) {\n        if (prev == '*' && c == '/')\n            return 1;\n        prev = c;\n    }\n    return 0;\n}\n\nint main(void)\n{\n    int c, next;\n\n    while ((c = getchar()) != EOF) {\n        if (c == '\"' || c == '\\'') {\n            if (!skip_quote(c)) {\n                printf(\"unterminated %s\\n\", c == '\"' ? \"string\" : \"character constant\");\n                return 0;\n            }\n        } else if (c == '/') {\n            next = getchar();\n            if (next == '*') {\n                if (!skip_comment()) {\n                    printf(\"unterminated comment\\n\");\n                    return 0;\n                }\n            } else if (next != EOF)\n                ungetc(next, stdin);\n        } else\n            bracket(c);\n    }\n    printf(\"%s\\n\", bad || depth > 0 ? \"unbalanced\" : \"ok\");\n    return 0;\n}\n",
+  "stdin": "s = \"a\\\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-1/kr-weak-ex-2 #7",
+  "code": "#include <stdio.h>\n\n#define MAXDEPTH 100\n\nstatic char open[MAXDEPTH];     /* brackets that are still open */\nstatic int depth = 0;\nstatic int bad = 0;             /* 1 after a wrong bracket */\n\n/* bracket: push an opening bracket, check a closing one */\nstatic void bracket(int c)\n{\n    if (c == '(' || c == '[' || c == '{') {\n        if (depth < MAXDEPTH)\n            open[depth++] = (char)c;\n        else\n            bad = 1;\n    } else if (c == ')' || c == ']' || c == '}') {\n        int want = c == ')' ? '(' : c == ']' ? '[' : '{';\n        if (depth == 0 || open[depth - 1] != want)\n            bad = 1;\n        else\n            depth--;\n    }\n}\n\n/* skip_quote: skip a string or character constant opened by q;\n   0 if the input ends first */\nstatic int skip_quote(int q)\n{\n    int c;\n\n    while ((c = getchar()) != q) {\n        if (c == EOF)\n            return 0;\n        if (c == '\\\\' && getchar() == EOF)\n            return 0;\n    }\n    return 1;\n}\n\n/* skip_comment: skip the rest of a comment after the opening slash-star;\n   0 if the input ends first */\nstatic int skip_comment(void)\n{\n    int prev = 0, c;\n\n    while ((c = getchar()) != EOF) {\n        if (prev == '*' && c == '/')\n            return 1;\n        prev = c;\n    }\n    return 0;\n}\n\nint main(void)\n{\n    int c, next;\n\n    while ((c = getchar()) != EOF) {\n        if (c == '\"' || c == '\\'') {\n            if (!skip_quote(c)) {\n                printf(\"unterminated %s\\n\", c == '\"' ? \"string\" : \"character constant\");\n                return 0;\n            }\n        } else if (c == '/') {\n            next = getchar();\n            if (next == '*') {\n                if (!skip_comment()) {\n                    printf(\"unterminated comment\\n\");\n                    return 0;\n                }\n            } else if (next != EOF)\n                ungetc(next, stdin);\n        } else\n            bracket(c);\n    }\n    printf(\"%s\\n\", bad || depth > 0 ? \"unbalanced\" : \"ok\");\n    return 0;\n}\n",
+  "stdin": "a = b / c; /**/ f(x[2]) /* } */\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-1/kr-weak-ex-2 #8",
+  "code": "#include <stdio.h>\n\n#define MAXDEPTH 100\n\nstatic char open[MAXDEPTH];     /* brackets that are still open */\nstatic int depth = 0;\nstatic int bad = 0;             /* 1 after a wrong bracket */\n\n/* bracket: push an opening bracket, check a closing one */\nstatic void bracket(int c)\n{\n    if (c == '(' || c == '[' || c == '{') {\n        if (depth < MAXDEPTH)\n            open[depth++] = (char)c;\n        else\n            bad = 1;\n    } else if (c == ')' || c == ']' || c == '}') {\n        int want = c == ')' ? '(' : c == ']' ? '[' : '{';\n        if (depth == 0 || open[depth - 1] != want)\n            bad = 1;\n        else\n            depth--;\n    }\n}\n\n/* skip_quote: skip a string or character constant opened by q;\n   0 if the input ends first */\nstatic int skip_quote(int q)\n{\n    int c;\n\n    while ((c = getchar()) != q) {\n        if (c == EOF)\n            return 0;\n        if (c == '\\\\' && getchar() == EOF)\n            return 0;\n    }\n    return 1;\n}\n\n/* skip_comment: skip the rest of a comment after the opening slash-star;\n   0 if the input ends first */\nstatic int skip_comment(void)\n{\n    int prev = 0, c;\n\n    while ((c = getchar()) != EOF) {\n        if (prev == '*' && c == '/')\n            return 1;\n        prev = c;\n    }\n    return 0;\n}\n\nint main(void)\n{\n    int c, next;\n\n    while ((c = getchar()) != EOF) {\n        if (c == '\"' || c == '\\'') {\n            if (!skip_quote(c)) {\n                printf(\"unterminated %s\\n\", c == '\"' ? \"string\" : \"character constant\");\n                return 0;\n            }\n        } else if (c == '/') {\n            next = getchar();\n            if (next == '*') {\n                if (!skip_comment()) {\n                    printf(\"unterminated comment\\n\");\n                    return 0;\n                }\n            } else if (next != EOF)\n                ungetc(next, stdin);\n        } else\n            bracket(c);\n    }\n    printf(\"%s\\n\", bad || depth > 0 ? \"unbalanced\" : \"ok\");\n    return 0;\n}\n",
+  "stdin": "",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "lesson kr-weak-2#1",
+  "code": "#include <stdio.h>\n\nstatic int reads;\n\n/* elem: read v[i] and count the read */\nstatic int elem(const int v[], int i)\n{\n    reads++;\n    return v[i];\n}\n\n/* two comparisons per step, like the book's answer */\nint search_book(int x, const int v[], int n)\n{\n    int low = 0, high = n - 1;\n    int mid = (low + high) / 2;\n\n    while (low <= high && x != elem(v, mid)) {\n        if (x < elem(v, mid))\n            high = mid - 1;\n        else\n            low = mid + 1;\n        mid = (low + high) / 2;\n    }\n    return x == elem(v, mid) ? mid : -1;\n}\n\n/* one comparison per step, equality checked once after the loop */\nint search_one(int x, const int v[], int n)\n{\n    int low = 0, high = n - 1;\n\n    if (n <= 0)\n        return -1;\n    while (low < high) {\n        int mid = low + (high - low) / 2;\n        if (x <= elem(v, mid))\n            high = mid;\n        else\n            low = mid + 1;\n    }\n    return elem(v, low) == x ? low : -1;\n}\n\nint main(void)\n{\n    int v[1000], r;\n\n    for (int i = 0; i < 1000; i++)\n        v[i] = 2 * i;\n    reads = 0;\n    r = search_book(1, v, 1000);        /* call first, then print reads */\n    printf(\"book: %d, reads %d\\n\", r, reads);\n    reads = 0;\n    r = search_one(1, v, 1000);\n    printf(\"one:  %d, reads %d\\n\", r, reads);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson kr-weak-2#5",
+  "code": "#include <stdio.h>\n\n#define swap(t, x, y) do { t _z; _z = y; y = x; x = _z; } while (0)\n\nint main(void)\n{\n    int a[4] = {10, 20, 30, 40}, i = 0;\n\n    swap(int, a[i++], a[3]);\n    printf(\"i = %d: %d %d %d %d\\n\", i, a[0], a[1], a[2], a[3]);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task kr-weak-2/kr-weak-ex-3 #1",
+  "code": "#include <stdio.h>\n\nstatic int outside = 0;     /* reads outside v[0..n-1] */\nstatic int reads = 0;       /* reads in the current search */\n\n/* elem: read v[i], counting the read and checking the bounds */\nstatic int elem(const int v[], int n, int i)\n{\n    reads++;\n    if (i < 0 || i >= n) {\n        outside++;\n        return 0;\n    }\n    return v[i];\n}\n\nint binsearch(int x, const int v[], int n)\n{\n    int low = 0, high = n - 1;\n\n    if (n <= 0)\n        return -1;\n    while (low < high) {\n        int mid = low + (high - low) / 2;\n        if (x <= elem(v, n, mid))\n            high = mid;\n        else\n            low = mid + 1;\n    }\n    return elem(v, n, low) == x ? low : -1;\n}\n\n/* limit: ceil(log2 n) + 1 reads are enough for one search */\nstatic int limit(int n)\n{\n    int lim = 1;\n\n    for (int k = n; k > 1; k = (k + 1) / 2)\n        lim++;\n    return lim;\n}\n\nint main(void)\n{\n    int n, v[100], x, too_many = 0;\n\n    if (scanf(\"%d\", &n) != 1 || n < 0 || n > 100)\n        return 1;\n    for (int i = 0; i < n; i++)\n        if (scanf(\"%d\", &v[i]) != 1)\n            return 1;\n    while (scanf(\"%d\", &x) == 1) {\n        reads = 0;\n        printf(\"%d\\n\", binsearch(x, v, n));\n        if (reads > limit(n))\n            too_many++;\n    }\n    printf(\"outside reads: %d\\n\", outside);\n    printf(\"searches over the limit: %d\\n\", too_many);\n    return 0;\n}\n",
+  "stdin": "0\n5 0\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-2/kr-weak-ex-3 #2",
+  "code": "#include <stdio.h>\n\nstatic int outside = 0;     /* reads outside v[0..n-1] */\nstatic int reads = 0;       /* reads in the current search */\n\n/* elem: read v[i], counting the read and checking the bounds */\nstatic int elem(const int v[], int n, int i)\n{\n    reads++;\n    if (i < 0 || i >= n) {\n        outside++;\n        return 0;\n    }\n    return v[i];\n}\n\nint binsearch(int x, const int v[], int n)\n{\n    int low = 0, high = n - 1;\n\n    if (n <= 0)\n        return -1;\n    while (low < high) {\n        int mid = low + (high - low) / 2;\n        if (x <= elem(v, n, mid))\n            high = mid;\n        else\n            low = mid + 1;\n    }\n    return elem(v, n, low) == x ? low : -1;\n}\n\n/* limit: ceil(log2 n) + 1 reads are enough for one search */\nstatic int limit(int n)\n{\n    int lim = 1;\n\n    for (int k = n; k > 1; k = (k + 1) / 2)\n        lim++;\n    return lim;\n}\n\nint main(void)\n{\n    int n, v[100], x, too_many = 0;\n\n    if (scanf(\"%d\", &n) != 1 || n < 0 || n > 100)\n        return 1;\n    for (int i = 0; i < n; i++)\n        if (scanf(\"%d\", &v[i]) != 1)\n            return 1;\n    while (scanf(\"%d\", &x) == 1) {\n        reads = 0;\n        printf(\"%d\\n\", binsearch(x, v, n));\n        if (reads > limit(n))\n            too_many++;\n    }\n    printf(\"outside reads: %d\\n\", outside);\n    printf(\"searches over the limit: %d\\n\", too_many);\n    return 0;\n}\n",
+  "stdin": "1\n7\n7 6 8\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-2/kr-weak-ex-3 #3",
+  "code": "#include <stdio.h>\n\nstatic int outside = 0;     /* reads outside v[0..n-1] */\nstatic int reads = 0;       /* reads in the current search */\n\n/* elem: read v[i], counting the read and checking the bounds */\nstatic int elem(const int v[], int n, int i)\n{\n    reads++;\n    if (i < 0 || i >= n) {\n        outside++;\n        return 0;\n    }\n    return v[i];\n}\n\nint binsearch(int x, const int v[], int n)\n{\n    int low = 0, high = n - 1;\n\n    if (n <= 0)\n        return -1;\n    while (low < high) {\n        int mid = low + (high - low) / 2;\n        if (x <= elem(v, n, mid))\n            high = mid;\n        else\n            low = mid + 1;\n    }\n    return elem(v, n, low) == x ? low : -1;\n}\n\n/* limit: ceil(log2 n) + 1 reads are enough for one search */\nstatic int limit(int n)\n{\n    int lim = 1;\n\n    for (int k = n; k > 1; k = (k + 1) / 2)\n        lim++;\n    return lim;\n}\n\nint main(void)\n{\n    int n, v[100], x, too_many = 0;\n\n    if (scanf(\"%d\", &n) != 1 || n < 0 || n > 100)\n        return 1;\n    for (int i = 0; i < n; i++)\n        if (scanf(\"%d\", &v[i]) != 1)\n            return 1;\n    while (scanf(\"%d\", &x) == 1) {\n        reads = 0;\n        printf(\"%d\\n\", binsearch(x, v, n));\n        if (reads > limit(n))\n            too_many++;\n    }\n    printf(\"outside reads: %d\\n\", outside);\n    printf(\"searches over the limit: %d\\n\", too_many);\n    return 0;\n}\n",
+  "stdin": "10\n2 3 5 7 11 13 17 19 23 29\n2 29 13 1 30 14 19\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-2/kr-weak-ex-3 #4",
+  "code": "#include <stdio.h>\n\nstatic int outside = 0;     /* reads outside v[0..n-1] */\nstatic int reads = 0;       /* reads in the current search */\n\n/* elem: read v[i], counting the read and checking the bounds */\nstatic int elem(const int v[], int n, int i)\n{\n    reads++;\n    if (i < 0 || i >= n) {\n        outside++;\n        return 0;\n    }\n    return v[i];\n}\n\nint binsearch(int x, const int v[], int n)\n{\n    int low = 0, high = n - 1;\n\n    if (n <= 0)\n        return -1;\n    while (low < high) {\n        int mid = low + (high - low) / 2;\n        if (x <= elem(v, n, mid))\n            high = mid;\n        else\n            low = mid + 1;\n    }\n    return elem(v, n, low) == x ? low : -1;\n}\n\n/* limit: ceil(log2 n) + 1 reads are enough for one search */\nstatic int limit(int n)\n{\n    int lim = 1;\n\n    for (int k = n; k > 1; k = (k + 1) / 2)\n        lim++;\n    return lim;\n}\n\nint main(void)\n{\n    int n, v[100], x, too_many = 0;\n\n    if (scanf(\"%d\", &n) != 1 || n < 0 || n > 100)\n        return 1;\n    for (int i = 0; i < n; i++)\n        if (scanf(\"%d\", &v[i]) != 1)\n            return 1;\n    while (scanf(\"%d\", &x) == 1) {\n        reads = 0;\n        printf(\"%d\\n\", binsearch(x, v, n));\n        if (reads > limit(n))\n            too_many++;\n    }\n    printf(\"outside reads: %d\\n\", outside);\n    printf(\"searches over the limit: %d\\n\", too_many);\n    return 0;\n}\n",
+  "stdin": "7\n-30 -20 -10 0 10 20 30\n-30 30 0 -25 25\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-2/kr-weak-ex-4 #1",
+  "code": "#include <stdio.h>\n\n/* swap: take each address once, then exchange through the pointers */\n#define swap(t, x, y)                   \\\n    do {                                \\\n        t *swap_px_ = &(x);             \\\n        t *swap_py_ = &(y);             \\\n        t swap_tmp_ = *swap_px_;        \\\n        *swap_px_ = *swap_py_;          \\\n        *swap_py_ = swap_tmp_;          \\\n    } while (0)\n\nint main(void)\n{\n    int a, b, i = 0;\n    int arr[4] = {10, 20, 30, 40};\n    int _z = 5, y = 7;                  /* the name the book's macro uses */\n    char *p = \"first\", *q = \"second\";\n\n    if (scanf(\"%d %d\", &a, &b) != 2)\n        return 1;\n    if (a > b)\n        swap(int, a, b);\n    else\n        printf(\"already in order\\n\");\n    printf(\"%d %d\\n\", a, b);\n\n    swap(int, _z, y);\n    printf(\"%d %d\\n\", _z, y);\n\n    swap(int, arr[i++], arr[3]);\n    printf(\"i = %d: %d %d %d %d\\n\", i, arr[0], arr[1], arr[2], arr[3]);\n\n    swap(char *, p, q);\n    printf(\"%s %s\\n\", p, q);\n    return 0;\n}\n",
+  "stdin": "3 1\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-2/kr-weak-ex-4 #2",
+  "code": "#include <stdio.h>\n\n/* swap: take each address once, then exchange through the pointers */\n#define swap(t, x, y)                   \\\n    do {                                \\\n        t *swap_px_ = &(x);             \\\n        t *swap_py_ = &(y);             \\\n        t swap_tmp_ = *swap_px_;        \\\n        *swap_px_ = *swap_py_;          \\\n        *swap_py_ = swap_tmp_;          \\\n    } while (0)\n\nint main(void)\n{\n    int a, b, i = 0;\n    int arr[4] = {10, 20, 30, 40};\n    int _z = 5, y = 7;                  /* the name the book's macro uses */\n    char *p = \"first\", *q = \"second\";\n\n    if (scanf(\"%d %d\", &a, &b) != 2)\n        return 1;\n    if (a > b)\n        swap(int, a, b);\n    else\n        printf(\"already in order\\n\");\n    printf(\"%d %d\\n\", a, b);\n\n    swap(int, _z, y);\n    printf(\"%d %d\\n\", _z, y);\n\n    swap(int, arr[i++], arr[3]);\n    printf(\"i = %d: %d %d %d %d\\n\", i, arr[0], arr[1], arr[2], arr[3]);\n\n    swap(char *, p, q);\n    printf(\"%s %s\\n\", p, q);\n    return 0;\n}\n",
+  "stdin": "1 3\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "lesson kr-weak-3#1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    unsigned n = 65536, size = 65537;   /* 4295032832 bytes are needed */\n    unsigned nb = n * size;\n\n    printf(\"asked for %u bytes\\n\", nb);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson kr-weak-3#3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    unsigned a = 65537, b = 65537;\n    unsigned r = a * b;                 /* 4295098369 does not fit */\n\n    printf(\"r = %u, r < a: %d\\n\", r, r < a);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task kr-weak-3/kr-weak-ex-5 #1",
+  "code": "#include <stdio.h>\n\n/* book_bytes: what the book's calloc passes to malloc */\nunsigned book_bytes(unsigned n, unsigned size)\n{\n    return n * size;\n}\n\nint main(void)\n{\n    unsigned n = 65536, size = 65537;   /* put your counterexample here */\n    unsigned nb = book_bytes(n, size);\n\n    /* the true product fits only if dividing it back gives size again */\n    int wrapped = n != 0 && nb / n != size;\n\n    printf(\"product wrapped: %s\\n\", wrapped ? \"yes\" : \"no\");\n    printf(\"%s\\n\", wrapped ? \"weak spot found\" : \"not yet\");\n    return 0;\n}\n",
+  "stdin": "",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-3/kr-weak-ex-6 #1",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <limits.h>\n\n/* mul_size: bytes = n * size; 0 if the product does not fit */\nint mul_size(unsigned n, unsigned size, unsigned *bytes)\n{\n    if (size != 0 && n > UINT_MAX / size)\n        return 0;\n    *bytes = n * size;\n    return 1;\n}\n\nint main(void)\n{\n    char a[32], b[32];\n    unsigned bytes;\n\n    while (scanf(\"%31s %31s\", a, b) == 2) {\n        unsigned n = (unsigned)strtoul(a, NULL, 10);\n        unsigned size = (unsigned)strtoul(b, NULL, 10);\n        if (mul_size(n, size, &bytes))\n            printf(\"%u x %u = %u\\n\", n, size, bytes);\n        else\n            printf(\"%u x %u: overflow\\n\", n, size);\n    }\n    return 0;\n}\n",
+  "stdin": "10 4\n65536 65536\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-3/kr-weak-ex-6 #2",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <limits.h>\n\n/* mul_size: bytes = n * size; 0 if the product does not fit */\nint mul_size(unsigned n, unsigned size, unsigned *bytes)\n{\n    if (size != 0 && n > UINT_MAX / size)\n        return 0;\n    *bytes = n * size;\n    return 1;\n}\n\nint main(void)\n{\n    char a[32], b[32];\n    unsigned bytes;\n\n    while (scanf(\"%31s %31s\", a, b) == 2) {\n        unsigned n = (unsigned)strtoul(a, NULL, 10);\n        unsigned size = (unsigned)strtoul(b, NULL, 10);\n        if (mul_size(n, size, &bytes))\n            printf(\"%u x %u = %u\\n\", n, size, bytes);\n        else\n            printf(\"%u x %u: overflow\\n\", n, size);\n    }\n    return 0;\n}\n",
+  "stdin": "65537 65537\n65535 65537\n65536 65537\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-3/kr-weak-ex-6 #3",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <limits.h>\n\n/* mul_size: bytes = n * size; 0 if the product does not fit */\nint mul_size(unsigned n, unsigned size, unsigned *bytes)\n{\n    if (size != 0 && n > UINT_MAX / size)\n        return 0;\n    *bytes = n * size;\n    return 1;\n}\n\nint main(void)\n{\n    char a[32], b[32];\n    unsigned bytes;\n\n    while (scanf(\"%31s %31s\", a, b) == 2) {\n        unsigned n = (unsigned)strtoul(a, NULL, 10);\n        unsigned size = (unsigned)strtoul(b, NULL, 10);\n        if (mul_size(n, size, &bytes))\n            printf(\"%u x %u = %u\\n\", n, size, bytes);\n        else\n            printf(\"%u x %u: overflow\\n\", n, size);\n    }\n    return 0;\n}\n",
+  "stdin": "0 4294967295\n4294967295 0\n4294967295 1\n1 4294967295\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-3/kr-weak-ex-6 #4",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <limits.h>\n\n/* mul_size: bytes = n * size; 0 if the product does not fit */\nint mul_size(unsigned n, unsigned size, unsigned *bytes)\n{\n    if (size != 0 && n > UINT_MAX / size)\n        return 0;\n    *bytes = n * size;\n    return 1;\n}\n\nint main(void)\n{\n    char a[32], b[32];\n    unsigned bytes;\n\n    while (scanf(\"%31s %31s\", a, b) == 2) {\n        unsigned n = (unsigned)strtoul(a, NULL, 10);\n        unsigned size = (unsigned)strtoul(b, NULL, 10);\n        if (mul_size(n, size, &bytes))\n            printf(\"%u x %u = %u\\n\", n, size, bytes);\n        else\n            printf(\"%u x %u: overflow\\n\", n, size);\n    }\n    return 0;\n}\n",
+  "stdin": "2147483648 2\n2147483647 2\n3 1431655765\n3 1431655766\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task kr-weak-3/kr-weak-ex-7 #1",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n\ntypedef long Align;\nunion header { struct { union header *ptr; unsigned size; } s; Align x; };\ntypedef union header Header;\n\n#define NALLOC 8\n#define ARENA_UNITS 256\nstatic Header arena[ARENA_UNITS];\nstatic unsigned arena_used = 0;\nstatic Header base;\nstatic Header *freep = NULL;\n\nstatic Header *my_sbrk(unsigned nunits)\n{\n    if (arena_used + nunits > ARENA_UNITS)\n        return NULL;\n    arena_used += nunits;\n    return arena + arena_used - nunits;\n}\n\nvoid my_free(void *ap);\n\nstatic Header *morecore(unsigned nu)\n{\n    Header *up;\n\n    if (nu < NALLOC)\n        nu = NALLOC;\n    if ((up = my_sbrk(nu)) == NULL)\n        return NULL;\n    up->s.size = nu;\n    my_free((void *)(up + 1));\n    return freep;\n}\n\nvoid *my_malloc(unsigned nbytes)\n{\n    Header *p, *prevp;\n    unsigned nunits = (nbytes + sizeof(Header) - 1) / sizeof(Header) + 1;\n\n    if ((prevp = freep) == NULL) {\n        base.s.ptr = freep = prevp = &base;\n        base.s.size = 0;\n    }\n    for (p = prevp->s.ptr; ; prevp = p, p = p->s.ptr) {\n        if (p->s.size >= nunits) {\n            if (p->s.size == nunits)\n                prevp->s.ptr = p->s.ptr;\n            else {\n                p->s.size -= nunits;\n                p += p->s.size;\n                p->s.size = nunits;\n            }\n            freep = prevp;\n            return (void *)(p + 1);\n        }\n        if (p == freep)\n            if ((p = morecore(nunits)) == NULL)\n                return NULL;\n    }\n}\n\n/* my_free: as in K&R, it expects the free list to exist */\nvoid my_free(void *ap)\n{\n    Header *bp = (Header *)ap - 1, *p;\n\n    for (p = freep; !(bp > p && bp < p->s.ptr); p = p->s.ptr)\n        if (p >= p->s.ptr && (bp > p || bp < p->s.ptr))\n            break;\n    if (bp + bp->s.size == p->s.ptr) {\n        bp->s.size += p->s.ptr->s.size;\n        bp->s.ptr = p->s.ptr->s.ptr;\n    } else\n        bp->s.ptr = p->s.ptr;\n    if (p + p->s.size == bp) {\n        p->s.size += bp->s.size;\n        p->s.ptr = bp->s.ptr;\n    } else\n        p->s.ptr = bp;\n    freep = p;\n}\n\n/* bfree: give an arbitrary block p of n bytes to the free list;\n   returns the number of Header units added, 0 if the block is too small */\nunsigned bfree(void *p, unsigned n)\n{\n    uintptr_t addr = (uintptr_t)p;\n    uintptr_t aligned = (addr + sizeof(Header) - 1) / sizeof(Header) * sizeof(Header);\n    unsigned skip = (unsigned)(aligned - addr);\n    unsigned units;\n    Header *hp;\n\n    if (n < skip)\n        return 0;\n    units = (n - skip) / sizeof(Header);\n    if (units < 2)                      /* a header and at least one unit */\n        return 0;\n    if (freep == NULL) {                /* no malloc yet: create the list */\n        base.s.ptr = freep = &base;\n        base.s.size = 0;\n    }\n    hp = (Header *)aligned;\n    hp->s.size = units;\n    my_free((void *)(hp + 1));\n    return units;\n}\n\nstatic char buffer[100];\n\nint main(void)\n{\n    printf(\"one header: %u units\\n\", bfree(buffer, sizeof(Header)));\n    printf(\"added %u units\\n\", bfree(buffer + 1, sizeof buffer - 1));\n\n    char *x = my_malloc(20);\n    char *y = my_malloc(30);\n    printf(\"x in buffer: %d, aligned: %d\\n\", x >= buffer && x < buffer + sizeof buffer,\n           (uintptr_t)x % sizeof(Header) == 0);\n    printf(\"y in buffer: %d, aligned: %d\\n\", y >= buffer && y < buffer + sizeof buffer,\n           (uintptr_t)y % sizeof(Header) == 0);\n    printf(\"arena used: %u\\n\", arena_used);\n    return 0;\n}\n",
+  "stdin": "",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
   "name": "lesson ptr-1-1#1",
   "code": "#include <stdio.h>\n\nint main(void)\n{\n    char c = 'A';\n    int i = 1000;\n    double d = 2.5;\n    int a[3] = {10, 20, 30};\n\n    printf(\"c:    %zu byte(s) at %p\\n\", sizeof c, (void *)&c);\n    printf(\"i:    %zu byte(s) at %p\\n\", sizeof i, (void *)&i);\n    printf(\"d:    %zu byte(s) at %p\\n\", sizeof d, (void *)&d);\n    printf(\"a:    %zu byte(s) at %p\\n\", sizeof a, (void *)&a);\n    printf(\"a[1]: %zu byte(s) at %p\\n\", sizeof a[1], (void *)&a[1]);\n    return 0;\n}\n",
   "stdin": "",
