@@ -35,12 +35,21 @@ MAX_SOURCE = 200 * 1024
 
 
 def find_gcc():
-    """Ищет gcc: переменная CC, затем PATH, затем типичные места на Windows."""
+    """Ищет gcc и возвращает путь к gcc.exe (или None, если gcc нет нигде).
+
+    Порядок: переменная CC (явный выбор пользователя всегда главный), затем эталонный
+    gcc 6.3 учебника, затем gcc из PATH и типичные места MSYS2.
+    """
     # ../C/MinGW — копия диска C: старого компьютера рядом с репозиторием
-    # (C:\projects\_projects_claude\CLANG\C\MinGW): там gcc 6.3, которым проверены ответы задач.
+    # (C:\projects\_projects_claude\CLANG\C\MinGW): там 32-битный gcc 6.3 (MinGW.org), которым
+    # проверены ответы задач и под который написаны уроки (sizeof указателя 4, стандарт C11).
+    # Он стоит раньше PATH, потому что в PATH может оказаться другой gcc: на этой машине
+    # (03.12.2026) первым находился 64-битный gcc 16.2 из MSYS2, и с ним часть выводов
+    # не совпадала с уроками, а каждая программа получала лишнее предупреждение
+    # '__p__fmode' redeclared. Другой компьютер без этой папки по-прежнему берёт gcc из PATH.
     here_mingw = Path(__file__).resolve().parent.parent / "C" / "MinGW" / "bin" / "gcc.exe"
-    candidates = [os.environ.get("CC"), shutil.which("gcc"),
-                  r"C:\MinGW\bin\gcc.exe", str(here_mingw), r"C:\msys64\ucrt64\bin\gcc.exe",
+    candidates = [os.environ.get("CC"), str(here_mingw), r"C:\MinGW\bin\gcc.exe",
+                  shutil.which("gcc"), r"C:\msys64\ucrt64\bin\gcc.exe",
                   r"C:\msys64\mingw64\bin\gcc.exe"]
     for c in candidates:
         if c and Path(c).exists():
