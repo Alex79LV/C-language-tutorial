@@ -56,12 +56,18 @@ Usage:
     python build.py           # writes web/content.js
     python build.py --check   # also compiles every example and solution with gcc
                               # and checks task tests; writes web/tests/lesson-cases.json
+    python build.py --check --jobs 1   # one program at a time (default: half of the CPU cores)
 """
 
 import base64
+import concurrent.futures
+import contextlib
+import io
 import json
+import os
 import re
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -493,10 +499,13 @@ def starter_passes(server, task):
     return True
 
 
-def check(data):
-    """Компилирует gcc все примеры и решения, сверяет тесты задач и записывает lesson-cases.json.
+def check_chunk(data):
+    """Проверяет gcc один кусок курса: все примеры и решения, тесты и правила задач, примеры справочника.
 
-    Возвращает число ошибок. Предупреждения gcc печатаются, но ошибками не считаются.
+    data — словарь {"lessons": {id: урок}, "ref": [заголовки]}: весь курс или его часть. Возвращает
+    (число ошибок, список программ для lesson-cases.json). Сообщения печатает; предупреждения gcc
+    ошибками не считаются. Файлы проекта не меняет: программы собираются во временных папках,
+    поэтому куски можно проверять одновременно.
     """
     sys.path.insert(0, str(ROOT))
     import server  # noqa: E402  (uses the same gcc settings as the app)
@@ -568,9 +577,59 @@ def check(data):
         elif r.get("compiler"):
             print(f"WARN {name}: gcc warnings:\n{r['compiler']}")
         cases.append({"name": name, "code": b["code"], "stdin": b["stdin"], "ub": b["ub"], "args": b["args"], "files": {}})
+    return failures, cases
+
+
+def check_chunk_quiet(data):
+    """check_chunk для отдельного процесса: возвращает (ошибок, программы, напечатанный текст).
+
+    Текст не печатается сразу, иначе сообщения разных процессов перемешались бы.
+    """
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        failures, cases = check_chunk(data)
+    return failures, cases, out.getvalue()
+
+
+def check(data, jobs):
+    """Полная проверка курса через gcc; записывает lesson-cases.json и возвращает число ошибок.
+
+    Кусок — один урок или один заголовок справочника; куски раздаются jobs процессам. Это процессы,
+    а не потоки: check_chunk печатает через sys.stdout, общий для потоков. Результаты собираются
+    в порядке курса, поэтому журнал и lesson-cases.json не зависят от jobs.
+    """
+    start = time.monotonic()
+    chunks = [{"lessons": {lid: lesson}, "ref": []} for lid, lesson in data["lessons"].items()]
+    chunks += [{"lessons": {}, "ref": [header]} for header in data.get("ref", [])]
+    failures, cases = 0, []
+    with contextlib.ExitStack() as stack:
+        if jobs > 1:
+            pool = stack.enter_context(concurrent.futures.ProcessPoolExecutor(jobs))
+            results = pool.map(check_chunk_quiet, chunks)
+        else:
+            results = map(check_chunk_quiet, chunks)
+        for chunk_failures, chunk_cases, text in results:
+            failures += chunk_failures
+            cases += chunk_cases
+            print(text, end="", flush=True)
     CASES.write_text(json.dumps(cases, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"check: {len(cases)} programs, {failures} failures; wrote {CASES.relative_to(ROOT)}")
+    print(f"check: {len(cases)} programs, {failures} failures; wrote {CASES.relative_to(ROOT)} "
+          f"({time.monotonic() - start:.0f} s, {jobs} jobs)")
     return failures
+
+
+def check_jobs(argv):
+    """Число процессов проверки: из ключа --jobs N, иначе половина ядер.
+
+    Не все ядра: у программ есть предел времени (RUN_TIMEOUT в server.py), и на полностью занятом
+    процессоре исправная программа могла бы в него не уложиться. Неверное N — выход с сообщением.
+    """
+    if "--jobs" not in argv:
+        return max(1, (os.cpu_count() or 2) // 2)
+    value = argv[argv.index("--jobs") + 1:][:1]
+    if not value or not value[0].isdecimal() or not 1 <= int(value[0]) <= 61:    # 61 — предел Windows для пула
+        sys.exit("--jobs needs a number from 1 to 61")
+    return int(value[0])
 
 
 def fill():
@@ -610,6 +669,8 @@ def fill():
 
 
 def main():
+    """Собирает курс; с ключами --fill и --check ещё заполняет ожидаемые выводы и проверяет всё через gcc."""
+    jobs = check_jobs(sys.argv)              # до сборки: ошибка в ключе видна сразу
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -623,7 +684,7 @@ def main():
         print("build error:", e)
         sys.exit(1)
     if "--check" in sys.argv:
-        sys.exit(1 if check(data) else 0)
+        sys.exit(1 if check(data, jobs) else 0)
 
 
 if __name__ == "__main__":
