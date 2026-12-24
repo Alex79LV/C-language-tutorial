@@ -20172,6 +20172,214 @@
   "argv0": ""
  },
  {
+  "name": "lesson rev-1-1#5",
+  "code": "#include <stdio.h>\n\n/* Prints size bytes, 16 per line: offset, hex, text. */\nstatic void dump(const unsigned char *data, unsigned size)\n{\n    for (unsigned pos = 0; pos < size; pos += 16) {\n        printf(\"%08x: \", pos);\n        for (unsigned i = 0; i < 16; i++) {\n            if (pos + i < size)\n                printf(\"%02x \", data[pos + i]);\n            else\n                printf(\"   \");\n        }\n        for (unsigned i = 0; i < 16 && pos + i < size; i++) {\n            unsigned char c = data[pos + i];\n            putchar(c >= 0x20 && c <= 0x7E ? c : '.');\n        }\n        putchar('\\n');\n    }\n}\n\nint main(void)\n{\n    static const unsigned char file[] = {\n        0x4D, 0x5A, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00,\n        'H', 'e', 'l', 'l', 'o', 0x0D, 0x0A\n    };\n    dump(file, sizeof file);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson rev-1-1#9",
+  "code": "#include <stdio.h>\n#include <math.h>\n\n/* Shannon entropy of a buffer, bits per byte: 0.0 ... 8.0. */\nstatic double entropy(const unsigned char *data, unsigned size)\n{\n    unsigned count[256] = { 0 };\n    double h = 0.0;\n\n    for (unsigned i = 0; i < size; i++)\n        count[data[i]]++;\n    for (int v = 0; v < 256; v++) {\n        if (count[v] > 0) {\n            double p = (double)count[v] / size;\n            h -= p * log2(p);\n        }\n    }\n    return h;\n}\n\nint main(void)\n{\n    unsigned char zeros[256] = { 0 }, two[256], all[256];\n\n    for (int i = 0; i < 256; i++) {\n        two[i] = (unsigned char)(i % 2 ? 0xFF : 0x00);\n        all[i] = (unsigned char)i;\n    }\n    printf(\"zeros      %.2f\\n\", entropy(zeros, sizeof zeros) + 0.0);\n    printf(\"two values %.2f\\n\", entropy(two, sizeof two));\n    printf(\"all values %.2f\\n\", entropy(all, sizeof all));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task rev-1-1/rev-ex-1-1 #1",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nstruct magic {\n    const char *name;\n    unsigned size;\n    unsigned char bytes[4];\n};\n\nstatic const struct magic table[] = {\n    { \"exe\", 2, { 0x4D, 0x5A } },\n    { \"elf\", 4, { 0x7F, 0x45, 0x4C, 0x46 } },\n    { \"zip\", 4, { 0x50, 0x4B, 0x03, 0x04 } },\n    { \"pdf\", 4, { 0x25, 0x50, 0x44, 0x46 } },\n    { \"gzip\", 2, { 0x1F, 0x8B } },\n};\n\n/* Returns the name of the file format. */\nstatic const char *identify(const unsigned char *data, unsigned size)\n{\n    if (size == 0)\n        return \"empty\";\n    for (unsigned i = 0; i < sizeof table / sizeof table[0]; i++) {\n        if (size >= table[i].size && memcmp(data, table[i].bytes, table[i].size) == 0)\n            return table[i].name;\n    }\n    for (unsigned i = 0; i < size; i++) {\n        unsigned char c = data[i];\n        int text = (c >= 0x20 && c <= 0x7E) || c == '\\t' || c == '\\n' || c == '\\r';\n        if (!text)\n            return \"data\";\n    }\n    return \"text\";\n}\n\nint main(void)\n{\n    unsigned size;\n\n    while (scanf(\"%u\", &size) == 1 && size <= 64) {\n        unsigned char data[64] = { 0 };\n        for (unsigned i = 0; i < size; i++) {\n            unsigned v;\n            if (scanf(\"%x\", &v) != 1)\n                return 1;\n            data[i] = (unsigned char)v;\n        }\n        printf(\"%s\\n\", identify(data, size));\n    }\n    return 0;\n}\n",
+  "stdin": "4 4d 5a 90 00\n5 7f 45 4c 46 01\n4 50 4b 03 04\n6 25 50 44 46 2d 31\n3 1f 8b 08\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task rev-1-1/rev-ex-1-1 #2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nstruct magic {\n    const char *name;\n    unsigned size;\n    unsigned char bytes[4];\n};\n\nstatic const struct magic table[] = {\n    { \"exe\", 2, { 0x4D, 0x5A } },\n    { \"elf\", 4, { 0x7F, 0x45, 0x4C, 0x46 } },\n    { \"zip\", 4, { 0x50, 0x4B, 0x03, 0x04 } },\n    { \"pdf\", 4, { 0x25, 0x50, 0x44, 0x46 } },\n    { \"gzip\", 2, { 0x1F, 0x8B } },\n};\n\n/* Returns the name of the file format. */\nstatic const char *identify(const unsigned char *data, unsigned size)\n{\n    if (size == 0)\n        return \"empty\";\n    for (unsigned i = 0; i < sizeof table / sizeof table[0]; i++) {\n        if (size >= table[i].size && memcmp(data, table[i].bytes, table[i].size) == 0)\n            return table[i].name;\n    }\n    for (unsigned i = 0; i < size; i++) {\n        unsigned char c = data[i];\n        int text = (c >= 0x20 && c <= 0x7E) || c == '\\t' || c == '\\n' || c == '\\r';\n        if (!text)\n            return \"data\";\n    }\n    return \"text\";\n}\n\nint main(void)\n{\n    unsigned size;\n\n    while (scanf(\"%u\", &size) == 1 && size <= 64) {\n        unsigned char data[64] = { 0 };\n        for (unsigned i = 0; i < size; i++) {\n            unsigned v;\n            if (scanf(\"%x\", &v) != 1)\n                return 1;\n            data[i] = (unsigned char)v;\n        }\n        printf(\"%s\\n\", identify(data, size));\n    }\n    return 0;\n}\n",
+  "stdin": "0\n1 4d\n3 50 4b 03\n2 50 4b\n4 48 69 0d 0a\n4 00 20 00 08\n1 7f\n2 09 7e\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task rev-1-1/rev-ex-1-2 #1",
+  "code": "#include <stdio.h>\n\n#define MAX_SIZE 256\n\nstatic int printable(unsigned char c)\n{\n    return (c >= 0x20 && c <= 0x7E) || c == '\\t';\n}\n\nint main(void)\n{\n    static unsigned char data[MAX_SIZE];\n    unsigned min_len, size = 0, v, start = 0, found = 0;\n\n    if (scanf(\"%u\", &min_len) != 1)\n        return 1;\n    while (size < MAX_SIZE && scanf(\"%x\", &v) == 1)\n        data[size++] = (unsigned char)v;\n\n    /* One step past the end closes a string that reaches the end of the file. */\n    for (unsigned i = 0; i <= size; i++) {\n        if (i == size || !printable(data[i])) {\n            if (i > start && i - start >= min_len) {\n                printf(\"%7x %.*s\\n\", start, (int)(i - start), (const char *)&data[start]);\n                found++;\n            }\n            start = i + 1;\n        }\n    }\n    if (found == 0)\n        printf(\"no strings\\n\");\n    return 0;\n}\n",
+  "stdin": "4 00 01 41 78 69 73 00 4f 4b 00 ff 45 72 72 6f 72 00\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task rev-1-1/rev-ex-1-2 #2",
+  "code": "#include <stdio.h>\n\n#define MAX_SIZE 256\n\nstatic int printable(unsigned char c)\n{\n    return (c >= 0x20 && c <= 0x7E) || c == '\\t';\n}\n\nint main(void)\n{\n    static unsigned char data[MAX_SIZE];\n    unsigned min_len, size = 0, v, start = 0, found = 0;\n\n    if (scanf(\"%u\", &min_len) != 1)\n        return 1;\n    while (size < MAX_SIZE && scanf(\"%x\", &v) == 1)\n        data[size++] = (unsigned char)v;\n\n    /* One step past the end closes a string that reaches the end of the file. */\n    for (unsigned i = 0; i <= size; i++) {\n        if (i == size || !printable(data[i])) {\n            if (i > start && i - start >= min_len) {\n                printf(\"%7x %.*s\\n\", start, (int)(i - start), (const char *)&data[start]);\n                found++;\n            }\n            start = i + 1;\n        }\n    }\n    if (found == 0)\n        printf(\"no strings\\n\");\n    return 0;\n}\n",
+  "stdin": "3 90 90 45 4e 44\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task rev-1-1/rev-ex-1-2 #3",
+  "code": "#include <stdio.h>\n\n#define MAX_SIZE 256\n\nstatic int printable(unsigned char c)\n{\n    return (c >= 0x20 && c <= 0x7E) || c == '\\t';\n}\n\nint main(void)\n{\n    static unsigned char data[MAX_SIZE];\n    unsigned min_len, size = 0, v, start = 0, found = 0;\n\n    if (scanf(\"%u\", &min_len) != 1)\n        return 1;\n    while (size < MAX_SIZE && scanf(\"%x\", &v) == 1)\n        data[size++] = (unsigned char)v;\n\n    /* One step past the end closes a string that reaches the end of the file. */\n    for (unsigned i = 0; i <= size; i++) {\n        if (i == size || !printable(data[i])) {\n            if (i > start && i - start >= min_len) {\n                printf(\"%7x %.*s\\n\", start, (int)(i - start), (const char *)&data[start]);\n                found++;\n            }\n            start = i + 1;\n        }\n    }\n    if (found == 0)\n        printf(\"no strings\\n\");\n    return 0;\n}\n",
+  "stdin": "4 41 42 43 00 44 45 46 00\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task rev-1-1/rev-ex-1-2 #4",
+  "code": "#include <stdio.h>\n\n#define MAX_SIZE 256\n\nstatic int printable(unsigned char c)\n{\n    return (c >= 0x20 && c <= 0x7E) || c == '\\t';\n}\n\nint main(void)\n{\n    static unsigned char data[MAX_SIZE];\n    unsigned min_len, size = 0, v, start = 0, found = 0;\n\n    if (scanf(\"%u\", &min_len) != 1)\n        return 1;\n    while (size < MAX_SIZE && scanf(\"%x\", &v) == 1)\n        data[size++] = (unsigned char)v;\n\n    /* One step past the end closes a string that reaches the end of the file. */\n    for (unsigned i = 0; i <= size; i++) {\n        if (i == size || !printable(data[i])) {\n            if (i > start && i - start >= min_len) {\n                printf(\"%7x %.*s\\n\", start, (int)(i - start), (const char *)&data[start]);\n                found++;\n            }\n            start = i + 1;\n        }\n    }\n    if (found == 0)\n        printf(\"no strings\\n\");\n    return 0;\n}\n",
+  "stdin": "2 41 00 42 00 43 00 58 3d 09 31 0a 7e 7e\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "lesson rev-1-2#9",
+  "code": "#include <stdio.h>\n\nstruct section {\n    const char *name;\n    unsigned va, size, file_off;\n};\n\nstatic const struct section sections[] = {\n    { \".text\",  0x401000, 0x2C04, 0x0400 },\n    { \".data\",  0x404000, 0x001C, 0x3200 },\n    { \".rdata\", 0x405000, 0x02F0, 0x3400 },\n};\n\n/* Prints the virtual address of a file offset. */\nstatic void to_va(unsigned off)\n{\n    for (unsigned i = 0; i < sizeof sections / sizeof sections[0]; i++) {\n        const struct section *s = &sections[i];\n        if (off >= s->file_off && off - s->file_off < s->size) {\n            printf(\"file 0x%04X -> %-6s VA 0x%06X\\n\", off, s->name, s->va + (off - s->file_off));\n            return;\n        }\n    }\n    printf(\"file 0x%04X -> not in a section\\n\", off);\n}\n\nint main(void)\n{\n    to_va(0x3464);\n    to_va(0x3473);\n    to_va(0x0400);\n    to_va(0x0100);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson rev-1-2#13",
+  "code": "#include <stdio.h>\n\n/* Reads a 32-bit little-endian number. Returns 0 when it does not fit in the file. */\nstatic int read_u32(const unsigned char *file, unsigned size, unsigned off, unsigned *out)\n{\n    if (size < 4 || off > size - 4)\n        return 0;\n    *out = file[off] | (unsigned)file[off + 1] << 8 |\n           (unsigned)file[off + 2] << 16 | (unsigned)file[off + 3] << 24;\n    return 1;\n}\n\nint main(void)\n{\n    static const unsigned char file[] = { 0x80, 0x00, 0x00, 0x00, 'P', 'E', 0, 0 };\n    unsigned offsets[] = { 0, 4, 5, 0xFFFFFFFF }, v;\n\n    for (int i = 0; i < 4; i++) {\n        if (read_u32(file, sizeof file, offsets[i], &v))\n            printf(\"offset %u: 0x%08X\\n\", offsets[i], v);\n        else\n            printf(\"offset %u: outside the file\\n\", offsets[i]);\n    }\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task rev-1-2/rev-ex-1-3 #1",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nstruct section {\n    char name[9];\n    unsigned rva, vsize, off, fsize;\n};\n\nstatic void from_va(const struct section *s, unsigned n, unsigned base, unsigned va)\n{\n    for (unsigned i = 0; va >= base && i < n; i++) {\n        unsigned rva = va - base;\n        if (rva >= s[i].rva && rva - s[i].rva < s[i].vsize) {\n            unsigned delta = rva - s[i].rva;\n            if (delta < s[i].fsize)\n                printf(\"%s file 0x%X\\n\", s[i].name, s[i].off + delta);\n            else\n                printf(\"%s not in file\\n\", s[i].name);\n            return;\n        }\n    }\n    printf(\"no section\\n\");\n}\n\nstatic void from_file(const struct section *s, unsigned n, unsigned base, unsigned off)\n{\n    for (unsigned i = 0; i < n; i++) {\n        unsigned delta = off - s[i].off;\n        if (off >= s[i].off && delta < s[i].fsize && delta < s[i].vsize) {\n            printf(\"%s va 0x%X\\n\", s[i].name, base + s[i].rva + delta);\n            return;\n        }\n    }\n    printf(\"no section\\n\");\n}\n\nint main(void)\n{\n    struct section s[16];\n    unsigned base, n, x;\n    char cmd[8];\n\n    if (scanf(\"%x %u\", &base, &n) != 2 || n > 16)\n        return 1;\n    for (unsigned i = 0; i < n; i++) {\n        if (scanf(\"%8s %x %x %x %x\", s[i].name, &s[i].rva, &s[i].vsize, &s[i].off, &s[i].fsize) != 5)\n            return 1;\n    }\n    while (scanf(\"%7s %x\", cmd, &x) == 2) {\n        if (strcmp(cmd, \"va\") == 0)\n            from_va(s, n, base, x);\n        else\n            from_file(s, n, base, x);\n    }\n    return 0;\n}\n",
+  "stdin": "400000 4\n.text 1000 2c04 400 2e00\n.data 4000 1c 3200 200\n.rdata 5000 2f0 3400 400\n.bss 7000 70 0 0\nfile 3464\nva 405073\nva 4014cc\nva 407010\nfile 100\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task rev-1-2/rev-ex-1-3 #2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nstruct section {\n    char name[9];\n    unsigned rva, vsize, off, fsize;\n};\n\nstatic void from_va(const struct section *s, unsigned n, unsigned base, unsigned va)\n{\n    for (unsigned i = 0; va >= base && i < n; i++) {\n        unsigned rva = va - base;\n        if (rva >= s[i].rva && rva - s[i].rva < s[i].vsize) {\n            unsigned delta = rva - s[i].rva;\n            if (delta < s[i].fsize)\n                printf(\"%s file 0x%X\\n\", s[i].name, s[i].off + delta);\n            else\n                printf(\"%s not in file\\n\", s[i].name);\n            return;\n        }\n    }\n    printf(\"no section\\n\");\n}\n\nstatic void from_file(const struct section *s, unsigned n, unsigned base, unsigned off)\n{\n    for (unsigned i = 0; i < n; i++) {\n        unsigned delta = off - s[i].off;\n        if (off >= s[i].off && delta < s[i].fsize && delta < s[i].vsize) {\n            printf(\"%s va 0x%X\\n\", s[i].name, base + s[i].rva + delta);\n            return;\n        }\n    }\n    printf(\"no section\\n\");\n}\n\nint main(void)\n{\n    struct section s[16];\n    unsigned base, n, x;\n    char cmd[8];\n\n    if (scanf(\"%x %u\", &base, &n) != 2 || n > 16)\n        return 1;\n    for (unsigned i = 0; i < n; i++) {\n        if (scanf(\"%8s %x %x %x %x\", s[i].name, &s[i].rva, &s[i].vsize, &s[i].off, &s[i].fsize) != 5)\n            return 1;\n    }\n    while (scanf(\"%7s %x\", cmd, &x) == 2) {\n        if (strcmp(cmd, \"va\") == 0)\n            from_va(s, n, base, x);\n        else\n            from_file(s, n, base, x);\n    }\n    return 0;\n}\n",
+  "stdin": "400000 2\n.text 1000 2c04 400 2e00\n.data 4000 1c 3200 200\nfile 3003\nfile 3004\nfile 3200\nva 403c04\nva 403c03\nva 1000\nva 404000\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task rev-1-2/rev-ex-1-3 #3",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nstruct section {\n    char name[9];\n    unsigned rva, vsize, off, fsize;\n};\n\nstatic void from_va(const struct section *s, unsigned n, unsigned base, unsigned va)\n{\n    for (unsigned i = 0; va >= base && i < n; i++) {\n        unsigned rva = va - base;\n        if (rva >= s[i].rva && rva - s[i].rva < s[i].vsize) {\n            unsigned delta = rva - s[i].rva;\n            if (delta < s[i].fsize)\n                printf(\"%s file 0x%X\\n\", s[i].name, s[i].off + delta);\n            else\n                printf(\"%s not in file\\n\", s[i].name);\n            return;\n        }\n    }\n    printf(\"no section\\n\");\n}\n\nstatic void from_file(const struct section *s, unsigned n, unsigned base, unsigned off)\n{\n    for (unsigned i = 0; i < n; i++) {\n        unsigned delta = off - s[i].off;\n        if (off >= s[i].off && delta < s[i].fsize && delta < s[i].vsize) {\n            printf(\"%s va 0x%X\\n\", s[i].name, base + s[i].rva + delta);\n            return;\n        }\n    }\n    printf(\"no section\\n\");\n}\n\nint main(void)\n{\n    struct section s[16];\n    unsigned base, n, x;\n    char cmd[8];\n\n    if (scanf(\"%x %u\", &base, &n) != 2 || n > 16)\n        return 1;\n    for (unsigned i = 0; i < n; i++) {\n        if (scanf(\"%8s %x %x %x %x\", s[i].name, &s[i].rva, &s[i].vsize, &s[i].off, &s[i].fsize) != 5)\n            return 1;\n    }\n    while (scanf(\"%7s %x\", cmd, &x) == 2) {\n        if (strcmp(cmd, \"va\") == 0)\n            from_va(s, n, base, x);\n        else\n            from_file(s, n, base, x);\n    }\n    return 0;\n}\n",
+  "stdin": "10000000 1\n.data 2000 3000 600 200\nva 100021ff\nva 10002200\nva 10004fff\nva 10005000\nfile 7ff\nfile 800\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task rev-1-2/rev-ex-1-4 #1",
+  "code": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_SIZE 512\n\nstatic unsigned char file[MAX_SIZE];\nstatic unsigned size;\n\n/* Is there room for count bytes at off? */\nstatic int fits(unsigned off, unsigned count)\n{\n    return count <= size && off <= size - count;\n}\n\nstatic unsigned u16(unsigned off)\n{\n    return file[off] | (unsigned)file[off + 1] << 8;\n}\n\nstatic unsigned u32(unsigned off)\n{\n    return u16(off) | u16(off + 2) << 16;\n}\n\nint main(void)\n{\n    unsigned v;\n\n    while (size < MAX_SIZE && scanf(\"%x\", &v) == 1)\n        file[size++] = (unsigned char)v;\n    if (!fits(0, 2) || file[0] != 'M' || file[1] != 'Z') {\n        printf(\"not an exe\\n\");\n        return 0;\n    }\n    unsigned pe = fits(0x3C, 4) ? u32(0x3C) : MAX_SIZE;\n    if (!fits(pe, 24) || memcmp(&file[pe], \"PE\\0\\0\", 4) != 0) {\n        printf(\"not a PE\\n\");\n        return 0;\n    }\n    unsigned machine = u16(pe + 4), count = u16(pe + 6);\n    if (machine == 0x14C)\n        printf(\"x86\\n\");\n    else if (machine == 0x8664)\n        printf(\"x64\\n\");\n    else\n        printf(\"machine 0x%X\\n\", machine);\n\n    unsigned entry = pe + 24 + u16(pe + 20);\n    for (unsigned i = 0; i < count; i++, entry += 40) {\n        if (!fits(entry, 40)) {\n            printf(\"truncated\\n\");\n            break;\n        }\n        printf(\"%.8s rva 0x%X size 0x%X file 0x%X\\n\", (const char *)&file[entry],\n               u32(entry + 12), u32(entry + 8), u32(entry + 20));\n    }\n    return 0;\n}\n",
+  "stdin": "4d 5a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 40 00 00 00 50 45 00 00 4c 01 02 00 00 00 00 00 00 00 00 00 00 00 00 00 04 00 07 01 0b 01 02 1c 2e 74 65 78 74 00 00 00 04 2c 00 00 00 10 00 00 00 2e 00 00 00 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 60 00 50 60 2e 65 68 5f 66 72 61 6d c4 09 00 00 00 60 00 00 00 0a 00 00 00 38 00 00 00 00 00 00 00 00 00 00 00 00 00 00 40 00 30 40\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task rev-1-2/rev-ex-1-4 #2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_SIZE 512\n\nstatic unsigned char file[MAX_SIZE];\nstatic unsigned size;\n\n/* Is there room for count bytes at off? */\nstatic int fits(unsigned off, unsigned count)\n{\n    return count <= size && off <= size - count;\n}\n\nstatic unsigned u16(unsigned off)\n{\n    return file[off] | (unsigned)file[off + 1] << 8;\n}\n\nstatic unsigned u32(unsigned off)\n{\n    return u16(off) | u16(off + 2) << 16;\n}\n\nint main(void)\n{\n    unsigned v;\n\n    while (size < MAX_SIZE && scanf(\"%x\", &v) == 1)\n        file[size++] = (unsigned char)v;\n    if (!fits(0, 2) || file[0] != 'M' || file[1] != 'Z') {\n        printf(\"not an exe\\n\");\n        return 0;\n    }\n    unsigned pe = fits(0x3C, 4) ? u32(0x3C) : MAX_SIZE;\n    if (!fits(pe, 24) || memcmp(&file[pe], \"PE\\0\\0\", 4) != 0) {\n        printf(\"not a PE\\n\");\n        return 0;\n    }\n    unsigned machine = u16(pe + 4), count = u16(pe + 6);\n    if (machine == 0x14C)\n        printf(\"x86\\n\");\n    else if (machine == 0x8664)\n        printf(\"x64\\n\");\n    else\n        printf(\"machine 0x%X\\n\", machine);\n\n    unsigned entry = pe + 24 + u16(pe + 20);\n    for (unsigned i = 0; i < count; i++, entry += 40) {\n        if (!fits(entry, 40)) {\n            printf(\"truncated\\n\");\n            break;\n        }\n        printf(\"%.8s rva 0x%X size 0x%X file 0x%X\\n\", (const char *)&file[entry],\n               u32(entry + 12), u32(entry + 8), u32(entry + 20));\n    }\n    return 0;\n}\n",
+  "stdin": "4d 5a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 40 00 00 00 50 45 00 00 64 86 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 22 00 2e 64 61 74 61 00 00 00 10 00 00 00 00 30 00 00 00 02 00 00 00 1a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 40 00 00 c0 2e 62 73 73\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task rev-1-2/rev-ex-1-4 #3",
+  "code": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_SIZE 512\n\nstatic unsigned char file[MAX_SIZE];\nstatic unsigned size;\n\n/* Is there room for count bytes at off? */\nstatic int fits(unsigned off, unsigned count)\n{\n    return count <= size && off <= size - count;\n}\n\nstatic unsigned u16(unsigned off)\n{\n    return file[off] | (unsigned)file[off + 1] << 8;\n}\n\nstatic unsigned u32(unsigned off)\n{\n    return u16(off) | u16(off + 2) << 16;\n}\n\nint main(void)\n{\n    unsigned v;\n\n    while (size < MAX_SIZE && scanf(\"%x\", &v) == 1)\n        file[size++] = (unsigned char)v;\n    if (!fits(0, 2) || file[0] != 'M' || file[1] != 'Z') {\n        printf(\"not an exe\\n\");\n        return 0;\n    }\n    unsigned pe = fits(0x3C, 4) ? u32(0x3C) : MAX_SIZE;\n    if (!fits(pe, 24) || memcmp(&file[pe], \"PE\\0\\0\", 4) != 0) {\n        printf(\"not a PE\\n\");\n        return 0;\n    }\n    unsigned machine = u16(pe + 4), count = u16(pe + 6);\n    if (machine == 0x14C)\n        printf(\"x86\\n\");\n    else if (machine == 0x8664)\n        printf(\"x64\\n\");\n    else\n        printf(\"machine 0x%X\\n\", machine);\n\n    unsigned entry = pe + 24 + u16(pe + 20);\n    for (unsigned i = 0; i < count; i++, entry += 40) {\n        if (!fits(entry, 40)) {\n            printf(\"truncated\\n\");\n            break;\n        }\n        printf(\"%.8s rva 0x%X size 0x%X file 0x%X\\n\", (const char *)&file[entry],\n               u32(entry + 12), u32(entry + 8), u32(entry + 20));\n    }\n    return 0;\n}\n",
+  "stdin": "4d 5a 90 00\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task rev-1-2/rev-ex-1-4 #4",
+  "code": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_SIZE 512\n\nstatic unsigned char file[MAX_SIZE];\nstatic unsigned size;\n\n/* Is there room for count bytes at off? */\nstatic int fits(unsigned off, unsigned count)\n{\n    return count <= size && off <= size - count;\n}\n\nstatic unsigned u16(unsigned off)\n{\n    return file[off] | (unsigned)file[off + 1] << 8;\n}\n\nstatic unsigned u32(unsigned off)\n{\n    return u16(off) | u16(off + 2) << 16;\n}\n\nint main(void)\n{\n    unsigned v;\n\n    while (size < MAX_SIZE && scanf(\"%x\", &v) == 1)\n        file[size++] = (unsigned char)v;\n    if (!fits(0, 2) || file[0] != 'M' || file[1] != 'Z') {\n        printf(\"not an exe\\n\");\n        return 0;\n    }\n    unsigned pe = fits(0x3C, 4) ? u32(0x3C) : MAX_SIZE;\n    if (!fits(pe, 24) || memcmp(&file[pe], \"PE\\0\\0\", 4) != 0) {\n        printf(\"not a PE\\n\");\n        return 0;\n    }\n    unsigned machine = u16(pe + 4), count = u16(pe + 6);\n    if (machine == 0x14C)\n        printf(\"x86\\n\");\n    else if (machine == 0x8664)\n        printf(\"x64\\n\");\n    else\n        printf(\"machine 0x%X\\n\", machine);\n\n    unsigned entry = pe + 24 + u16(pe + 20);\n    for (unsigned i = 0; i < count; i++, entry += 40) {\n        if (!fits(entry, 40)) {\n            printf(\"truncated\\n\");\n            break;\n        }\n        printf(\"%.8s rva 0x%X size 0x%X file 0x%X\\n\", (const char *)&file[entry],\n               u32(entry + 12), u32(entry + 8), u32(entry + 20));\n    }\n    return 0;\n}\n",
+  "stdin": "7f 45 4c 46 01\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task rev-1-2/rev-ex-1-4 #5",
+  "code": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_SIZE 512\n\nstatic unsigned char file[MAX_SIZE];\nstatic unsigned size;\n\n/* Is there room for count bytes at off? */\nstatic int fits(unsigned off, unsigned count)\n{\n    return count <= size && off <= size - count;\n}\n\nstatic unsigned u16(unsigned off)\n{\n    return file[off] | (unsigned)file[off + 1] << 8;\n}\n\nstatic unsigned u32(unsigned off)\n{\n    return u16(off) | u16(off + 2) << 16;\n}\n\nint main(void)\n{\n    unsigned v;\n\n    while (size < MAX_SIZE && scanf(\"%x\", &v) == 1)\n        file[size++] = (unsigned char)v;\n    if (!fits(0, 2) || file[0] != 'M' || file[1] != 'Z') {\n        printf(\"not an exe\\n\");\n        return 0;\n    }\n    unsigned pe = fits(0x3C, 4) ? u32(0x3C) : MAX_SIZE;\n    if (!fits(pe, 24) || memcmp(&file[pe], \"PE\\0\\0\", 4) != 0) {\n        printf(\"not a PE\\n\");\n        return 0;\n    }\n    unsigned machine = u16(pe + 4), count = u16(pe + 6);\n    if (machine == 0x14C)\n        printf(\"x86\\n\");\n    else if (machine == 0x8664)\n        printf(\"x64\\n\");\n    else\n        printf(\"machine 0x%X\\n\", machine);\n\n    unsigned entry = pe + 24 + u16(pe + 20);\n    for (unsigned i = 0; i < count; i++, entry += 40) {\n        if (!fits(entry, 40)) {\n            printf(\"truncated\\n\");\n            break;\n        }\n        printf(\"%.8s rva 0x%X size 0x%X file 0x%X\\n\", (const char *)&file[entry],\n               u32(entry + 12), u32(entry + 8), u32(entry + 20));\n    }\n    return 0;\n}\n",
+  "stdin": "4d 5a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 f0 ff ff ff 50 45 00 00\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "lesson rev-1-3#5",
+  "code": "#include <stdio.h>\n\nstruct item {\n    int f0;\n    short f4;\n    char unknown[2];      /* never read by the function */\n};\n\n/* Counts elements with f0 > f4. */\nstatic int count_over(const struct item *a, int n)\n{\n    int count = 0;\n    for (int i = 0; i < n; i++) {\n        if (a[i].f0 > a[i].f4)\n            count++;\n    }\n    return count;\n}\n\nint main(void)\n{\n    struct item data[] = { { 620, 500, \"\" }, { -40, 300, \"\" }, { 300, 300, \"\" }, { 0, -1, \"\" } };\n    printf(\"size %u, over %d\\n\", (unsigned)sizeof data[0], count_over(data, 4));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson rev-1-3#9",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n\n/* Target of a two-byte jump: the distance is signed and counts from the end. */\nstatic uint32_t target(uint32_t addr, uint8_t dist)\n{\n    return addr + 2u + (uint32_t)(int32_t)(int8_t)dist;\n}\n\nint main(void)\n{\n    printf(\"%x\\n\", (unsigned)target(0x4014c6, 0x04));\n    printf(\"%x\\n\", (unsigned)target(0x4014d6, 0xc7));\n    printf(\"%x\\n\", (unsigned)target(0x40149d, 0x31));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task rev-1-3/rev-ex-1-5 #1",
+  "code": "#include <stdio.h>\n\n/* Sums odd elements; every even element subtracts one. */\nstatic int f(const int *a, int n)\n{\n    int s = 0;\n    for (int i = 0; i < n; i++) {\n        if (a[i] & 1)\n            s += a[i];\n        else\n            s -= 1;\n    }\n    return s;\n}\n\nint main(void)\n{\n    int a[32], n;\n\n    while (scanf(\"%d\", &n) == 1 && n >= 0 && n <= 32) {\n        for (int i = 0; i < n; i++) {\n            if (scanf(\"%d\", &a[i]) != 1)\n                return 1;\n        }\n        printf(\"%d\\n\", f(a, n));\n    }\n    return 0;\n}\n",
+  "stdin": "5 1 2 3 4 5\n1 7\n1 8\n0\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task rev-1-3/rev-ex-1-5 #2",
+  "code": "#include <stdio.h>\n\n/* Sums odd elements; every even element subtracts one. */\nstatic int f(const int *a, int n)\n{\n    int s = 0;\n    for (int i = 0; i < n; i++) {\n        if (a[i] & 1)\n            s += a[i];\n        else\n            s -= 1;\n    }\n    return s;\n}\n\nint main(void)\n{\n    int a[32], n;\n\n    while (scanf(\"%d\", &n) == 1 && n >= 0 && n <= 32) {\n        for (int i = 0; i < n; i++) {\n            if (scanf(\"%d\", &a[i]) != 1)\n                return 1;\n        }\n        printf(\"%d\\n\", f(a, n));\n    }\n    return 0;\n}\n",
+  "stdin": "4 -1 -2 -3 0\n6 100 101 200 201 300 301\n3 -7 7 -8\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task rev-1-3/rev-ex-1-6 #1",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n\nstatic uint8_t code[128];\nstatic unsigned size;\n\n/* Name of a two-byte jump, or a null pointer. */\nstatic const char *short_jump(uint8_t op)\n{\n    switch (op) {\n    case 0xEB: return \"jmp\";\n    case 0x74: return \"je\";\n    case 0x75: return \"jne\";\n    case 0x7C: return \"jl\";\n    case 0x7E: return \"jle\";\n    default:   return NULL;\n    }\n}\n\n/* Prints one instruction at pos and returns its length. */\nstatic unsigned decode(unsigned pos, unsigned addr)\n{\n    unsigned left = size - pos;\n    uint8_t op = code[pos];\n\n    switch (op) {\n    case 0x55: printf(\"push ebp\\n\"); return 1;\n    case 0xC9: printf(\"leave\\n\");    return 1;\n    case 0xC3: printf(\"ret\\n\");      return 1;\n    case 0x90: printf(\"nop\\n\");      return 1;\n    default: break;\n    }\n    if (op == 0x89 && left >= 2 && code[pos + 1] == 0xE5) {\n        printf(\"mov ebp,esp\\n\");\n        return 2;\n    }\n    if (short_jump(op) != NULL && left >= 2) {\n        int dist = (int8_t)code[pos + 1];\n        printf(\"%s %x\\n\", short_jump(op), addr + 2u + (unsigned)dist);\n        return 2;\n    }\n    if (op == 0xE8 && left >= 5) {\n        unsigned dist = code[pos + 1] | (unsigned)code[pos + 2] << 8 |\n                        (unsigned)code[pos + 3] << 16 | (unsigned)code[pos + 4] << 24;\n        printf(\"call %x\\n\", addr + 5u + dist);\n        return 5;\n    }\n    printf(\"db 0x%02x\\n\", (unsigned)op);\n    return 1;\n}\n\nint main(void)\n{\n    unsigned base, v, pos = 0;\n\n    if (scanf(\"%x\", &base) != 1)\n        return 1;\n    while (size < sizeof code && scanf(\"%x\", &v) == 1)\n        code[size++] = (uint8_t)v;\n\n    while (pos < size) {\n        printf(\"%x: \", base + pos);\n        pos += decode(pos, base + pos);\n    }\n    return 0;\n}\n",
+  "stdin": "401460 55 89 e5 eb 1e 75 d8 c9 c3\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task rev-1-3/rev-ex-1-6 #2",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n\nstatic uint8_t code[128];\nstatic unsigned size;\n\n/* Name of a two-byte jump, or a null pointer. */\nstatic const char *short_jump(uint8_t op)\n{\n    switch (op) {\n    case 0xEB: return \"jmp\";\n    case 0x74: return \"je\";\n    case 0x75: return \"jne\";\n    case 0x7C: return \"jl\";\n    case 0x7E: return \"jle\";\n    default:   return NULL;\n    }\n}\n\n/* Prints one instruction at pos and returns its length. */\nstatic unsigned decode(unsigned pos, unsigned addr)\n{\n    unsigned left = size - pos;\n    uint8_t op = code[pos];\n\n    switch (op) {\n    case 0x55: printf(\"push ebp\\n\"); return 1;\n    case 0xC9: printf(\"leave\\n\");    return 1;\n    case 0xC3: printf(\"ret\\n\");      return 1;\n    case 0x90: printf(\"nop\\n\");      return 1;\n    default: break;\n    }\n    if (op == 0x89 && left >= 2 && code[pos + 1] == 0xE5) {\n        printf(\"mov ebp,esp\\n\");\n        return 2;\n    }\n    if (short_jump(op) != NULL && left >= 2) {\n        int dist = (int8_t)code[pos + 1];\n        printf(\"%s %x\\n\", short_jump(op), addr + 2u + (unsigned)dist);\n        return 2;\n    }\n    if (op == 0xE8 && left >= 5) {\n        unsigned dist = code[pos + 1] | (unsigned)code[pos + 2] << 8 |\n                        (unsigned)code[pos + 3] << 16 | (unsigned)code[pos + 4] << 24;\n        printf(\"call %x\\n\", addr + 5u + dist);\n        return 5;\n    }\n    printf(\"db 0x%02x\\n\", (unsigned)op);\n    return 1;\n}\n\nint main(void)\n{\n    unsigned base, v, pos = 0;\n\n    if (scanf(\"%x\", &base) != 1)\n        return 1;\n    while (size < sizeof code && scanf(\"%x\", &v) == 1)\n        code[size++] = (uint8_t)v;\n\n    while (pos < size) {\n        printf(\"%x: \", base + pos);\n        pos += decode(pos, base + pos);\n    }\n    return 0;\n}\n",
+  "stdin": "4014c5 e8 96 ff ff ff 85 c0 74 0e 90 90 e8 e6 25 00 00\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task rev-1-3/rev-ex-1-6 #3",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n\nstatic uint8_t code[128];\nstatic unsigned size;\n\n/* Name of a two-byte jump, or a null pointer. */\nstatic const char *short_jump(uint8_t op)\n{\n    switch (op) {\n    case 0xEB: return \"jmp\";\n    case 0x74: return \"je\";\n    case 0x75: return \"jne\";\n    case 0x7C: return \"jl\";\n    case 0x7E: return \"jle\";\n    default:   return NULL;\n    }\n}\n\n/* Prints one instruction at pos and returns its length. */\nstatic unsigned decode(unsigned pos, unsigned addr)\n{\n    unsigned left = size - pos;\n    uint8_t op = code[pos];\n\n    switch (op) {\n    case 0x55: printf(\"push ebp\\n\"); return 1;\n    case 0xC9: printf(\"leave\\n\");    return 1;\n    case 0xC3: printf(\"ret\\n\");      return 1;\n    case 0x90: printf(\"nop\\n\");      return 1;\n    default: break;\n    }\n    if (op == 0x89 && left >= 2 && code[pos + 1] == 0xE5) {\n        printf(\"mov ebp,esp\\n\");\n        return 2;\n    }\n    if (short_jump(op) != NULL && left >= 2) {\n        int dist = (int8_t)code[pos + 1];\n        printf(\"%s %x\\n\", short_jump(op), addr + 2u + (unsigned)dist);\n        return 2;\n    }\n    if (op == 0xE8 && left >= 5) {\n        unsigned dist = code[pos + 1] | (unsigned)code[pos + 2] << 8 |\n                        (unsigned)code[pos + 3] << 16 | (unsigned)code[pos + 4] << 24;\n        printf(\"call %x\\n\", addr + 5u + dist);\n        return 5;\n    }\n    printf(\"db 0x%02x\\n\", (unsigned)op);\n    return 1;\n}\n\nint main(void)\n{\n    unsigned base, v, pos = 0;\n\n    if (scanf(\"%x\", &base) != 1)\n        return 1;\n    while (size < sizeof code && scanf(\"%x\", &v) == 1)\n        code[size++] = (uint8_t)v;\n\n    while (pos < size) {\n        printf(\"%x: \", base + pos);\n        pos += decode(pos, base + pos);\n    }\n    return 0;\n}\n",
+  "stdin": "1000 7e fe 7c 7f 89 e5 89 c1 eb\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task rev-1-3/rev-ex-1-6 #4",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n\nstatic uint8_t code[128];\nstatic unsigned size;\n\n/* Name of a two-byte jump, or a null pointer. */\nstatic const char *short_jump(uint8_t op)\n{\n    switch (op) {\n    case 0xEB: return \"jmp\";\n    case 0x74: return \"je\";\n    case 0x75: return \"jne\";\n    case 0x7C: return \"jl\";\n    case 0x7E: return \"jle\";\n    default:   return NULL;\n    }\n}\n\n/* Prints one instruction at pos and returns its length. */\nstatic unsigned decode(unsigned pos, unsigned addr)\n{\n    unsigned left = size - pos;\n    uint8_t op = code[pos];\n\n    switch (op) {\n    case 0x55: printf(\"push ebp\\n\"); return 1;\n    case 0xC9: printf(\"leave\\n\");    return 1;\n    case 0xC3: printf(\"ret\\n\");      return 1;\n    case 0x90: printf(\"nop\\n\");      return 1;\n    default: break;\n    }\n    if (op == 0x89 && left >= 2 && code[pos + 1] == 0xE5) {\n        printf(\"mov ebp,esp\\n\");\n        return 2;\n    }\n    if (short_jump(op) != NULL && left >= 2) {\n        int dist = (int8_t)code[pos + 1];\n        printf(\"%s %x\\n\", short_jump(op), addr + 2u + (unsigned)dist);\n        return 2;\n    }\n    if (op == 0xE8 && left >= 5) {\n        unsigned dist = code[pos + 1] | (unsigned)code[pos + 2] << 8 |\n                        (unsigned)code[pos + 3] << 16 | (unsigned)code[pos + 4] << 24;\n        printf(\"call %x\\n\", addr + 5u + dist);\n        return 5;\n    }\n    printf(\"db 0x%02x\\n\", (unsigned)op);\n    return 1;\n}\n\nint main(void)\n{\n    unsigned base, v, pos = 0;\n\n    if (scanf(\"%x\", &base) != 1)\n        return 1;\n    while (size < sizeof code && scanf(\"%x\", &v) == 1)\n        code[size++] = (uint8_t)v;\n\n    while (pos < size) {\n        printf(\"%x: \", base + pos);\n        pos += decode(pos, base + pos);\n    }\n    return 0;\n}\n",
+  "stdin": "2000 c3 e8 01 00 00\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
   "name": "ref-stdio/printf#2",
   "code": "#include <stdio.h>\n\nint main(void) {\n    char buf[8];\n    int n = printf(\"%s has %d items\\n\", \"cart\", 3);\n    printf(\"printf returned %d\\n\", n);\n\n    int need = snprintf(buf, sizeof buf, \"%d-%d\", 12345, 678);\n    printf(\"buf=\\\"%s\\\" need=%d fits=%s\\n\", buf, need, need < (int)sizeof buf ? \"yes\" : \"no\");\n\n    fprintf(stderr, \"this goes to stderr\\n\");\n    return 0;\n}\n",
   "stdin": "",

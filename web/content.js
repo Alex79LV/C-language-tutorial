@@ -646,6 +646,24 @@ window.COURSE_DATA = {
       ]
      }
     ]
+   },
+   {
+    "id": "rev",
+    "title": "Реверс-инжиниринг",
+    "tab": "Reverse",
+    "prefix": "R",
+    "description": "Отдельный трек о том, как понять программу или файл без исходника: сигнатуры, дампы, устройство исполняемого файла, чтение машинного кода. Все опыты — на собственных учебных программах, листинги получены настоящими инструментами (gcc 6.3 MinGW, objdump, strings). Нужны основной курс и часть 2 трека «Ассемблер».",
+    "parts": [
+     {
+      "title": "Часть 1. От файла к исходнику",
+      "description": "Первый взгляд на файл: сигнатура, дамп, строки, энтропия; устройство программы Windows (PE) и перевод адресов; восстановление функции на Си по листингу.",
+      "lessons": [
+       "rev-1-1",
+       "rev-1-2",
+       "rev-1-3"
+      ]
+     }
+    ]
    }
   ]
  },
@@ -67476,6 +67494,724 @@ window.COURSE_DATA = {
        "text": "макрос должен быть одним оператором: do { … } while (0)"
       }
      ]
+    }
+   ],
+   "files": {}
+  },
+  "rev-1-1": {
+   "id": "rev-1-1",
+   "title": "Первый взгляд на файл",
+   "summary": "Что такое реверс-инжиниринг и когда он нужен, что можно исследовать; порядок первичного разбора — сигнатура, шестнадцатеричный дамп, строки, энтропия; учебная программа lock.exe.",
+   "sources": "Юричев Д. «Reverse Engineering для начинающих» (2020), разделы «Идентификация исполняемых файлов», «Строки», «Информационная энтропия»; Andriesse D. «Practical Binary Analysis» (2019), гл. 5 «Basic Binary Analysis in Linux» (Resolving Identity Crises Using file, Viewing File Contents with xxd, Looking for Hints with strings); документация GNU binutils (strings, objdump)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\n**Реверс-инжиниринг** — восстановление того, как устроена вещь, по самой вещи. У программиста это почти всегда файл без исходника: прошивка старого контроллера, программа станка, производитель которого закрылся, формат данных без описания, собственная библиотека, исходник которой потерян. Цель — не «взломать», а **понять**: прочитать данные, найти причину аварии, написать совместимую замену.\n\n> [!WARNING]\n> Исследуйте своё или то, на что у вас есть разрешение владельца. Законы разных стран и лицензии программ относятся к разбору кода по-разному, поэтому перед работой с чужой программой прочитайте её лицензию. В этой части все опыты — на программах, которые мы сами написали и собрали. И всегда работайте с **копией** файла: оригинал не меняют.\n\n## Подопытный\n\nМаленькая программа `lock.c` сравнивает слово из командной строки с заданным. Мы собрали её как обычно, а потом сделаем вид, что исходника нет:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ gcc -std=c11 -O0 -s lock.c -o lock.exe\n$ lock.exe test\nAccess denied\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nКлюч `-s` убирает из файла таблицу имён. Имён функций и переменных в нём больше нет — так выглядит почти любая программа, попавшая вам в руки. Узнать придётся всё: чем собрана программа, где в файле код, а где данные. Этим и займёмся.\n\n## Сигнатура\n\nРасширению файла верить нельзя: его меняют одним движением. Верят **содержимому**. Большинство форматов начинается с постоянных байтов — **сигнатуры** (magic number):\n\n| Первые байты | Как текст | Что это |\n|---|---|---|\n| `4D 5A` | `MZ` | программа или DLL для Windows и DOS |\n| `7F 45 4C 46` | `.ELF` | программа Linux, а также файл `.elf` от компилятора для микроконтроллера |\n| `50 4B 03 04` | `PK..` | архив zip; `.docx`, `.xlsx`, `.jar`, `.apk` — тоже zip |\n| `25 50 44 46` | `%PDF` | документ PDF |\n| `89 50 4E 47` | `.PNG` | картинка PNG |\n| `1F 8B` | `..` | сжатие gzip |\n| `3A` | `:` | возможно, Intel HEX — прошивка текстом |\n\nЧем короче сигнатура, тем слабее доказательство. Двоеточие в начале бывает у любого текста, а «сырой» образ прошивки (`.bin`) не имеет сигнатуры вовсе.\n\n## Дамп\n\n**Шестнадцатеричный дамп** показывает файл как есть: смещение, байты, те же байты как символы. Начало нашей программы:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ xxd -l 32 lock.exe\n00000000: 4d5a 9000 0300 0000 0400 0000 ffff 0000  MZ..............\n00000010: b800 0000 0000 0000 4000 0000 0000 0000  ........@.......\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nНепечатаемые байты в правой колонке заменены точкой. Написать такую утилиту — десяток строк:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\n/* Prints size bytes, 16 per line: offset, hex, text. */\nstatic void dump(const unsigned char *data, unsigned size)\n{\n    for (unsigned pos = 0; pos < size; pos += 16) {\n        printf(\"%08x: \", pos);\n        for (unsigned i = 0; i < 16; i++) {\n            if (pos + i < size)\n                printf(\"%02x \", data[pos + i]);\n            else\n                printf(\"   \");\n        }\n        for (unsigned i = 0; i < 16 && pos + i < size; i++) {\n            unsigned char c = data[pos + i];\n            putchar(c >= 0x20 && c <= 0x7E ? c : '.');\n        }\n        putchar('\\n');\n    }\n}\n\nint main(void)\n{\n    static const unsigned char file[] = {\n        0x4D, 0x5A, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00,\n        'H', 'e', 'l', 'l', 'o', 0x0D, 0x0A\n    };\n    dump(file, sizeof file);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nГраницы `0x20` и `0x7E` — печатаемые символы ASCII. Тип `unsigned char` здесь обязателен: со знаковым `char` байт `0xFF` стал бы числом −1 и напечатался бы как `ffffffff`.\n\n## Строки\n\nУтилита `strings` ищет в файле цепочки печатаемых символов. Ключ `-n 8` — не короче восьми, `-t x` — показать смещение:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ strings -t x -n 8 lock.exe\n     4d !This program cannot be run in DOS mode.\n    1ee 0@.eh_fram\n   1fa8 <}t\t<,u@\n   2286 </t&<\\t\"\n   3400 libgcc_s_dw2-1.dll\n   3413 __register_frame_info\n   3429 __deregister_frame_info\n   3441 libgcj-16.dll\n   344f _Jv_RegisterClasses\n   3464 Access granted\n   3473 Access denied\n   3488 Mingw runtime failure:\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n(вывод сокращён). За одну команду мы узнали очень много:\n\n- `libgcc`, `Mingw runtime` — программу собрал gcc MinGW;\n- `Access granted` и `Access denied` лежат рядом, по смещениям `0x3464` и `0x3473`. Место в коде, которое берёт эти адреса, и есть место, где принимается решение;\n- строки вроде `<}t\t<,u@` — мусор: случайно печатаемые байты машинного кода.\n\n> [!TIP]\n> Чего в выводе **нет**, тоже важно, но выводы делайте осторожно: обычный `strings` ищет только однобайтовые символы. Строки Windows в UTF-16 (`char` через ноль: `41 00 78 00`) он найдёт только с ключом `-e l`.\n\n## Энтропия\n\n**Энтропия** показывает, насколько байты похожи на случайные: 0 — все одинаковы, 8 бит на байт — все 256 значений встречаются поровну. Её считают по частотам: сумма `-p * log2(p)` по всем значениям байта.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <math.h>\n\n/* Shannon entropy of a buffer, bits per byte: 0.0 ... 8.0. */\nstatic double entropy(const unsigned char *data, unsigned size)\n{\n    unsigned count[256] = { 0 };\n    double h = 0.0;\n\n    for (unsigned i = 0; i < size; i++)\n        count[data[i]]++;\n    for (int v = 0; v < 256; v++) {\n        if (count[v] > 0) {\n            double p = (double)count[v] / size;\n            h -= p * log2(p);\n        }\n    }\n    return h;\n}\n\nint main(void)\n{\n    unsigned char zeros[256] = { 0 }, two[256], all[256];\n\n    for (int i = 0; i < 256; i++) {\n        two[i] = (unsigned char)(i % 2 ? 0xFF : 0x00);\n        all[i] = (unsigned char)i;\n    }\n    printf(\"zeros      %.2f\\n\", entropy(zeros, sizeof zeros) + 0.0);\n    printf(\"two values %.2f\\n\", entropy(two, sizeof two));\n    printf(\"all values %.2f\\n\", entropy(all, sizeof all));\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nИзмерения на нашем файле:\n\n| Что | Энтропия |\n|---|---|\n| исходный текст `lock.c` | 4.62 |\n| данные со строками (`.rdata`) | 4.81 |\n| машинный код x86 (`.text`) | 6.20 |\n| тот же код, сжатый zlib | 7.97 |\n| 4096 случайных байтов | 7.95 |\n\nОтсюда правило: около 8 — данные **сжаты или зашифрованы**, и искать в них строки и команды бесполезно, сначала нужна распаковка. По одной энтропии сжатие от шифрования не отличить. На маленьких кусках число занижено: у 16 байтов оно не может быть больше 4.\n\n## Порядок первичного разбора\n\n1. Копия файла и её контрольная сумма: всегда видно, что исследуется тот самый файл.\n2. Сигнатура: формат, а значит, готовый инструмент.\n3. Строки: компилятор, версии, сообщения, имена файлов.\n4. Энтропия по частям файла: где код, где данные, где упакованное.\n5. Только теперь — структура файла и код.\n\nКаждую догадку записывайте вместе с **доказательством**: «по `0x3464` текст успеха — видно в `strings`». Через неделю догадка без доказательства неотличима от факта.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Файл `report.pdf` начинается с байтов `50 4B 03 04`. Что это?",
+       "code": "",
+       "options": [
+        {
+         "text": "архив zip или формат на его основе, расширение неверное",
+         "ok": true
+        },
+        {
+         "text": "документ PDF",
+         "ok": false
+        },
+        {
+         "text": "программа Windows",
+         "ok": false
+        },
+        {
+         "text": "повреждённый файл",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Энтропия большого куска прошивки — 7.98. Что из этого следует?",
+       "code": "",
+       "options": [
+        {
+         "text": "данные сжаты или зашифрованы",
+         "ok": true
+        },
+        {
+         "text": "это машинный код",
+         "ok": false
+        },
+        {
+         "text": "это текст",
+         "ok": false
+        },
+        {
+         "text": "прошивка пустая",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Какой ключ gcc убирает из программы имена функций?",
+       "code": "",
+       "options": [],
+       "answers": [
+        "-s"
+       ],
+       "explain": ""
+      },
+      {
+       "q": "Почему в функции дампа байты имеют тип `unsigned char`?",
+       "code": "",
+       "options": [
+        {
+         "text": "знаковый `char` превратит байты от `0x80` в отрицательные числа, и `%02x` напечатает `ffffff..`",
+         "ok": true
+        },
+        {
+         "text": "`char` занимает два байта",
+         "ok": false
+        },
+        {
+         "text": "`printf` не умеет печатать `char`",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "`strings` не нашла в программе нужного текста. Что это значит?",
+       "code": "",
+       "options": [
+        {
+         "text": "только то, что его нет в виде обычного однобайтового текста",
+         "ok": true
+        },
+        {
+         "text": "такого текста в программе нет",
+         "ok": false
+        },
+        {
+         "text": "программа зашифрована",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "rev-ex-1-1",
+     "title": "Упражнение R1-1. Что за файл",
+     "text": "Программа читает файлы в виде шестнадцатеричных байтов: в каждой строке — число байтов и сами байты. Для каждого напечатайте формат по сигнатуре:\n\n| Байты | Ответ |\n|---|---|\n| `4D 5A` | `exe` |\n| `7F 45 4C 46` | `elf` |\n| `50 4B 03 04` | `zip` |\n| `25 50 44 46` | `pdf` |\n| `1F 8B` | `gzip` |\n\nЕсли сигнатура не подошла: все байты печатаемые (`0x20`…`0x7E`, а также `0x09`, `0x0A`, `0x0D`) — `text`, иначе `data`. Файл короче сигнатуры ей не соответствует. Файл без байтов — `empty`.\n\nЧтение входа уже написано.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n/* Returns the name of the file format. */\nstatic const char *identify(const unsigned char *data, unsigned size)\n{\n    if (data[0] == 'M' && data[1] == 'Z')\n        return \"exe\";\n    return \"data\";\n}\n\nint main(void)\n{\n    unsigned size;\n\n    while (scanf(\"%u\", &size) == 1 && size <= 64) {\n        unsigned char data[64] = { 0 };\n        for (unsigned i = 0; i < size; i++) {\n            unsigned v;\n            if (scanf(\"%x\", &v) != 1)\n                return 1;\n            data[i] = (unsigned char)v;\n        }\n        printf(\"%s\\n\", identify(data, size));\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\nstruct magic {\n    const char *name;\n    unsigned size;\n    unsigned char bytes[4];\n};\n\nstatic const struct magic table[] = {\n    { \"exe\", 2, { 0x4D, 0x5A } },\n    { \"elf\", 4, { 0x7F, 0x45, 0x4C, 0x46 } },\n    { \"zip\", 4, { 0x50, 0x4B, 0x03, 0x04 } },\n    { \"pdf\", 4, { 0x25, 0x50, 0x44, 0x46 } },\n    { \"gzip\", 2, { 0x1F, 0x8B } },\n};\n\n/* Returns the name of the file format. */\nstatic const char *identify(const unsigned char *data, unsigned size)\n{\n    if (size == 0)\n        return \"empty\";\n    for (unsigned i = 0; i < sizeof table / sizeof table[0]; i++) {\n        if (size >= table[i].size && memcmp(data, table[i].bytes, table[i].size) == 0)\n            return table[i].name;\n    }\n    for (unsigned i = 0; i < size; i++) {\n        unsigned char c = data[i];\n        int text = (c >= 0x20 && c <= 0x7E) || c == '\\t' || c == '\\n' || c == '\\r';\n        if (!text)\n            return \"data\";\n    }\n    return \"text\";\n}\n\nint main(void)\n{\n    unsigned size;\n\n    while (scanf(\"%u\", &size) == 1 && size <= 64) {\n        unsigned char data[64] = { 0 };\n        for (unsigned i = 0; i < size; i++) {\n            unsigned v;\n            if (scanf(\"%x\", &v) != 1)\n                return 1;\n            data[i] = (unsigned char)v;\n        }\n        printf(\"%s\\n\", identify(data, size));\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "4 4d 5a 90 00\n5 7f 45 4c 46 01\n4 50 4b 03 04\n6 25 50 44 46 2d 31\n3 1f 8b 08\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "exe\nelf\nzip\npdf\ngzip\n"
+      },
+      {
+       "stdin": "0\n1 4d\n3 50 4b 03\n2 50 4b\n4 48 69 0d 0a\n4 00 20 00 08\n1 7f\n2 09 7e\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "empty\ntext\ndata\ntext\ntext\ndata\ndata\ntext\n"
+      }
+     ],
+     "hints": [
+      "Соберите сигнатуры в таблицу: имя, длина, байты. Перед `memcmp` проверьте, что в файле не меньше байтов, чем в сигнатуре: `50 4B` — это просто текст `PK`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "rev-ex-1-2",
+     "title": "Упражнение R1-2. Своя утилита strings",
+     "text": "Напишите поиск строк как у `strings -t x -n N`. Вход: наименьшая длина `N`, затем байты файла (шестнадцатеричные) до конца входа. Строка — цепочка подряд идущих печатаемых символов (`0x20`…`0x7E` и табуляция `0x09`) длиной не меньше `N`; завершающий ноль не требуется.\n\nДля каждой строки напечатайте смещение её начала форматом `%7x`, пробел и текст. Если строк нет — `no strings`.\n\nЗаготовка теряет строку, которая доходит до самого конца файла.",
+     "starter": "#include <stdio.h>\n\n#define MAX_SIZE 256\n\nstatic int printable(unsigned char c)\n{\n    return (c >= 0x20 && c <= 0x7E) || c == '\\t';\n}\n\nint main(void)\n{\n    static unsigned char data[MAX_SIZE];\n    unsigned min_len, size = 0, v, start = 0;\n\n    if (scanf(\"%u\", &min_len) != 1)\n        return 1;\n    while (size < MAX_SIZE && scanf(\"%x\", &v) == 1)\n        data[size++] = (unsigned char)v;\n\n    for (unsigned i = 0; i < size; i++) {\n        if (!printable(data[i])) {\n            if (i - start >= min_len)\n                printf(\"%7x %.*s\\n\", start, (int)(i - start), (const char *)&data[start]);\n            start = i + 1;\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\n#define MAX_SIZE 256\n\nstatic int printable(unsigned char c)\n{\n    return (c >= 0x20 && c <= 0x7E) || c == '\\t';\n}\n\nint main(void)\n{\n    static unsigned char data[MAX_SIZE];\n    unsigned min_len, size = 0, v, start = 0, found = 0;\n\n    if (scanf(\"%u\", &min_len) != 1)\n        return 1;\n    while (size < MAX_SIZE && scanf(\"%x\", &v) == 1)\n        data[size++] = (unsigned char)v;\n\n    /* One step past the end closes a string that reaches the end of the file. */\n    for (unsigned i = 0; i <= size; i++) {\n        if (i == size || !printable(data[i])) {\n            if (i > start && i - start >= min_len) {\n                printf(\"%7x %.*s\\n\", start, (int)(i - start), (const char *)&data[start]);\n                found++;\n            }\n            start = i + 1;\n        }\n    }\n    if (found == 0)\n        printf(\"no strings\\n\");\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "4 00 01 41 78 69 73 00 4f 4b 00 ff 45 72 72 6f 72 00\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "      2 Axis\n      b Error\n"
+      },
+      {
+       "stdin": "3 90 90 45 4e 44\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "      2 END\n"
+      },
+      {
+       "stdin": "4 41 42 43 00 44 45 46 00\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "no strings\n"
+      },
+      {
+       "stdin": "2 41 00 42 00 43 00 58 3d 09 31 0a 7e 7e\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "      6 X=\t1\n      b ~~\n"
+      }
+     ],
+     "hints": [
+      "Пройдите на один шаг дальше последнего байта и считайте этот шаг концом строки. Проверяйте `i == size` раньше, чем обращаетесь к `data[i]`."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "rev-1-2": {
+   "id": "rev-1-2",
+   "title": "Исполняемый файл изнутри",
+   "summary": "Устройство программы Windows (PE) по байтам — заголовок MZ и e_lfanew, сигнатура PE, таблица секций; .text, .rdata, .data, .bss, .idata; файловое смещение, RVA и виртуальный адрес и перевод между ними; таблица импорта; как безопасно разбирать чужой заголовок.",
+   "sources": "Andriesse D. «Practical Binary Analysis» (2019), гл. 3 «The PE Format» (The MS-DOS Header and MS-DOS Stub; The PE Signature, File Header, and Optional Header; The Section Header Table); Юричев Д. «Reverse Engineering для начинающих» (2020), раздел «Win32 PE»; Бирюков А. «Реверсивный инжиниринг приложений под Windows» (2024), гл. «Забираемся в чужие EXE’шники»; документация Microsoft «PE Format»",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nПрограмма на диске — не просто поток команд. Впереди лежат заголовки: по ним Windows узнаёт, какие куски файла загрузить, по каким адресам и откуда начать. Нам они отвечают на первый вопрос реверса: **где код, а где данные**.\n\n## Заголовки по порядку\n\nФормат программ Windows называется **PE** (Portable Executable). В начале файла:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\noffset 0x00   'MZ'            the old DOS header, 64 bytes\noffset 0x3C   e_lfanew        32 bits: where the PE header is\n...           DOS stub        \"This program cannot be run in DOS mode.\"\ne_lfanew      'PE\\0\\0'        the signature, 4 bytes\n         +4   file header     20 bytes: machine, number of sections, ...\n        +24   optional header its size is in the file header\n              section table   40 bytes for every section\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nКусок дампа `lock.exe`. По смещению `0x3C` лежит `80 00 00 00`, то есть `0x80`: там и начинается PE.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n00000030: 0000 0000 0000 0000 0000 0000 8000 0000  ................\n...\n00000080: 5045 0000 4c01 ....                      PE..L...\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nПосле `PE\\0\\0` идут два байта `4C 01` — это `0x014C`, код процессора: 32-битный x86. У 64-битной программы здесь `0x8664`. Все числа в PE записаны **младшим байтом вперёд** ([Порядок байтов, упаковка и контрольные суммы](#/l/bits-2-3)).\n\n> [!NOTE]\n> «Optional header» обязателен для программы, несмотря на имя. Необязательный он только для объектных файлов.\n\n## Секции\n\nФайл разделён на **секции**. Их показывает `objdump -h` (строки с флагами опущены):\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ objdump -h lock.exe\nIdx Name          Size      VMA       LMA       File off  Algn\n  0 .text         00002c04  00401000  00401000  00000400  2**4\n  1 .data         0000001c  00404000  00404000  00003200  2**2\n  2 .rdata        000002f0  00405000  00405000  00003400  2**2\n  3 .eh_fram      000009c4  00406000  00406000  00003800  2**2\n  4 .bss          00000070  00407000  00407000  00000000  2**2\n  5 .idata        000005bc  00408000  00408000  00004200  2**2\n  6 .CRT          00000018  00409000  00409000  00004800  2**2\n  7 .tls          00000020  0040a000  0040a000  00004a00  2**2\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n| Секция | Что в ней |\n|---|---|\n| `.text` | машинный код |\n| `.rdata` | константы: строковые литералы, таблицы `const`, таблицы переходов `switch` |\n| `.data` | глобальные переменные с начальным значением |\n| `.bss` | глобальные переменные, равные нулю: в файле места не занимают, поэтому смещение 0 |\n| `.idata` | импорт: какие функции и из каких DLL нужны |\n\nИмя секции — всего 8 байтов, и нуля в конце у восьмисимвольного имени нет: `.eh_frame` обрезалось до `.eh_fram`. Печатать такое поле можно только с ограничением: `%.8s`. Кроме того, имя ни к чему не обязывает: назвать секцию с кодом `.data` ничто не мешает, поэтому смотрят ещё и на флаги (код, запись, исполнение).\n\n## Три адреса одного байта\n\nОдин и тот же байт имеет три «адреса», и путаница между ними — самая частая ошибка новичка:\n\n- **смещение в файле** (file offset) — его показывают `xxd` и `strings`;\n- **RVA** — смещение от начала программы в памяти;\n- **виртуальный адрес** (VA) — RVA плюс базовый адрес загрузки (ImageBase). Его показывают дизассемблер и отладчик.\n\nУ нашей программы ImageBase равен `0x400000`. Строка `Access granted` найдена по смещению `0x3464`. Это внутри `.rdata`, которая занимает в файле место с `0x3400`, а в памяти — с `0x405000`:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nVA = section VA + (file offset - section file offset)\n   = 0x405000   + (0x3464      - 0x3400)              = 0x405064\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nТеперь известно, что искать в коде: число `0x405064`. Обратный перевод нужен, когда байт найден в дизассемблере, а исправить его надо в файле.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nstruct section {\n    const char *name;\n    unsigned va, size, file_off;\n};\n\nstatic const struct section sections[] = {\n    { \".text\",  0x401000, 0x2C04, 0x0400 },\n    { \".data\",  0x404000, 0x001C, 0x3200 },\n    { \".rdata\", 0x405000, 0x02F0, 0x3400 },\n};\n\n/* Prints the virtual address of a file offset. */\nstatic void to_va(unsigned off)\n{\n    for (unsigned i = 0; i < sizeof sections / sizeof sections[0]; i++) {\n        const struct section *s = &sections[i];\n        if (off >= s->file_off && off - s->file_off < s->size) {\n            printf(\"file 0x%04X -> %-6s VA 0x%06X\\n\", off, s->name, s->va + (off - s->file_off));\n            return;\n        }\n    }\n    printf(\"file 0x%04X -> not in a section\\n\", off);\n}\n\nint main(void)\n{\n    to_va(0x3464);\n    to_va(0x3473);\n    to_va(0x0400);\n    to_va(0x0100);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nСравнение записано как `off - s->file_off < s->size`, а не `off < s->file_off + s->size`. Сумма двух чисел из чужого файла может переполниться и стать маленькой, а разность после проверки `off >= file_off` безопасна.\n\n> [!NOTE]\n> Многие современные программы собраны с ASLR: Windows загружает их каждый раз по новому адресу. Адреса в отладчике и в дизассемблере тогда отличаются на одну и ту же разницу, а RVA совпадают. Наш `lock.exe` собран старым gcc без перемещений и всегда лежит с `0x400000`.\n\n## Импорт\n\nПрограмма не содержит кода `puts` или `CreateFile`: он в DLL. Список нужных функций лежит в таблице импорта:\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n$ objdump -p lock.exe\n        DLL Name: KERNEL32.dll\n        vma:  Hint/Ord Member-Name Bound-To\n        8200      207  DeleteCriticalSection\n        8218      236  EnterCriticalSection\n        8230      279  ExitProcess\n        ...\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nИмпорт часто рассказывает о программе больше, чем строки. `CreateFile` с именем `COM3` — обмен по последовательному порту, `RegOpenKeyEx` — настройки в реестре, `connect` и `send` — сеть. Если же импорт почти пуст, а энтропия секций близка к 8, программа, вероятно, упакована и распакует себя при запуске.\n\n## Чужой заголовок — недоверенный ввод\n\nПрограмма, которая разбирает файл, читает числа, написанные неизвестно кем. `e_lfanew` может указывать за конец файла, число секций — равняться 65535. Поэтому каждое чтение проверяет границы, а число собирают из байтов, а не приводят указатель к `struct`: так нет проблем ни с выравниванием, ни с заполнителями, ни с порядком байтов.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\n/* Reads a 32-bit little-endian number. Returns 0 when it does not fit in the file. */\nstatic int read_u32(const unsigned char *file, unsigned size, unsigned off, unsigned *out)\n{\n    if (size < 4 || off > size - 4)\n        return 0;\n    *out = file[off] | (unsigned)file[off + 1] << 8 |\n           (unsigned)file[off + 2] << 16 | (unsigned)file[off + 3] << 24;\n    return 1;\n}\n\nint main(void)\n{\n    static const unsigned char file[] = { 0x80, 0x00, 0x00, 0x00, 'P', 'E', 0, 0 };\n    unsigned offsets[] = { 0, 4, 5, 0xFFFFFFFF }, v;\n\n    for (int i = 0; i < 4; i++) {\n        if (read_u32(file, sizeof file, offsets[i], &v))\n            printf(\"offset %u: 0x%08X\\n\", offsets[i], v);\n        else\n            printf(\"offset %u: outside the file\\n\", offsets[i]);\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n> [!EMBEDDED]\n> Файл `.elf` от компилятора для микроконтроллера устроен по тому же принципу: заголовок, таблица секций, у каждой адрес и место в файле. Смотрят его теми же командами `arm-none-eabi-objdump -h` и `-d`. А в «сыром» `.bin` заголовков нет: адрес загрузки надо знать из даташита или вычислить по таблице векторов ([таблица векторов Cortex-M](#/l/emb-7-1)).\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "По какому смещению в файле PE лежит число, указывающее на заголовок `PE\\0\\0`?",
+       "code": "",
+       "options": [],
+       "answers": [
+        "0x3C"
+       ],
+       "explain": ""
+      },
+      {
+       "q": "Секция `.rdata`: VA `0x405000`, смещение в файле `0x3400`. Какой виртуальный адрес у байта со смещением `0x3473`?",
+       "code": "",
+       "options": [],
+       "answers": [
+        "0x405073"
+       ],
+       "explain": ""
+      },
+      {
+       "q": "Почему у `.bss` нет места в файле?",
+       "code": "",
+       "options": [
+        {
+         "text": "там одни нули: достаточно записать размер, память обнулит загрузчик",
+         "ok": true
+        },
+        {
+         "text": "туда нельзя писать",
+         "ok": false
+        },
+        {
+         "text": "эта секция есть только в Linux",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Отладчик показывает адрес команды `0x401497`, а `xxd` — смещения. Что нужно, чтобы найти команду в файле?",
+       "code": "",
+       "options": [
+        {
+         "text": "таблица секций: VA и смещение секции `.text`",
+         "ok": true
+        },
+        {
+         "text": "только размер файла",
+         "ok": false
+        },
+        {
+         "text": "таблица импорта",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему поле имени секции нельзя печатать через `%s`?",
+       "code": "",
+       "options": [
+        {
+         "text": "у имени из 8 символов нет нуля в конце",
+         "ok": true
+        },
+        {
+         "text": "в нём могут быть заглавные буквы",
+         "ok": false
+        },
+        {
+         "text": "оно записано старшим байтом вперёд",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "rev-ex-1-3",
+     "title": "Упражнение R1-3. Адрес и смещение",
+     "text": "Программа получает таблицу секций и запросы. Первая строка — ImageBase (шестнадцатеричный) и число секций `n` (до 16). Затем `n` строк: имя, RVA, размер в памяти, смещение в файле, размер в файле — все числа шестнадцатеричные. Затем запросы до конца входа:\n\n- `va X` — напечатать `<имя> file 0x…`. Если адрес в секции есть, а в файле этого байта нет (он за размером в файле), — `<имя> not in file`;\n- `file X` — напечатать `<имя> va 0x…`. Байт за размером в памяти — это выравнивание секции, а не её содержимое.\n\nЕсли адрес ни в одну секцию не попал — `no section`. Числа печатайте форматом `0x%X`. Адрес меньше ImageBase — тоже `no section`.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\nstruct section {\n    char name[9];\n    unsigned rva, vsize, off, fsize;\n};\n\nint main(void)\n{\n    struct section s[16];\n    unsigned base, n, x;\n    char cmd[8];\n\n    if (scanf(\"%x %u\", &base, &n) != 2 || n > 16)\n        return 1;\n    for (unsigned i = 0; i < n; i++) {\n        if (scanf(\"%8s %x %x %x %x\", s[i].name, &s[i].rva, &s[i].vsize, &s[i].off, &s[i].fsize) != 5)\n            return 1;\n    }\n    while (scanf(\"%7s %x\", cmd, &x) == 2) {\n        /* TODO: find the section and convert the address */\n        printf(\"no section\\n\");\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\nstruct section {\n    char name[9];\n    unsigned rva, vsize, off, fsize;\n};\n\nstatic void from_va(const struct section *s, unsigned n, unsigned base, unsigned va)\n{\n    for (unsigned i = 0; va >= base && i < n; i++) {\n        unsigned rva = va - base;\n        if (rva >= s[i].rva && rva - s[i].rva < s[i].vsize) {\n            unsigned delta = rva - s[i].rva;\n            if (delta < s[i].fsize)\n                printf(\"%s file 0x%X\\n\", s[i].name, s[i].off + delta);\n            else\n                printf(\"%s not in file\\n\", s[i].name);\n            return;\n        }\n    }\n    printf(\"no section\\n\");\n}\n\nstatic void from_file(const struct section *s, unsigned n, unsigned base, unsigned off)\n{\n    for (unsigned i = 0; i < n; i++) {\n        unsigned delta = off - s[i].off;\n        if (off >= s[i].off && delta < s[i].fsize && delta < s[i].vsize) {\n            printf(\"%s va 0x%X\\n\", s[i].name, base + s[i].rva + delta);\n            return;\n        }\n    }\n    printf(\"no section\\n\");\n}\n\nint main(void)\n{\n    struct section s[16];\n    unsigned base, n, x;\n    char cmd[8];\n\n    if (scanf(\"%x %u\", &base, &n) != 2 || n > 16)\n        return 1;\n    for (unsigned i = 0; i < n; i++) {\n        if (scanf(\"%8s %x %x %x %x\", s[i].name, &s[i].rva, &s[i].vsize, &s[i].off, &s[i].fsize) != 5)\n            return 1;\n    }\n    while (scanf(\"%7s %x\", cmd, &x) == 2) {\n        if (strcmp(cmd, \"va\") == 0)\n            from_va(s, n, base, x);\n        else\n            from_file(s, n, base, x);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "400000 4\n.text 1000 2c04 400 2e00\n.data 4000 1c 3200 200\n.rdata 5000 2f0 3400 400\n.bss 7000 70 0 0\nfile 3464\nva 405073\nva 4014cc\nva 407010\nfile 100\n",
+       "args": [],
+       "argv0": "",
+       "stdout": ".rdata va 0x405064\n.rdata file 0x3473\n.text file 0x8CC\n.bss not in file\nno section\n"
+      },
+      {
+       "stdin": "400000 2\n.text 1000 2c04 400 2e00\n.data 4000 1c 3200 200\nfile 3003\nfile 3004\nfile 3200\nva 403c04\nva 403c03\nva 1000\nva 404000\n",
+       "args": [],
+       "argv0": "",
+       "stdout": ".text va 0x403C03\nno section\n.data va 0x404000\nno section\n.text file 0x3003\nno section\n.data file 0x3200\n"
+      },
+      {
+       "stdin": "10000000 1\n.data 2000 3000 600 200\nva 100021ff\nva 10002200\nva 10004fff\nva 10005000\nfile 7ff\nfile 800\n",
+       "args": [],
+       "argv0": "",
+       "stdout": ".data file 0x7FF\n.data not in file\n.data not in file\nno section\n.data va 0x100021FF\nno section\n"
+      }
+     ],
+     "hints": [
+      "Сначала проверьте, что адрес не меньше начала секции, потом сравните **разность** с размером. У `va` две проверки: размер в памяти решает, наша ли секция, а размер в файле — есть ли этот байт на диске."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "rev-ex-1-4",
+     "title": "Упражнение R1-4. Разбор заголовка PE",
+     "text": "Прочитайте начало программы Windows и напечатайте процессор и таблицу секций. Вход — байты файла (шестнадцатеричные), не больше 512. Раскладка:\n\n- `0`: `MZ`; `0x3C`: 32-битное смещение заголовка PE (обозначим его `p`);\n- `p`: `PE\\0\\0`; `p+4`: процессор, 16 битов (`0x14C` — `x86`, `0x8664` — `x64`, другое — `machine 0x…`);\n- `p+6`: число секций, 16 битов; `p+20`: размер optional header, 16 битов;\n- таблица секций начинается с `p + 24 + размер optional header`, запись — 40 байтов: имя (8 байтов), `+8` размер в памяти, `+12` RVA, `+16` размер в файле, `+20` смещение в файле (по 32 бита).\n\nВывод: процессор, затем для каждой секции `имя rva 0x… size 0x… file 0x…` (size — размер в памяти). Ошибки: нет `MZ` — `not an exe`; нет `PE\\0\\0` или его место за концом файла — `not a PE`; запись секции не помещается в файл — `truncated` и конец.\n\nВ тестах файлы укорочены: optional header маленький, а заголовок PE стоит сразу за `0x40`.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_SIZE 512\n\nstatic unsigned char file[MAX_SIZE];\nstatic unsigned size;\n\nint main(void)\n{\n    unsigned v;\n\n    while (size < MAX_SIZE && scanf(\"%x\", &v) == 1)\n        file[size++] = (unsigned char)v;\n    if (file[0] != 'M' || file[1] != 'Z') {\n        printf(\"not an exe\\n\");\n        return 0;\n    }\n    /* TODO: find the PE header, print the machine and the sections */\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n#define MAX_SIZE 512\n\nstatic unsigned char file[MAX_SIZE];\nstatic unsigned size;\n\n/* Is there room for count bytes at off? */\nstatic int fits(unsigned off, unsigned count)\n{\n    return count <= size && off <= size - count;\n}\n\nstatic unsigned u16(unsigned off)\n{\n    return file[off] | (unsigned)file[off + 1] << 8;\n}\n\nstatic unsigned u32(unsigned off)\n{\n    return u16(off) | u16(off + 2) << 16;\n}\n\nint main(void)\n{\n    unsigned v;\n\n    while (size < MAX_SIZE && scanf(\"%x\", &v) == 1)\n        file[size++] = (unsigned char)v;\n    if (!fits(0, 2) || file[0] != 'M' || file[1] != 'Z') {\n        printf(\"not an exe\\n\");\n        return 0;\n    }\n    unsigned pe = fits(0x3C, 4) ? u32(0x3C) : MAX_SIZE;\n    if (!fits(pe, 24) || memcmp(&file[pe], \"PE\\0\\0\", 4) != 0) {\n        printf(\"not a PE\\n\");\n        return 0;\n    }\n    unsigned machine = u16(pe + 4), count = u16(pe + 6);\n    if (machine == 0x14C)\n        printf(\"x86\\n\");\n    else if (machine == 0x8664)\n        printf(\"x64\\n\");\n    else\n        printf(\"machine 0x%X\\n\", machine);\n\n    unsigned entry = pe + 24 + u16(pe + 20);\n    for (unsigned i = 0; i < count; i++, entry += 40) {\n        if (!fits(entry, 40)) {\n            printf(\"truncated\\n\");\n            break;\n        }\n        printf(\"%.8s rva 0x%X size 0x%X file 0x%X\\n\", (const char *)&file[entry],\n               u32(entry + 12), u32(entry + 8), u32(entry + 20));\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "4d 5a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 40 00 00 00 50 45 00 00 4c 01 02 00 00 00 00 00 00 00 00 00 00 00 00 00 04 00 07 01 0b 01 02 1c 2e 74 65 78 74 00 00 00 04 2c 00 00 00 10 00 00 00 2e 00 00 00 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 60 00 50 60 2e 65 68 5f 66 72 61 6d c4 09 00 00 00 60 00 00 00 0a 00 00 00 38 00 00 00 00 00 00 00 00 00 00 00 00 00 00 40 00 30 40\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "x86\n.text rva 0x1000 size 0x2C04 file 0x400\n.eh_fram rva 0x6000 size 0x9C4 file 0x3800\n"
+      },
+      {
+       "stdin": "4d 5a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 40 00 00 00 50 45 00 00 64 86 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 22 00 2e 64 61 74 61 00 00 00 10 00 00 00 00 30 00 00 00 02 00 00 00 1a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 40 00 00 c0 2e 62 73 73\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "x64\n.data rva 0x3000 size 0x10 file 0x1A00\ntruncated\n"
+      },
+      {
+       "stdin": "4d 5a 90 00\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "not a PE\n"
+      },
+      {
+       "stdin": "7f 45 4c 46 01\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "not an exe\n"
+      },
+      {
+       "stdin": "4d 5a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 f0 ff ff ff 50 45 00 00\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "not a PE\n"
+      }
+     ],
+     "hints": [
+      "Напишите `fits(off, count)`: помещается ли `count` байтов с места `off`. Сравнивайте `off <= size - count`, а не `off + count <= size`: у `0xFFFFFFF0` сумма переполнится. Имя секции печатайте через `%.8s`."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "rev-1-3": {
+   "id": "rev-1-3",
+   "title": "От машинного кода к Си",
+   "summary": "Как прочитать функцию без исходника — границы функции, пролог и кадр, аргументы [ebp+8] и локальные [ebp-4]; цикл и if по переходам назад и вперёд; порядок восстановления в четыре прохода и проверка результата; линейный дизассемблер и относительные переходы.",
+   "sources": "Юричев Д. «Reverse Engineering для начинающих» (2020), разделы «Пролог и эпилог функций», «Доступ к переданным аргументам», «Условные переходы», «Циклы»; Касперски К., Язев Ю. «Фундаментальные основы хакерства» (2023), главы об условных операторах и циклах в двоичном коде; Dang B. и др. «Practical Reverse Engineering» (2014), гл. 1 «x86 and x64» (Walk-Through); Andriesse D. «Practical Binary Analysis» (2019), гл. 6 (Static Disassembly)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nВ треке «Ассемблер» мы шли от Си к командам: [выражения](#/l/asm-2-1), [функции](#/l/asm-2-2), [управление](#/l/asm-2-3). Теперь обратная дорога. Она труднее: компилятор выбросил имена, типы и комментарии. Но он работает по шаблонам, и шаблоны узнаются.\n\n## Подопытная функция\n\nВот функция, собранная gcc 6.3 с `-O0`. Имён нет, есть только адрес начала. Левые колонки с адресом и байтами оставлены: они понадобятся.\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\n401489: 55                    push   ebp\n40148a: 89 e5                 mov    ebp,esp\n40148c: 83 ec 10              sub    esp,0x10\n40148f: c7 45 f8 00 00 00 00  mov    DWORD PTR [ebp-0x8],0x0\n401496: c7 45 fc 00 00 00 00  mov    DWORD PTR [ebp-0x4],0x0\n40149d: eb 31                 jmp    4014d0\n40149f: 8b 45 fc              mov    eax,DWORD PTR [ebp-0x4]\n4014a2: 8d 14 c5 00 00 00 00  lea    edx,[eax*8+0x0]\n4014a9: 8b 45 08              mov    eax,DWORD PTR [ebp+0x8]\n4014ac: 01 d0                 add    eax,edx\n4014ae: 8b 10                 mov    edx,DWORD PTR [eax]\n4014b0: 8b 45 fc              mov    eax,DWORD PTR [ebp-0x4]\n4014b3: 8d 0c c5 00 00 00 00  lea    ecx,[eax*8+0x0]\n4014ba: 8b 45 08              mov    eax,DWORD PTR [ebp+0x8]\n4014bd: 01 c8                 add    eax,ecx\n4014bf: 0f b7 40 04           movzx  eax,WORD PTR [eax+0x4]\n4014c3: 98                    cwde\n4014c4: 39 c2                 cmp    edx,eax\n4014c6: 7e 04                 jle    4014cc\n4014c8: 83 45 f8 01           add    DWORD PTR [ebp-0x8],0x1\n4014cc: 83 45 fc 01           add    DWORD PTR [ebp-0x4],0x1\n4014d0: 8b 45 fc              mov    eax,DWORD PTR [ebp-0x4]\n4014d3: 3b 45 0c              cmp    eax,DWORD PTR [ebp+0xc]\n4014d6: 7c c7                 jl     40149f\n4014d8: 8b 45 f8              mov    eax,DWORD PTR [ebp-0x8]\n4014db: c9                    leave\n4014dc: c3                    ret\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\nНе читайте её строка за строкой сверху вниз: утонете. Идите **проходами**.\n\n## Проход 1: кадр\n\n`push ebp` / `mov ebp,esp` — пролог, `leave` / `ret` — эпилог. Это границы функции. Между ними выпишите все обращения через `ebp`:\n\n| Обращение | Что это | Рабочее имя |\n|---|---|---|\n| `[ebp+0x8]` | первый аргумент | `arg1` |\n| `[ebp+0xc]` | второй аргумент | `arg2` |\n| `[ebp-0x4]` | локальная переменная | `v4` |\n| `[ebp-0x8]` | локальная переменная | `v8` |\n\n`[ebp+0]` — сохранённый `ebp`, `[ebp+4]` — адрес возврата, поэтому аргументы начинаются с `+8`. Возвращаемое значение — то, что лежит в `eax` перед выходом: здесь `v8`.\n\n## Проход 2: переходы\n\nТеперь смотрим только на переходы:\n\n- `jmp 4014d0` вперёд, к проверке; `jl 40149f` **назад** — это цикл. Условие в конце, вход прыжком на него — почерк `for` и `while` у gcc без оптимизации;\n- `jle 4014cc` **вперёд** через одну команду — это `if` без `else`.\n\nУсловие в коде **обратное** исходному: `jle` *перепрыгивает* тело, если «меньше или равно», значит, в исходнике стояло «больше».\n\n"
+    },
+    {
+     "type": "md",
+     "text": "```text\nv8 = 0; v4 = 0;\nwhile (v4 < arg2) {\n    if (??? > ???)\n        v8++;\n    v4++;\n}\nreturn v8;\n```"
+    },
+    {
+     "type": "md",
+     "text": "\n\n`v4` растёт на единицу и сравнивается с `arg2`: это счётчик `i` и длина `n`. `v8` — счётчик найденного.\n\n## Проход 3: данные\n\nОсталось понять, что сравнивается. `arg1 + i*8` — адрес, значит, `arg1` — указатель на элементы **по 8 байтов**. Из элемента читают:\n\n- `[eax]` — `DWORD`, 4 байта по смещению 0;\n- `[eax+4]` — `WORD`, 2 байта по смещению 4; `cwde` расширяет со знаком, значит, тип `short`.\n\nДва поля разного размера внутри элемента — не массив, а **структура**. Использовано 6 байтов из 8; о последних двух функция ничего не сообщает: там может быть поле, которое она не читает, или заполнитель.\n\nЗнак виден и по переходам: `jl`, `jle`, `jg`, `jge` — сравнение **со знаком**, `jb`, `jbe`, `ja`, `jae` — **без знака**. Это надёжная подсказка о типе.\n\n## Проход 4: имена и проверка\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nstruct item {\n    int f0;\n    short f4;\n    char unknown[2];      /* never read by the function */\n};\n\n/* Counts elements with f0 > f4. */\nstatic int count_over(const struct item *a, int n)\n{\n    int count = 0;\n    for (int i = 0; i < n; i++) {\n        if (a[i].f0 > a[i].f4)\n            count++;\n    }\n    return count;\n}\n\nint main(void)\n{\n    struct item data[] = { { 620, 500, \"\" }, { -40, 300, \"\" }, { 300, 300, \"\" }, { 0, -1, \"\" } };\n    printf(\"size %u, over %d\\n\", (unsigned)sizeof data[0], count_over(data, 4));\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nА вот что было в исходнике. Сравните:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "struct axis { int pos; short limit; char id; };\n\nint over(struct axis *a, int n)\n{\n    int i, count = 0;\n    for (i = 0; i < n; i++) {\n        if (a[i].pos > a[i].limit)\n            count++;\n    }\n    return count;\n}\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nЛогика восстановлена точно, а слова `pos` и `limit` — нет: их в файле не было. Было и третье поле `id`, которое эта функция не трогает. Имена даёт **контекст**: кто вызывает функцию, что печатается рядом, какие значения бывают в данных.\n\nПроверка восстановленного кода — не «похоже», а сравнение:\n\n1. скомпилировать своё тем же компилятором с тем же ключом и сравнить листинги;\n2. подать обеим функциям одинаковые входы, в том числе граничные (равенство, ноль, минус), и сравнить ответы.\n\n> [!TIP]\n> Декомпилятор (Ghidra, IDA) делает первые проходы сам и сразу показывает подобие Си. Имена там будут `param_1` и `iVar2`, а структура — `*(short *)(param_1 + 4 + iVar2 * 8)`. Чтобы проверить такой вывод и дать ему смысл, нужно ровно то умение, которое мы сейчас тренируем.\n\n## Как дизассемблер находит команды\n\nКоманды x86 разной длины: `55` — один байт, `c7 45 f8 00 00 00 00` — семь. **Линейный** дизассемблер, как `objdump`, идёт подряд: разобрал команду, прибавил её длину, взялся за следующую. Если между функциями лежат данные, он честно «разберёт» и их, получит бессмыслицу и может собьётся на несколько команд. **Рекурсивный** (Ghidra, IDA) идёт по переходам и вызовам и данные обычно обходит, зато может не найти функцию, которую вызывают только по указателю.\n\nПереходы хранят не адрес, а **расстояние от конца команды**. Проверим `7e 04` по адресу `4014c6`: длина 2, конец — `4014c8`, плюс 4 — `4014cc`. А `7c c7` по адресу `4014d6`: `c7` со знаком — это −57, `4014d8 − 57 = 40149f`. Назад — цикл.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n/* Target of a two-byte jump: the distance is signed and counts from the end. */\nstatic uint32_t target(uint32_t addr, uint8_t dist)\n{\n    return addr + 2u + (uint32_t)(int32_t)(int8_t)dist;\n}\n\nint main(void)\n{\n    printf(\"%x\\n\", (unsigned)target(0x4014c6, 0x04));\n    printf(\"%x\\n\", (unsigned)target(0x4014d6, 0xc7));\n    printf(\"%x\\n\", (unsigned)target(0x40149d, 0x31));\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "В функции с обычным прологом первый аргумент (32-битный cdecl) — это",
+       "code": "",
+       "options": [
+        {
+         "text": "[ebp+8]",
+         "ok": true
+        },
+        {
+         "text": "[ebp+4]",
+         "ok": false
+        },
+        {
+         "text": "[ebp-4]",
+         "ok": false
+        },
+        {
+         "text": "[ebp]",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "После `cmp eax,5` стоит `jne`, который перепрыгивает тело. Какое условие было в `if`?",
+       "code": "",
+       "options": [
+        {
+         "text": "x == 5",
+         "ok": true
+        },
+        {
+         "text": "x != 5",
+         "ok": false
+        },
+        {
+         "text": "x > 5",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "В коде условный переход на меньший адрес. Скорее всего, это",
+       "code": "",
+       "options": [
+        {
+         "text": "цикл",
+         "ok": true
+        },
+        {
+         "text": "if без else",
+         "ok": false
+        },
+        {
+         "text": "возврат из функции",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "После сравнения стоит `ja`. Что это говорит о переменных?",
+       "code": "",
+       "options": [
+        {
+         "text": "сравнение без знака: типы `unsigned` или адреса",
+         "ok": true
+        },
+        {
+         "text": "это числа с плавающей точкой",
+         "ok": false
+        },
+        {
+         "text": "сравнение со знаком",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Команда `eb 10` лежит по адресу `401000`. Куда она переходит? (шестнадцатеричное число без 0x)",
+       "code": "",
+       "options": [],
+       "answers": [
+        "401012"
+       ],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "rev-ex-1-5",
+     "title": "Упражнение R1-5. Восстановите функцию",
+     "text": "Функция `f` собрана gcc 6.3 с `-O0`. Восстановите её на Си: сигнатуру вы видите в заготовке, поведение должно совпадать на всех входах.\n\n```text\n 0: push   ebp\n 1: mov    ebp,esp\n 3: sub    esp,0x10\n 6: mov    DWORD PTR [ebp-0x4],0x0\n d: mov    DWORD PTR [ebp-0x8],0x0\n14: jmp    4c\n16: mov    eax,DWORD PTR [ebp-0x8]\n19: lea    edx,[eax*4+0x0]\n20: mov    eax,DWORD PTR [ebp+0x8]\n23: add    eax,edx\n25: mov    eax,DWORD PTR [eax]\n27: and    eax,0x1\n2a: test   eax,eax\n2c: je     44\n2e: mov    eax,DWORD PTR [ebp-0x8]\n31: lea    edx,[eax*4+0x0]\n38: mov    eax,DWORD PTR [ebp+0x8]\n3b: add    eax,edx\n3d: mov    eax,DWORD PTR [eax]\n3f: add    DWORD PTR [ebp-0x4],eax\n42: jmp    48\n44: sub    DWORD PTR [ebp-0x4],0x1\n48: add    DWORD PTR [ebp-0x8],0x1\n4c: mov    eax,DWORD PTR [ebp-0x8]\n4f: cmp    eax,DWORD PTR [ebp+0xc]\n52: jl     16\n54: mov    eax,DWORD PTR [ebp-0x4]\n57: leave\n58: ret\n```\n\nПрограмма читает число элементов и элементы и печатает результат `f`.",
+     "starter": "#include <stdio.h>\n\n/* TODO: restore the function from the listing */\nstatic int f(const int *a, int n)\n{\n    (void)a;\n    return n;\n}\n\nint main(void)\n{\n    int a[32], n;\n\n    while (scanf(\"%d\", &n) == 1 && n >= 0 && n <= 32) {\n        for (int i = 0; i < n; i++) {\n            if (scanf(\"%d\", &a[i]) != 1)\n                return 1;\n        }\n        printf(\"%d\\n\", f(a, n));\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\n/* Sums odd elements; every even element subtracts one. */\nstatic int f(const int *a, int n)\n{\n    int s = 0;\n    for (int i = 0; i < n; i++) {\n        if (a[i] & 1)\n            s += a[i];\n        else\n            s -= 1;\n    }\n    return s;\n}\n\nint main(void)\n{\n    int a[32], n;\n\n    while (scanf(\"%d\", &n) == 1 && n >= 0 && n <= 32) {\n        for (int i = 0; i < n; i++) {\n            if (scanf(\"%d\", &a[i]) != 1)\n                return 1;\n        }\n        printf(\"%d\\n\", f(a, n));\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "5 1 2 3 4 5\n1 7\n1 8\n0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "7\n7\n-1\n0\n"
+      },
+      {
+       "stdin": "4 -1 -2 -3 0\n6 100 101 200 201 300 301\n3 -7 7 -8\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "-6\n600\n-1\n"
+      }
+     ],
+     "hints": [
+      "Два перехода вперёд: `je 44` пропускает первую ветку, `jmp 48` — вторую. Это `if` с `else`. `and eax,1` проверяет младший бит, и у отрицательных нечётных чисел он тоже равен 1."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "rev-ex-1-6",
+     "title": "Упражнение R1-6. Маленький дизассемблер",
+     "text": "Напишите линейный дизассемблер для нескольких команд x86. Вход: адрес первого байта и байты кода, все числа шестнадцатеричные. Команды:\n\n| Байты | Печатать |\n|---|---|\n| `55` | `push ebp` |\n| `89 e5` | `mov ebp,esp` |\n| `c9` | `leave` |\n| `c3` | `ret` |\n| `90` | `nop` |\n| `eb d8` | `jmp АДРЕС` (расстояние — 1 байт со знаком) |\n| `74 d8`, `75 d8`, `7c d8`, `7e d8` | `je`, `jne`, `jl`, `jle` и адрес |\n| `e8 d32` | `call АДРЕС` (расстояние — 4 байта, младший первым) |\n\nВсё остальное, в том числе команда, которой не хватило байтов, — `db 0x..` на один байт, и разбор идёт со следующего.\n\nФормат строки: `%x: ` и текст, адрес перехода — тоже `%x`. Расстояние отсчитывается от **конца** команды.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n\nint main(void)\n{\n    static uint8_t code[128];\n    unsigned base, v, size = 0, pos = 0;\n\n    if (scanf(\"%x\", &base) != 1)\n        return 1;\n    while (size < sizeof code && scanf(\"%x\", &v) == 1)\n        code[size++] = (uint8_t)v;\n\n    while (pos < size) {\n        printf(\"%x: \", base + pos);\n        if (code[pos] == 0x55) {\n            printf(\"push ebp\\n\");\n            pos += 1;\n        } else {\n            /* TODO: other instructions */\n            printf(\"db 0x%02x\\n\", (unsigned)code[pos]);\n            pos += 1;\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n\nstatic uint8_t code[128];\nstatic unsigned size;\n\n/* Name of a two-byte jump, or a null pointer. */\nstatic const char *short_jump(uint8_t op)\n{\n    switch (op) {\n    case 0xEB: return \"jmp\";\n    case 0x74: return \"je\";\n    case 0x75: return \"jne\";\n    case 0x7C: return \"jl\";\n    case 0x7E: return \"jle\";\n    default:   return NULL;\n    }\n}\n\n/* Prints one instruction at pos and returns its length. */\nstatic unsigned decode(unsigned pos, unsigned addr)\n{\n    unsigned left = size - pos;\n    uint8_t op = code[pos];\n\n    switch (op) {\n    case 0x55: printf(\"push ebp\\n\"); return 1;\n    case 0xC9: printf(\"leave\\n\");    return 1;\n    case 0xC3: printf(\"ret\\n\");      return 1;\n    case 0x90: printf(\"nop\\n\");      return 1;\n    default: break;\n    }\n    if (op == 0x89 && left >= 2 && code[pos + 1] == 0xE5) {\n        printf(\"mov ebp,esp\\n\");\n        return 2;\n    }\n    if (short_jump(op) != NULL && left >= 2) {\n        int dist = (int8_t)code[pos + 1];\n        printf(\"%s %x\\n\", short_jump(op), addr + 2u + (unsigned)dist);\n        return 2;\n    }\n    if (op == 0xE8 && left >= 5) {\n        unsigned dist = code[pos + 1] | (unsigned)code[pos + 2] << 8 |\n                        (unsigned)code[pos + 3] << 16 | (unsigned)code[pos + 4] << 24;\n        printf(\"call %x\\n\", addr + 5u + dist);\n        return 5;\n    }\n    printf(\"db 0x%02x\\n\", (unsigned)op);\n    return 1;\n}\n\nint main(void)\n{\n    unsigned base, v, pos = 0;\n\n    if (scanf(\"%x\", &base) != 1)\n        return 1;\n    while (size < sizeof code && scanf(\"%x\", &v) == 1)\n        code[size++] = (uint8_t)v;\n\n    while (pos < size) {\n        printf(\"%x: \", base + pos);\n        pos += decode(pos, base + pos);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "401460 55 89 e5 eb 1e 75 d8 c9 c3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "401460: push ebp\n401461: mov ebp,esp\n401463: jmp 401483\n401465: jne 40143f\n401467: leave\n401468: ret\n"
+      },
+      {
+       "stdin": "4014c5 e8 96 ff ff ff 85 c0 74 0e 90 90 e8 e6 25 00 00\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "4014c5: call 401460\n4014ca: db 0x85\n4014cb: db 0xc0\n4014cc: je 4014dc\n4014ce: nop\n4014cf: nop\n4014d0: call 403abb\n"
+      },
+      {
+       "stdin": "1000 7e fe 7c 7f 89 e5 89 c1 eb\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "1000: jle 1000\n1002: jl 1083\n1004: mov ebp,esp\n1006: db 0x89\n1007: db 0xc1\n1008: db 0xeb\n"
+      },
+      {
+       "stdin": "2000 c3 e8 01 00 00\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "2000: ret\n2001: db 0xe8\n2002: db 0x01\n2003: db 0x00\n2004: db 0x00\n"
+      }
+     ],
+     "hints": [
+      "Байт расстояния приведите к `int8_t`: `0xd8` — это −40. Для `e8` соберите 32-битное беззнаковое число и сложите с адресом: переполнение беззнаковой суммы само даст переход назад. Перед чтением второго байта проверьте, что он есть."
+     ],
+     "files": {},
+     "rules": []
     }
    ],
    "files": {}
