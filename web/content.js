@@ -454,6 +454,17 @@ window.COURSE_DATA = {
        "des-3-4",
        "des-3-5"
       ]
+     },
+     {
+      "title": "Часть 4. Безопасный код по CERT C",
+      "description": "Стандарт SEI CERT C: граница доверия и белые списки, заворот и переполнение целых, строки и буферы, время жизни памяти, строки формата, разбор чисел и проверка ошибок библиотеки. Задачи — найти дыру и закрыть.",
+      "lessons": [
+       "des-4-1",
+       "des-4-2",
+       "des-4-3",
+       "des-4-4",
+       "des-4-5"
+      ]
      }
     ]
    },
@@ -48571,6 +48582,1054 @@ window.COURSE_DATA = {
    ],
    "files": {}
   },
+  "des-4-1": {
+   "id": "des-4-1",
+   "title": "CERT C и граница доверия",
+   "summary": "Что такое стандарт CERT C, как читать номер правила и оценку риска, чем правило отличается от рекомендации и чем CERT C отличается от MISRA. Граница доверия — данные извне проверяются один раз, на входе, по белому списку, с отказом по умолчанию. Предупреждения компилятора и проверки машины как первая линия.",
+   "sources": "SEI CERT C Coding Standard, редакция на cmu-sei.github.io (раздел «Rules», оценка риска); CERT C Programming Language Secure Coding Standard, черновик SEI (2008), «00. Introduction» (Identifiers, Priority and Levels, Rules Versus Recommendations); Seacord «Effective C», 2nd ed. (2025), «Introduction» (The CERT C Coding Standard, CWE), гл. 11 (Compiler Settings and Flags, Static Analysis)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nПрограмма на Си делает ровно то, что написано, — и ничего не проверяет за программиста. Если в буфер на 8 байт скопировать 14, лишние 6 лягут на соседние переменные; если длину пакета вычесть из меньшего числа, получится четыре миллиарда. В обычной работе этого не видно: на «нормальных» данных программа работает годами. **Уязвимость** — это такая ошибка, которую можно вызвать нарочно, подобрав входные данные.\n\nЭта часть — о том, как такие ошибки не допускать, по стандарту **SEI CERT C Coding Standard**. Его ведёт институт программной инженерии университета Карнеги — Меллон (SEI CMU) с 2006 года; главный автор — Роберт Сикорд, автор «Effective C», по которой написаны многие уроки курса. Часть темы уже была в основном курсе: [Безопасные вычисления с целыми](#/l/safe-integers) и [Неопределённое поведение](#/l/undefined-behavior). Здесь — систематически, правило за правилом, и с задачами вида «найди дыру и закрой».\n\n## Как устроен стандарт\n\nПравила сгруппированы по темам, у каждой темы — трёхбуквенный код:\n\n| Код | Тема | Урок части |\n|---|---|---|\n| INT | целые числа | [Целые: переполнение и преобразования](#/l/des-4-2) |\n| STR, ARR | строки и массивы | [Строки и массивы](#/l/des-4-3) |\n| MEM, EXP, DCL | память, выражения, объявления | [Память и указатели](#/l/des-4-4) |\n| FIO, ERR | ввод-вывод, ошибки библиотеки | [Ввод, форматы и ошибки](#/l/des-4-5) |\n| FLP | плавающая точка | трек Bits, [Округление](#/l/bits-4-2) |\n| PRE, ENV, SIG, CON, MSC | препроцессор, окружение, сигналы, потоки, прочее | — |\n\nНомер правила читается так: **INT30-C** — тема INT, номер 30, `-C` — язык Си (у стандарта для C++ — `-CPP`). Номера от 30 — **правила**: их нарушение прямо ведёт к ошибке, и проверить его можно. Номера до 30 — **рекомендации** (в старых редакциях они были с суффиксом `-A`): советы, которые снижают риск, но нарушение которых само по себе не ошибка. Правила — то, что проверяют при сертификации кода и что ловят анализаторы.\n\nУ каждого правила есть **оценка риска**: тяжесть последствий (низкая, средняя, высокая), вероятность (маловероятно, вероятно, весьма вероятно) и то, легко ли нарушение обнаружить и исправить автоматически (в прежних редакциях вместо этого стояла «цена исправления»). Из них считается приоритет и **уровень** L1–L3: L1 — исправлять в первую очередь. Например, INT32-C (переполнение знаковых) и FIO30-C (ввод в строке формата) — L1: тяжело и вероятно.\n\n> [!EMBEDDED]\n> С [MISRA C](#/l/emb-1-1) CERT C пересекается, но цели разные. MISRA ограничивает язык ради **предсказуемости** во встраиваемых и ответственных системах: запрещает или не советует целые конструкции (`malloc`, рекурсию, `goto`). CERT C разрешает весь язык, но требует, чтобы его использовали **без неопределённого поведения**, особенно на данных извне. Прошивка, которая принимает команды по сети, полевой шине или USB, нуждается в обоих взглядах: MISRA — для устройства кода, CERT — для разбора входящих кадров.\n\n## Граница доверия\n\n**Граница доверия** — место, где в программу входят данные, которые программа не создавала сама: стандартный ввод, файл, аргументы командной строки, сетевой пакет, кадр Modbus, переменная окружения. Всё, что пришло через неё, — **недоверенные данные**: их мог составить кто угодно, в том числе нарочно.\n\nПравило работы с ними — **проверить на входе, один раз, полностью**:\n\n1. Разобрать текст или байты в значения своих типов — функцией, которая сообщает об ошибке (`strtol`, а не `atoi`).\n2. Сверить каждое значение с **белым списком**: допустимые имена, диапазоны, длины. Всё, что не перечислено явно, — отказ. Чёрный список («запретим `..` и `/`») всегда что-нибудь пропускает.\n3. Дальше внутри программы работать уже с проверенными значениями и не перепроверять их на каждом шаге.\n\nПри сомнении — **отказ по умолчанию** (fail closed): не «примем, раз не смогли понять», а «отклоним, раз не смогли проверить».\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <errno.h>\n\n/* Белый список параметров: имя и допустимый диапазон. */\nstatic const struct param {\n    const char *name;\n    long min, max;\n} params[] = {\n    { \"speed\", 0, 3000 },\n    { \"accel\", 1, 500 },\n};\n\n/* Проверка на границе: 0 — команда принята, иначе текст причины отказа в *why. */\nstatic int check_set(const char *name, const char *text, long *value, const char **why)\n{\n    const struct param *p = NULL;\n    for (size_t i = 0; i < sizeof params / sizeof params[0]; i++)\n        if (strcmp(params[i].name, name) == 0)\n            p = &params[i];\n    if (p == NULL) {\n        *why = \"unknown parameter\";\n        return -1;\n    }\n    char *end;\n    errno = 0;\n    long v = strtol(text, &end, 10);\n    if (end == text || *end != '\\0') {\n        *why = \"not a number\";\n        return -1;\n    }\n    if (errno == ERANGE || v < p->min || v > p->max) {\n        *why = \"out of range\";\n        return -1;\n    }\n    *value = v;\n    return 0;\n}\n\nint main(void)\n{\n    const char *tests[][2] = {\n        { \"speed\", \"1500\" }, { \"speed\", \"1500abc\" }, { \"speed\", \"99999999999\" },\n        { \"speed\", \"-5\" }, { \"power\", \"10\" }, { \"accel\", \"\" },\n    };\n    for (size_t i = 0; i < sizeof tests / sizeof tests[0]; i++) {\n        long v;\n        const char *why;\n        if (check_set(tests[i][0], tests[i][1], &v, &why) == 0)\n            printf(\"SET %s %-12s ok, %s = %ld\\n\", tests[i][0], tests[i][1], tests[i][0], v);\n        else\n            printf(\"SET %s %-12s rejected: %s\\n\", tests[i][0], tests[i][1], why);\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n`atoi(\"1500abc\")` вернул бы 1500, а `atoi(\"99999999999\")` — неопределённое поведение: стандарт не говорит, что будет при переполнении. Подробно о разборе чисел — в уроке [Ввод, форматы и ошибки](#/l/des-4-5).\n\n## Первая линия: компилятор и анализ\n\nМногие нарушения CERT C видит компилятор, если попросить:\n\n| Ключ gcc | Что ловит |\n|---|---|\n| `-Wall -Wextra` | неинициализированные переменные, сравнение знаковых с беззнаковыми, неверные форматы `printf` |\n| `-Wformat=2` | строку формата не из литерала (FIO30-C) |\n| `-Wconversion` | неявные сужающие преобразования (INT31-C) |\n| `-fsanitize=address,undefined` | во время работы: выход за границы, чтение после `free`, переполнение знаковых (gcc с санитайзерами — не в MinGW этого учебника) |\n\nМашина учебника проверяет то же, что санитайзеры: выход за границы, чтение освобождённой памяти, переполнение `int`, деление на ноль. В примерах этой части её сообщения — главный инструмент: пример с уязвимостью останавливается на той строке, где gcc молча испортил бы память.\n\nНо ни компилятор, ни анализатор не знают, **какие данные допустимы**: что скорость не бывает больше 3000, а имя файла не содержит `..`. Это знает только программист — и записывает в проверке на границе.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Что означает `-C` в номере правила INT30-C?",
+       "code": "",
+       "options": [
+        {
+         "text": "правило стандарта для языка Си",
+         "ok": true
+        },
+        {
+         "text": "правило касается только констант",
+         "ok": false
+        },
+        {
+         "text": "правило из третьей редакции",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Чем правило CERT C отличается от рекомендации?",
+       "code": "",
+       "options": [
+        {
+         "text": "нарушение правила прямо ведёт к ошибке и его можно проверить; рекомендация лишь снижает риск",
+         "ok": true
+        },
+        {
+         "text": "рекомендации обязательны, правила — нет",
+         "ok": false
+        },
+        {
+         "text": "правила только для встраиваемых систем",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Какие данные считаются недоверенными?",
+       "code": "",
+       "options": [
+        {
+         "text": "всё, что пришло через границу программы: ввод, файлы, аргументы, сеть, переменные окружения",
+         "ok": true
+        },
+        {
+         "text": "только данные из сети",
+         "ok": false
+        },
+        {
+         "text": "только то, что ввёл человек с клавиатуры",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему белый список надёжнее чёрного?",
+       "code": "",
+       "options": [
+        {
+         "text": "он отказывает во всём, что не разрешено явно, а чёрный пропускает всё, о чём не подумали",
+         "ok": true
+        },
+        {
+         "text": "он работает быстрее",
+         "ok": false
+        },
+        {
+         "text": "чёрный список нельзя написать на Си",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что вернёт `atoi(\"1500abc\")`?",
+       "code": "",
+       "options": [],
+       "answers": [
+        "1500"
+       ],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-4-1",
+     "title": "Упражнение D4-1. Команды станка на границе",
+     "text": "Станок принимает по последовательному порту текстовые команды `SET <имя> <значение>`. Параметры и их диапазоны:\n\n| Имя | Диапазон |\n|---|---|\n| `speed` | 0…3000 |\n| `accel` | 1…500 |\n| `tool` | 1…12 |\n\nЗаготовка разбирает значение через `atoi` и ничего не проверяет. Перепишите проверку так, чтобы на каждую строку печаталось одно из:\n\n- `ok <имя>=<значение>`;\n- `reject: unknown parameter` — имени нет в таблице;\n- `reject: not a number` — значение пустое или после цифр есть что-то ещё (`15x`, `1 5`);\n- `reject: out of range` — число вне диапазона, в том числе слишком большое для `long`;\n- `reject: bad command` — строка не начинается с `SET` или в ней не три слова.\n\nСтроки — до 63 символов; лишние пробелы между словами допустимы.",
+     "starter": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void)\n{\n    char line[64];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        char cmd[16], name[16], value[32];\n        if (sscanf(line, \"%15s %15s %31s\", cmd, name, value) == 3)\n            printf(\"ok %s=%d\\n\", name, atoi(value));\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <errno.h>\n\nstatic const struct param {\n    const char *name;\n    long min, max;\n} params[] = {\n    { \"speed\", 0, 3000 },\n    { \"accel\", 1, 500 },\n    { \"tool\", 1, 12 },\n};\n\n/* Разбор одной строки; печатает результат. */\nstatic void handle(const char *line)\n{\n    char cmd[16], name[16], value[32], extra[2];\n    int n = sscanf(line, \"%15s %15s %31s %1s\", cmd, name, value, extra);\n    if (n != 3 || strcmp(cmd, \"SET\") != 0) {\n        printf(\"reject: bad command\\n\");\n        return;\n    }\n    const struct param *p = NULL;\n    for (size_t i = 0; i < sizeof params / sizeof params[0]; i++)\n        if (strcmp(params[i].name, name) == 0)\n            p = &params[i];\n    if (p == NULL) {\n        printf(\"reject: unknown parameter\\n\");\n        return;\n    }\n    char *end;\n    errno = 0;\n    long v = strtol(value, &end, 10);\n    if (end == value || *end != '\\0') {\n        printf(\"reject: not a number\\n\");\n        return;\n    }\n    if (errno == ERANGE || v < p->min || v > p->max) {\n        printf(\"reject: out of range\\n\");\n        return;\n    }\n    printf(\"ok %s=%ld\\n\", name, v);\n}\n\nint main(void)\n{\n    char line[64];\n\n    while (fgets(line, sizeof line, stdin) != NULL)\n        handle(line);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "SET speed 1500\nSET speed 1500abc\nSET speed 99999999999\nSET speed -1\nSET tool 12\nSET tool 13\nSET power 5\nGET speed 1\nSET accel\nSET  accel   250\nSET accel 2 5\nset speed 10\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "ok speed=1500\nreject: not a number\nreject: out of range\nreject: out of range\nok tool=12\nreject: out of range\nreject: unknown parameter\nreject: bad command\nreject: bad command\nok accel=250\nreject: bad command\nreject: bad command\n"
+      }
+     ],
+     "hints": [
+      "`strtol(value, &end, 10)`: `end == value` — цифр нет, `*end != '\\0'` — после числа мусор, `errno == ERANGE` — не помещается в `long`. Четвёртое слово ловит `%1s` в `sscanf`: если оно прочиталось, слов больше трёх."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "des-ex-4-2",
+     "title": "Упражнение D4-2. Имя файла по белому списку",
+     "text": "Программа сохраняет журнал в файл с именем, которое прислал пользователь. Заготовка проверяет имя **чёрным списком**: запрещает только `/`. Через неё проходят `..\\config.sys`, `C:boot.ini`, пустое имя и имя на 200 символов.\n\nНапишите проверку белым списком. Имя допустимо, только если:\n\n- длина от 5 до 32 символов;\n- состоит только из латинских букв, цифр, `_`, `-` и `.`;\n- не начинается с `.` и не содержит `..`;\n- оканчивается на `.log`.\n\nНа каждое имя из ввода (по одному на строке, до 255 символов) печатайте `accept <имя>` или `reject <имя>`. Перевод строки в конце имени — не часть имени.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\nstatic int name_ok(const char *s)\n{\n    return strchr(s, '/') == NULL;\n}\n\nint main(void)\n{\n    char line[256];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        line[strcspn(line, \"\\n\")] = '\\0';\n        printf(\"%s %s\\n\", name_ok(line) ? \"accept\" : \"reject\", line);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n/* Белый список символов: буквы, цифры, '_', '-', '.'. Без <ctype.h>: is* зависят от локали. */\nstatic int allowed(char c)\n{\n    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')\n        || c == '_' || c == '-' || c == '.';\n}\n\nstatic int name_ok(const char *s)\n{\n    size_t n = strlen(s);\n    if (n < 5 || n > 32)\n        return 0;\n    for (size_t i = 0; i < n; i++)\n        if (!allowed(s[i]))\n            return 0;\n    if (s[0] == '.' || strstr(s, \"..\") != NULL)\n        return 0;\n    return strcmp(s + n - 4, \".log\") == 0;\n}\n\nint main(void)\n{\n    char line[256];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        line[strcspn(line, \"\\n\")] = '\\0';\n        printf(\"%s %s\\n\", name_ok(line) ? \"accept\" : \"reject\", line);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "motor_2026-12.log\n..\\config.sys\nC:boot.ini\n.log\n.hidden.log\na..b.log\nreport.txt\nlog\nmotor log.log\nx.log\nabcdefghijklmnopqrstuvwxyz012.log\nabcdefghijklmnopqrstuvwxyz0123.log\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "accept motor_2026-12.log\nreject ..\\config.sys\nreject C:boot.ini\nreject .log\nreject .hidden.log\nreject a..b.log\nreject report.txt\nreject log\nreject motor log.log\naccept x.log\nreject abcdefghijklmnopqrstuvwxyz012.log\nreject abcdefghijklmnopqrstuvwxyz0123.log\n"
+      }
+     ],
+     "hints": [
+      "Проверяйте то, что **разрешено**: длину, каждый символ по списку, отсутствие `..`, окончание `.log` (`strcmp(s + n - 4, \".log\")` — только после проверки `n >= 5`). Всё прочее — отказ."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "des-4-2": {
+   "id": "des-4-2",
+   "title": "Целые — заворот, переполнение и преобразования",
+   "summary": "Правила INT30-C…INT34-C на примерах атак через поле длины. Заворот беззнаковых при вычитании и умножении размеров, потеря данных при преобразованиях между int, size_t и char, переполнение знаковых, деление на ноль и INT_MIN / -1, сдвиг на ширину типа. Проверка до операции.",
+   "sources": "SEI CERT C Coding Standard, Rule 04. Integers (INT30-C, INT31-C, INT32-C, INT33-C, INT34-C), Rule 07 (STR34-C); Seacord «Effective C», 2nd ed. (2025), гл. 3 «Arithmetic Types» (Integers, Arithmetic Conversion), гл. 4 (Arithmetic Operators, Bitwise Operators)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nПочти каждая уязвимость с памятью начинается с **числа**: длины, счётчика, индекса, размера. Число пришло извне, программа что-то из него вычла или на что-то умножила — и получила не то, что думала. Дальше этот размер уходит в `malloc` или `memcpy`, и ошибка в арифметике становится записью за границу буфера.\n\nОсновы — проверка переполнения до вычисления, `__builtin_add_overflow`, безопасный размер для `malloc` — были в уроке [Безопасные вычисления с целыми](#/l/safe-integers). Здесь — те же правила глазами атакующего: какое значение надо прислать, чтобы проверка не сработала.\n\n## INT30-C. Беззнаковые не должны заворачиваться\n\nБеззнаковая арифметика в Си определена «по модулю 2ⁿ»: `0u - 1` равно `UINT_MAX`. Это не неопределённое поведение, поэтому ни компилятор, ни машина не предупредят. Но для **размера** заворот почти всегда ошибка.\n\nТипичный пример — длина в заголовке пакета, которая включает сам заголовок:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdint.h>\n\n#define HEADER 4u\n\n/* Длина полезных данных из поля длины пакета (длина включает заголовок). */\nstatic uint32_t payload_naive(uint32_t total)\n{\n    return total - HEADER;               /* при total < 4 — заворот */\n}\n\nstatic int payload_checked(uint32_t total, uint32_t *out)\n{\n    if (total < HEADER)                  /* проверка ДО вычитания */\n        return -1;\n    *out = total - HEADER;\n    return 0;\n}\n\nint main(void)\n{\n    uint32_t lengths[] = { 20, 4, 3, 0 };\n    for (int i = 0; i < 4; i++) {\n        uint32_t p;\n        printf(\"total %2u: naive %10u, checked \", (unsigned)lengths[i], (unsigned)payload_naive(lengths[i]));\n        if (payload_checked(lengths[i], &p) == 0)\n            printf(\"%u\\n\", (unsigned)p);\n        else\n            printf(\"rejected\\n\");\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПакет с длиной 3 даёт «полезных данных» на 4 294 967 295 байт. Если дальше стоит `memcpy(buf, pkt + HEADER, payload)`, программа скопирует всю память, пока не упадёт.\n\nУмножение заворачивается так же: `count * sizeof(struct item)` при `count = 0x40000001` и размере 4 на 32-битной машине даёт 4 — `malloc` выделит 4 байта, а цикл запишет миллиард элементов. Проверка: `count > SIZE_MAX / size` до умножения, или `calloc(count, size)`, который проверяет сам.\n\n**Правило:** для каждой беззнаковой операции с данными извне — проверка, что результат помещается, **до** операции: `a >= b` перед `a - b`, `a <= MAX - b` перед `a + b`, `b == 0 || a <= MAX / b` перед `a * b`.\n\n## INT31-C. Преобразования не должны терять данные\n\nНеявное преобразование между целыми типами молча обрезает старшие биты или меняет знак:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <string.h>\n#include <limits.h>\n\n/* Копирует n байт, если n не больше размера буфера. ОШИБКА: n знаковый. */\nstatic int copy_naive(char *dst, size_t size, const char *src, int n)\n{\n    if (n > (int)size)                   /* -1 > 16 ложно — проверка пройдена */\n        return -1;\n    printf(\"  memcpy would get %u bytes\\n\", (unsigned)(size_t)n);\n    (void)dst; (void)src;                /* сам memcpy не вызываем: он записал бы за границу */\n    return 0;\n}\n\nint main(void)\n{\n    char buf[16];\n    printf(\"n = 10:\\n\");\n    copy_naive(buf, sizeof buf, \"0123456789\", 10);\n    printf(\"n = -1:\\n\");\n    copy_naive(buf, sizeof buf, \"0123456789\", -1);\n\n    unsigned long big = 70000;\n    unsigned short port = (unsigned short)big;     /* 70000 не помещается в 16 бит */\n    printf(\"port %u\\n\", port);\n\n    signed char c = (signed char)0xE9;              /* 'é' в cp1252 */\n    printf(\"as int %d, as unsigned char %d\\n\", c, (unsigned char)c);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nДлина `-1` проходит проверку `n > size` (оба `int`), а в `memcpy` превращается в `size_t` — 4 294 967 295. Лечение — **беззнаковый тип для размеров** (`size_t`) с самого начала и явная проверка диапазона там, где число переходит из одного типа в другой: `if (v < 0 || v > USHRT_MAX) reject;`.\n\nПоследние строки — правило STR34-C: `char` на x86 знаковый, и байт `0xE9` превращается в `-23`. Как индекс таблицы (`table[c]`) или аргумент `isalpha(c)` это выход за границы. Перед расширением — приведение к `unsigned char`.\n\n## INT32-C. Знаковые не должны переполняться\n\nПереполнение знакового — **неопределённое поведение**: оптимизатор считает, что его не бывает, и может выбросить проверку вида `if (a + b < a)`. Проверять надо, не вычисляя переполняющееся выражение:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <limits.h>\n\n/* a + b без переполнения: 0 — результат в *r, -1 — не помещается. */\nstatic int add_checked(int a, int b, int *r)\n{\n    if ((b > 0 && a > INT_MAX - b) || (b < 0 && a < INT_MIN - b))\n        return -1;\n    *r = a + b;\n    return 0;\n}\n\nint main(void)\n{\n    int pairs[][2] = { { 2000000000, 100000000 }, { -2000000000, -200000000 }, { 5, -7 } };\n    for (int i = 0; i < 3; i++) {\n        int r;\n        if (add_checked(pairs[i][0], pairs[i][1], &r) == 0)\n            printf(\"%d + %d = %d\\n\", pairs[i][0], pairs[i][1], r);\n        else\n            printf(\"%d + %d overflows\\n\", pairs[i][0], pairs[i][1]);\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n## INT33-C. Деление: ноль и INT_MIN / -1\n\nУ деления два опасных случая: делитель ноль и `INT_MIN / -1` — результат `2³¹` в `int` не помещается. На x86 оба приводят к аппаратному исключению, и программа падает. Если делитель пришёл извне, это готовая атака «отказ в обслуживании». Тот же запрет — на `%`: `INT_MIN % -1` тоже неопределённое поведение.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "if (d == 0 || (n == INT_MIN && d == -1))\n    return -1;                /* отказ: деление невозможно */\nq = n / d;\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n## INT34-C. Сдвиг на ширину типа\n\nСдвиг на отрицательное число битов или на **ширину типа и больше** — неопределённое поведение: `1u << 32` на x86 даёт 1 (процессор берёт число битов по модулю 32), на ARM — 0. Если номер бита приходит извне (номер канала, номер входа), его проверяют: `if (bit >= 32) reject;`. Подробно о сдвигах — в треке Bits, [Битовые операции и сдвиги](#/l/bits-1-2).\n\n> [!EMBEDDED]\n> На 8- и 16-битных МК (AVR, MSP430) `int` — 16 бит, и `uint8_t a = 200; a * a` считается в `int`: 40 000 уже переполнение знакового. А `uint16_t` в выражениях продвигается в `int` и становится знаковым. MISRA C (правила 10.x, урок [MISRA. Типы и преобразования](#/l/emb-1-2)) требует явных приведений именно поэтому; CERT говорит то же правилами INT30–INT32.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Чему равно `(uint32_t)3 - 4u`?",
+       "code": "",
+       "options": [],
+       "answers": [
+        "4294967295"
+       ],
+       "explain": ""
+      },
+      {
+       "q": "Какая проверка верна перед `total - HEADER` для беззнаковых?",
+       "code": "",
+       "options": [
+        {
+         "text": "`if (total < HEADER) reject;`",
+         "ok": true
+        },
+        {
+         "text": "`if (total - HEADER < 0) reject;`",
+         "ok": false
+        },
+        {
+         "text": "`if ((int)(total - HEADER) < 0) reject;`",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": "Беззнаковая разность никогда не меньше нуля: вторая проверка всегда ложна. Третья работает не для всех значений."
+      },
+      {
+       "q": "Почему `int n = -1` проходит проверку `if (n > (int)size)` и опасен в `memcpy(dst, src, n)`?",
+       "code": "",
+       "options": [
+        {
+         "text": "сравнение знаковое, а в `memcpy` -1 превращается в огромный `size_t`",
+         "ok": true
+        },
+        {
+         "text": "memcpy не принимает отрицательные числа и вернёт ошибку",
+         "ok": false
+        },
+        {
+         "text": "-1 означает «скопировать всё», это задокументировано",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Какие два деления `int` дают неопределённое поведение?",
+       "code": "",
+       "options": [
+        {
+         "text": "деление на ноль и `INT_MIN / -1`",
+         "ok": true
+        },
+        {
+         "text": "деление на ноль и `0 / INT_MIN`",
+         "ok": false
+        },
+        {
+         "text": "только деление на ноль",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Чему равно `1u << 32` по стандарту?",
+       "code": "",
+       "options": [
+        {
+         "text": "неопределённое поведение",
+         "ok": true
+        },
+        {
+         "text": "0",
+         "ok": false
+        },
+        {
+         "text": "1",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-4-3",
+     "title": "Упражнение D4-3. Заголовок пакета",
+     "text": "Пакет протокола: 2 байта длины (старший первым), 1 байт типа, затем полезные данные. Длина считает **весь пакет вместе с заголовком** из 3 байтов.\n\nПрограмма получает пакеты строками шестнадцатеричных байтов. Для каждого печатайте:\n\n- `type <тип> payload <n> sum <сумма байтов данных>` — пакет правильный;\n- `bad length` — поле длины меньше 3 (заголовок не помещается);\n- `truncated` — поле длины больше, чем пришло байтов;\n- `too short` — в строке меньше 3 байтов (нет даже заголовка).\n\nЛишние байты после пакета не ошибка — их не учитывайте. Заготовка вычитает 3 из длины без проверки и печатает, что получилось.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void)\n{\n    char line[512];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        uint8_t pkt[200];\n        unsigned n = 0, b;\n        int used;\n        const char *p = line;\n        while (n < sizeof pkt && sscanf(p, \"%2x%n\", &b, &used) == 1) {\n            pkt[n++] = (uint8_t)b;\n            p += used;\n        }\n        unsigned total = ((unsigned)pkt[0] << 8) | pkt[1];\n        unsigned payload = total - 3u;\n        printf(\"type %u payload %u\\n\", (unsigned)pkt[2], payload);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n#include <stdlib.h>\n#include <string.h>\n\n#define HEADER 3u\n\nint main(void)\n{\n    char line[512];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        uint8_t pkt[200];\n        unsigned n = 0, b;\n        int used;\n        const char *p = line;\n        while (n < sizeof pkt && sscanf(p, \"%2x%n\", &b, &used) == 1) {\n            pkt[n++] = (uint8_t)b;\n            p += used;\n        }\n        if (n < HEADER) {                          /* читать pkt[0..2] можно только после этой проверки */\n            printf(\"too short\\n\");\n            continue;\n        }\n        unsigned total = ((unsigned)pkt[0] << 8) | pkt[1];\n        if (total < HEADER) {                      /* INT30-C: проверка до вычитания */\n            printf(\"bad length\\n\");\n            continue;\n        }\n        if (total > n) {                           /* длина из пакета не больше того, что пришло */\n            printf(\"truncated\\n\");\n            continue;\n        }\n        unsigned payload = total - HEADER, sum = 0;\n        for (unsigned i = 0; i < payload; i++)\n            sum += pkt[HEADER + i];\n        printf(\"type %u payload %u sum %u\\n\", (unsigned)pkt[2], payload, sum);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "00 06 01 0A 14 1E\n00 03 07\n00 02 01 FF\n00 00 05\n00 40 01 01 02\n00 05 02 10 20 30 40\n00 06\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "type 1 payload 3 sum 60\ntype 7 payload 0 sum 0\nbad length\nbad length\ntruncated\ntype 2 payload 2 sum 48\ntoo short\n"
+      }
+     ],
+     "hints": [
+      "Порядок проверок: сначала хватает ли байтов на заголовок (`n < 3`), потом поле длины не меньше заголовка (`total < 3` — до вычитания!), потом не больше пришедшего (`total > n`). Только после этого `total - 3` безопасно."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "des-ex-4-4",
+     "title": "Упражнение D4-4. Калькулятор без неопределённого поведения",
+     "text": "Калькулятор получает команды `<op> <a> <b>` над 32-битными числами:\n\n- `add`, `sub`, `mul` — для `int32_t`; если результат не помещается — `error: overflow`;\n- `div`, `mod` — для `int32_t`; делитель 0 — `error: division by zero`, `-2147483648 / -1` (и `mod` с теми же числами) — `error: overflow`;\n- `shl` — `uint32_t a << b`; если `b` от 32 и больше — `error: shift`, если старшие единицы уходят за край — `error: overflow`.\n\nИначе печатается результат. Ни одна ветка не должна выполнять операцию, которая переполняется: проверка — до операции. Числа читаются словами, разбираются `strtoll` в `long long` и проверяются на диапазон своего типа (`int32_t` или `uint32_t`), вне диапазона — `error: range`.",
+     "starter": "#include <stdio.h>\n#include <stdint.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void)\n{\n    char op[8], sa[32], sb[32];\n\n    while (scanf(\"%7s %31s %31s\", op, sa, sb) == 3) {\n        long long a = strtoll(sa, NULL, 10), b = strtoll(sb, NULL, 10);\n        if (strcmp(op, \"add\") == 0)\n            printf(\"%d\\n\", (int)((uint32_t)a + (uint32_t)b));\n        else\n            printf(\"0\\n\");\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdint.h>\n#include <stdlib.h>\n#include <string.h>\n\nstatic int fits_i32(long long v) { return v >= INT32_MIN && v <= INT32_MAX; }\n\nint main(void)\n{\n    char op[8], sa[32], sb[32];\n\n    while (scanf(\"%7s %31s %31s\", op, sa, sb) == 3) {\n        long long a = strtoll(sa, NULL, 10), b = strtoll(sb, NULL, 10);   /* числа во вводе не длиннее 19 цифр */\n        if (strcmp(op, \"shl\") == 0) {\n            if (a < 0 || a > UINT32_MAX || b < 0 || b > UINT32_MAX) {\n                printf(\"error: range\\n\");\n            } else if (b >= 32) {\n                printf(\"error: shift\\n\");                       /* INT34-C */\n            } else if (((uint32_t)a >> (31 - b)) >> 1 != 0) {   /* единицы, которые уйдут за край */\n                printf(\"error: overflow\\n\");\n            } else {\n                printf(\"%lu\\n\", (unsigned long)((uint32_t)a << b));\n            }\n            continue;\n        }\n        if (!fits_i32(a) || !fits_i32(b)) {\n            printf(\"error: range\\n\");\n            continue;\n        }\n        int32_t x = (int32_t)a, y = (int32_t)b;\n        if (strcmp(op, \"add\") == 0) {\n            if ((y > 0 && x > INT32_MAX - y) || (y < 0 && x < INT32_MIN - y))\n                printf(\"error: overflow\\n\");\n            else\n                printf(\"%ld\\n\", (long)(x + y));\n        } else if (strcmp(op, \"sub\") == 0) {\n            if ((y < 0 && x > INT32_MAX + y) || (y > 0 && x < INT32_MIN + y))\n                printf(\"error: overflow\\n\");\n            else\n                printf(\"%ld\\n\", (long)(x - y));\n        } else if (strcmp(op, \"mul\") == 0) {\n            long long r = (long long)x * y;                     /* 64 бита: произведение 32-битных помещается */\n            if (r < INT32_MIN || r > INT32_MAX)\n                printf(\"error: overflow\\n\");\n            else\n                printf(\"%ld\\n\", (long)r);\n        } else if (strcmp(op, \"div\") == 0 || strcmp(op, \"mod\") == 0) {\n            if (y == 0)\n                printf(\"error: division by zero\\n\");            /* INT33-C */\n            else if (x == INT32_MIN && y == -1)\n                printf(\"error: overflow\\n\");\n            else\n                printf(\"%ld\\n\", (long)(op[0] == 'd' ? x / y : x % y));\n        } else {\n            printf(\"error: unknown op\\n\");\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "add 2000000000 147483647\nadd 2000000000 147483648\nsub -2147483648 1\nsub 0 -2147483647\nmul 65536 32768\nmul -65536 32768\nmul 46341 46341\ndiv 7 0\ndiv -2147483648 -1\nmod -2147483648 -1\ndiv -7 2\nmod -7 2\nshl 1 31\nshl 1 32\nshl 3 31\nshl 255 24\nadd 3000000000 1\nshl -1 3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "2147483647\nerror: overflow\nerror: overflow\n2147483647\nerror: overflow\n-2147483648\nerror: overflow\nerror: division by zero\nerror: overflow\nerror: overflow\n-3\n-1\n2147483648\nerror: shift\nerror: overflow\n4278190080\nerror: range\nerror: range\n"
+      }
+     ],
+     "hints": [
+      "Перед `x + y`: при `y > 0` нужно `x <= INT32_MAX - y`, при `y < 0` — `x >= INT32_MIN - y`. Умножение 32-битных точно считается в `long long`. Сдвиг `a << b` теряет единицы, если `a >> (32 - b)` не ноль; при `b == 0` так сдвигать нельзя (сдвиг на 32), поэтому — `(a >> (31 - b)) >> 1`."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "des-4-3": {
+   "id": "des-4-3",
+   "title": "Строки и массивы — место для терминатора",
+   "summary": "Правила STR31-C, STR32-C, ARR30-C и ARR38-C. Переполнение буфера через strcpy, strcat, sprintf и scanf(\"%s\"), почему исчез gets, strncpy без нуля в конце, snprintf и проверка обрезки по возвращаемому значению, ошибка на единицу, индекс и длина из входа.",
+   "sources": "SEI CERT C Coding Standard, Rule 06. Arrays (ARR30-C, ARR38-C), Rule 07. Characters and Strings (STR31-C, STR32-C); Seacord «Effective C», 2nd ed. (2025), гл. 7 «Characters and Strings» (Strings, String-Handling Functions)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nСтрока в Си — массив `char`, который кончается нулевым байтом. Ни массив, ни строка не знают своего размера: размер буфера помнит только программист. Отсюда два правила, на которых держится вся работа со строками:\n\n- **STR31-C**: в буфере должно хватать места для всех символов **и** для завершающего нуля;\n- **STR32-C**: функции, ожидающие строку, получают только последовательности с нулём на конце.\n\nНарушение первого — **переполнение буфера**, самая известная уязвимость в истории Си. Нарушение второго — чтение за концом массива в поисках нуля, которого нет.\n\n## Функции без размера\n\n`strcpy`, `strcat`, `sprintf`, `scanf(\"%s\")` пишут столько, сколько пришло, — размер буфера им не передаётся:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    struct {\n        char name[8];\n        int is_admin;\n    } user = { \"\", 0 };\n\n    strcpy(user.name, \"Administrator\");   /* 14 байтов в 8 */\n    printf(\"name %s, admin %d\\n\", user.name, user.is_admin);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "runtime",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nМашина останавливает программу на `strcpy`: `buffer overflow: access 1 byte(s) past the end of 'user'` — 14 байтов не поместились даже во всю структуру, а её поле `is_admin` к этому моменту уже перезаписано. Скомпилированная gcc программа молча запишет `ator` и ноль поверх `is_admin` — и поле, которое никто не присваивал, станет ненулевым. В настоящих атаках так перезаписывают адрес возврата функции.\n\nФункцию `gets` (чтение строки без размера) за это **убрали из языка** в C11: её нельзя использовать безопасно ни при каком вводе. `scanf(\"%s\", buf)` — то же самое; безопасно только с шириной: `scanf(\"%15s\", buf)` при `char buf[16]`.\n\n## strncpy — не безопасный strcpy\n\nНазвание обманчиво. `strncpy(dst, src, n)` копирует не больше `n` символов, но **если `src` не короче `n`, ноль в конец не ставит** — получается массив без терминатора, и следующий `printf(\"%s\")` или `strlen` уйдёт читать дальше (STR32-C). А если `src` короче, она забивает нулями весь остаток буфера — лишняя работа.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char a[4], b[8] = \"secret\";\n    strncpy(a, \"abcd\", sizeof a);         /* 4 символа, нуля нет */\n    printf(\"a = %s\\n\", a);                /* читает за концом a */\n    (void)b;\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "runtime",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n## snprintf: размер и проверка обрезки\n\nПравильный инструмент — `snprintf(dst, size, format, ...)`. Он пишет не больше `size - 1` символов, **всегда** ставит ноль и возвращает, сколько символов **было бы** записано при неограниченном буфере. По этому числу видно, обрезана ли строка:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\n/* Собирает \"<dir>/<name>\" в dst. 0 — готово, -1 — не помещается (dst — пустая строка). */\nstatic int join(char *dst, size_t size, const char *dir, const char *name)\n{\n    int n = snprintf(dst, size, \"%s/%s\", dir, name);\n    if (n < 0 || (size_t)n >= size) {    /* ошибка кодирования или обрезка */\n        if (size > 0)\n            dst[0] = '\\0';\n        return -1;\n    }\n    return 0;\n}\n\nint main(void)\n{\n    char path[16];\n    const char *names[] = { \"a.log\", \"motor.log\", \"very_long_name.log\" };\n    for (int i = 0; i < 3; i++) {\n        if (join(path, sizeof path, \"logs\", names[i]) == 0)\n            printf(\"ok   %s (buffer %u)\\n\", path, (unsigned)sizeof path);\n        else\n            printf(\"fail %s does not fit\\n\", names[i]);\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nОбрезка — тоже ошибка, только тихая: путь `logs/very_long_n` откроет **другой** файл. Поэтому проверка `n >= size` обязательна, а результат при обрезке — отказ, а не «сколько влезло».\n\n> [!WARNING]\n> В старой msvcrt Windows функция `_snprintf` при обрезке не ставит ноль и возвращает -1. MinGW этого учебника с `-D__USE_MINGW_ANSI_STDIO=1` даёт стандартный `snprintf`; в своём проекте под Windows проверьте, какой `snprintf` вызывается.\n\n## Ошибка на единицу\n\nСамая частая форма нарушения STR31-C — забыть место под ноль:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "char buf[8];\nif (strlen(src) > sizeof buf) reject;     /* ОШИБКА: строка из 8 символов пройдёт, а ей нужно 9 байтов */\nif (strlen(src) >= sizeof buf) reject;    /* верно */\nstrcpy(buf, src);\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nИ в цикле: `for (i = 0; i <= n; i++) a[i] = …` пишет `n + 1` элемент.\n\n## Индекс и длина из входа\n\nARR30-C запрещает формировать указатель или индекс за границей массива. Если индекс пришёл извне, проверяются **обе** границы, и удобнее всего — беззнаковым сравнением одного числа:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nstatic int table[8] = { 10, 11, 12, 13, 14, 15, 16, 17 };\n\n/* Значение по индексу из входа: 0 — готово, -1 — индекс вне таблицы. */\nstatic int get(long i, int *out)\n{\n    if (i < 0 || (unsigned long)i >= sizeof table / sizeof table[0])\n        return -1;\n    *out = table[i];\n    return 0;\n}\n\nint main(void)\n{\n    long idx[] = { 0, 7, 8, -1, 1000000 };\n    for (int k = 0; k < 5; k++) {\n        int v;\n        if (get(idx[k], &v) == 0)\n            printf(\"table[%ld] = %d\\n\", idx[k], v);\n        else\n            printf(\"table[%ld]: out of range\\n\", idx[k]);\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nARR38-C — то же для библиотечных функций: `memcpy(dst, src, n)`, `fread(buf, 1, n, f)`, `memset` получают размер, и он не должен превышать ни буфер назначения, ни источник. Размер, пришедший в пакете, сначала сравнивается с размером буфера.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Сколько байтов нужно буферу для строки \"hello\"?",
+       "code": "",
+       "options": [],
+       "answers": [
+        "6"
+       ],
+       "explain": ""
+      },
+      {
+       "q": "Почему `gets` убрали из C11?",
+       "code": "",
+       "options": [
+        {
+         "text": "ей нельзя передать размер буфера, и любой длинный ввод переполняет буфер",
+         "ok": true
+        },
+        {
+         "text": "она медленная",
+         "ok": false
+        },
+        {
+         "text": "она не умеет читать пробелы",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что вернёт `snprintf(buf, 8, \"%s\", \"abcdefghij\")`?",
+       "code": "",
+       "options": [],
+       "answers": [
+        "10"
+       ],
+       "explain": "Возвращается длина, которая получилась бы без ограничения. В буфер попадёт \"abcdefg\" и ноль."
+      },
+      {
+       "q": "Когда `strncpy(dst, src, n)` оставляет `dst` без завершающего нуля?",
+       "code": "",
+       "options": [
+        {
+         "text": "когда в `src` не меньше `n` символов",
+         "ok": true
+        },
+        {
+         "text": "никогда",
+         "ok": false
+        },
+        {
+         "text": "когда `src` пустая",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Какая проверка верна перед `strcpy(buf, src)` при `char buf[8]`?",
+       "code": "",
+       "options": [
+        {
+         "text": "`if (strlen(src) >= sizeof buf) reject;`",
+         "ok": true
+        },
+        {
+         "text": "`if (strlen(src) > sizeof buf) reject;`",
+         "ok": false
+        },
+        {
+         "text": "`if (sizeof src > sizeof buf) reject;`",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-4-5",
+     "title": "Упражнение D4-5. Путь к файлу без обрезки",
+     "text": "Напишите функцию\n\n```c\nint make_path(char *dst, size_t size, const char *dir, const char *name, const char *ext);\n```\n\nОна собирает `<dir>/<name>.<ext>` в `dst` и возвращает 0. Если результат не помещается в `size` байтов вместе с нулём — возвращает -1, а `dst` оставляет пустой строкой. Если любая часть пустая — тоже -1.\n\nПрограмма читает тройки слов `dir name ext` и печатает для буфера в 20 байтов: `ok <путь>` или `too long` / `empty part`. Заготовка собирает путь через `snprintf`, но не проверяет, что он обрезан.\n\nФункции `strcpy`, `strcat`, `sprintf` не используйте.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\nstatic int make_path(char *dst, size_t size, const char *dir, const char *name, const char *ext)\n{\n    snprintf(dst, size, \"%s/%s.%s\", dir, name, ext);\n    return 0;\n}\n\nint main(void)\n{\n    char dir[64], name[64], ext[64], path[20];\n\n    while (scanf(\"%63s %63s %63s\", dir, name, ext) == 3) {\n        if (strcmp(dir, \"-\") == 0) dir[0] = '\\0';\n        if (strcmp(name, \"-\") == 0) name[0] = '\\0';\n        if (strcmp(ext, \"-\") == 0) ext[0] = '\\0';\n        if (make_path(path, sizeof path, dir, name, ext) == 0)\n            printf(\"ok %s\\n\", path);\n        else\n            printf(\"too long\\n\");\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n/* 0 — путь собран, -1 — не помещается, -2 — пустая часть. dst при ошибке — пустая строка. */\nstatic int make_path(char *dst, size_t size, const char *dir, const char *name, const char *ext)\n{\n    if (size > 0)\n        dst[0] = '\\0';\n    if (dir[0] == '\\0' || name[0] == '\\0' || ext[0] == '\\0')\n        return -2;\n    int n = snprintf(dst, size, \"%s/%s.%s\", dir, name, ext);\n    if (n < 0 || (size_t)n >= size) {\n        if (size > 0)\n            dst[0] = '\\0';\n        return -1;\n    }\n    return 0;\n}\n\nint main(void)\n{\n    char dir[64], name[64], ext[64], path[20];\n\n    while (scanf(\"%63s %63s %63s\", dir, name, ext) == 3) {\n        if (strcmp(dir, \"-\") == 0) dir[0] = '\\0';\n        if (strcmp(name, \"-\") == 0) name[0] = '\\0';\n        if (strcmp(ext, \"-\") == 0) ext[0] = '\\0';\n        int r = make_path(path, sizeof path, dir, name, ext);\n        if (r == 0)\n            printf(\"ok %s\\n\", path);\n        else\n            printf(\"%s\\n\", r == -1 ? \"too long\" : \"empty part\");\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "logs motor log\nlogs motor_axi log\nlogs motor_axis log\nlogs motor_axis1 log\n- motor log\nlogs - log\nlogs motor -\nverylongdirectoryname a b\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "ok logs/motor.log\nok logs/motor_axi.log\nok logs/motor_axis.log\ntoo long\nempty part\nempty part\nempty part\ntoo long\n"
+      }
+     ],
+     "hints": [
+      "Строке в 20 байтов помещается 19 символов. `snprintf` возвращает полную длину: если она `>= size`, путь обрезан — верните -1 и очистите `dst`. Пустые части проверьте до сборки."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "\\b(strcpy|strcat|sprintf)\\s*\\(",
+       "text": "Без функций, которым не передаётся размер буфера."
+      }
+     ]
+    },
+    {
+     "type": "task",
+     "id": "des-ex-4-6",
+     "title": "Упражнение D4-6. Поле фиксированной длины",
+     "text": "Запись журнала хранит имя оператора в поле `char name[8]`. Напишите\n\n```c\nint copy_field(char *dst, size_t size, const char *src);\n```\n\nОна копирует `src` в `dst` так, чтобы в `dst` **всегда** была строка с нулём на конце; если `src` не помещается — копирует первые `size - 1` символов и возвращает 1, иначе возвращает 0.\n\nПрограмма читает имена (по одному на строке, до 63 символов) и печатает `[<поле>]` и, если имя обрезано, ` truncated`. Заготовка использует `strncpy(dst, src, size)` — при длинном имени ноль в поле не попадает.\n\n`strncpy` и `strcpy` не используйте.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\nstatic int copy_field(char *dst, size_t size, const char *src)\n{\n    strncpy(dst, src, size - 1);\n    return 0;\n}\n\nint main(void)\n{\n    char line[64];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        line[strcspn(line, \"\\n\")] = '\\0';\n        char name[8] = \"\";\n        int cut = copy_field(name, sizeof name, line);\n        printf(\"[%s]%s\\n\", name, cut ? \" truncated\" : \"\");\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\n/* Копирует строку с обрезкой: в dst всегда завершающий ноль. 1 — src обрезана, 0 — целиком. */\nstatic int copy_field(char *dst, size_t size, const char *src)\n{\n    if (size == 0)\n        return 1;\n    size_t n = strlen(src), cut = 0;\n    if (n >= size) {\n        n = size - 1;\n        cut = 1;\n    }\n    memcpy(dst, src, n);\n    dst[n] = '\\0';\n    return (int)cut;\n}\n\nint main(void)\n{\n    char line[64];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        line[strcspn(line, \"\\n\")] = '\\0';\n        char name[8] = \"\";\n        int cut = copy_field(name, sizeof name, line);\n        printf(\"[%s]%s\\n\", name, cut ? \" truncated\" : \"\");\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "Ivanov\nPetrova\nSidorenko\n\nAdministrator\nabcdefg\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "[Ivanov]\n[Petrova]\n[Sidoren] truncated\n[]\n[Adminis] truncated\n[abcdefg]\n"
+      }
+     ],
+     "hints": [
+      "Сначала длина: `strlen(src)`. Если она не меньше `size`, копировать `size - 1` символов. `memcpy(dst, src, n)` и `dst[n] = '\\0'` — ноль ставится всегда, отдельной строкой."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "\\bstrn?cpy\\s*\\(",
+       "text": "Без strcpy и strncpy: копируйте memcpy с явной длиной."
+      }
+     ]
+    }
+   ],
+   "files": {}
+  },
+  "des-4-4": {
+   "id": "des-4-4",
+   "title": "Память и указатели — время жизни",
+   "summary": "Правила MEM30-C, MEM31-C, MEM34-C, MEM35-C, EXP33-C, EXP34-C и DCL30-C. Чтение после free и двойное освобождение, указатель на локальную переменную, освобождение не той памяти, размер для malloc, realloc без потери данных, проверка NULL, утечки на путях ошибок, неинициализированные данные.",
+   "sources": "SEI CERT C Coding Standard, Rule 08. Memory Management (MEM30-C, MEM31-C, MEM34-C, MEM35-C), Rule 03. Expressions (EXP33-C, EXP34-C), Rule 02. Declarations and Initialization (DCL30-C); Seacord «Effective C», 2nd ed. (2025), гл. 6 «Dynamically Allocated Memory» (Memory Management, Memory States, Debugging Allocated Storage Problems)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nУ каждого объекта в Си есть **время жизни**: локальная переменная живёт до выхода из блока, память из `malloc` — до `free`. Указатель же можно скопировать куда угодно и хранить сколько угодно. Указатель, который пережил свой объект, называют **висячим**, и почти все ошибки этого урока — его разновидности. Об этом же с точки зрения устройства программы — урок [Время жизни и владение](#/l/des-1-5).\n\n## MEM30-C. Не обращаться к освобождённой памяти\n\nПосле `free(p)` значение `p` не меняется — указатель по-прежнему «показывает» на тот же адрес. Но память уже принадлежит распределителю, и следующий `malloc` может отдать её другому объекту:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void)\n{\n    char *session = malloc(16);\n    if (session == NULL)\n        return 1;\n    strcpy(session, \"user\");\n    free(session);\n\n    char *other = malloc(16);            /* может получить тот же блок */\n    if (other == NULL)\n        return 1;\n    strcpy(other, \"admin\");\n    printf(\"session: %s\\n\", session);    /* чтение после free */\n    free(other);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "runtime",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nМашина останавливает программу: `heap-use-after-free`. Программа gcc, скорее всего, напечатает `admin` — сессия пользователя «стала» сессией администратора. Двойной `free` того же указателя портит списки распределителя, и следующий `malloc` может вернуть уже занятый блок.\n\nЗащита — **обнулять указатель сразу после `free`**: `free(p); p = NULL;`. Повторный `free(NULL)` по стандарту ничего не делает, а разыменование `NULL` машина и отладчик ловят сразу, а не через сто строк.\n\n## DCL30-C. Не возвращать адрес локальной переменной\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nstatic const char *format_id(int id)\n{\n    char buf[16];\n    snprintf(buf, sizeof buf, \"ID-%04d\", id);\n    return buf;                          /* buf исчезнет при выходе */\n}\n\nint main(void)\n{\n    printf(\"%s\\n\", format_id(42));\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "runtime",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\ngcc предупреждает (`function returns address of local variable`), машина останавливает при чтении: `stack-use-after-scope`. Варианты исправления — из урока [Как вернуть данные](#/l/des-1-4): буфер передаёт вызывающий (`format_id(42, buf, sizeof buf)`), или результат в динамической памяти, которую освобождает вызывающий.\n\n## MEM34-C. Освобождать только то, что выделено\n\n`free` можно вызвать только для указателя, который вернули `malloc`, `calloc` или `realloc`, и только для **начала** блока. `free(&local)`, `free(\"literal\")`, `free(p + 1)` — неопределённое поведение. Типичная ошибка: функция возвращает то статическую строку, то выделенную, и вызывающий не знает, освобождать ли.\n\n## MEM35-C. Выделять достаточно памяти\n\n"
+    },
+    {
+     "type": "code",
+     "code": "struct item *a = malloc(n * sizeof(struct item *));   /* ОШИБКА: размер указателя, а не структуры */\nstruct item *b = malloc(n * sizeof *b);               /* верно: размер того, на что указывает b */\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nЗапись `sizeof *b` не надо менять при смене типа `b` — и она не может ошибиться типом. А умножение `n * sizeof *b` проверяется на заворот (INT30-C, [прошлый урок](#/l/des-4-2)): `if (n > SIZE_MAX / sizeof *b) reject;`, или `calloc(n, sizeof *b)`, который проверяет сам.\n\n## realloc без потери данных\n\n`realloc` при неудаче возвращает `NULL`, а **старый блок остаётся** выделенным и с данными. Запись `p = realloc(p, new_size)` при неудаче теряет единственный указатель на старый блок — утечка и потеря данных разом:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n\nstruct vec {\n    int *data;\n    size_t len, cap;\n};\n\n/* Добавляет x; при нехватке памяти возвращает -1, и прежнее содержимое цело. */\nstatic int vec_push(struct vec *v, int x)\n{\n    if (v->len == v->cap) {\n        size_t cap = v->cap ? v->cap * 2 : 4;\n        if (cap > SIZE_MAX / sizeof *v->data)          /* INT30-C для размера */\n            return -1;\n        int *tmp = realloc(v->data, cap * sizeof *v->data);\n        if (tmp == NULL)\n            return -1;                                 /* v->data не тронут */\n        v->data = tmp;\n        v->cap = cap;\n    }\n    v->data[v->len++] = x;\n    return 0;\n}\n\nint main(void)\n{\n    struct vec v = { NULL, 0, 0 };\n    for (int i = 1; i <= 10; i++)\n        if (vec_push(&v, i * i) != 0) {\n            printf(\"out of memory\\n\");\n            break;\n        }\n    long sum = 0;\n    for (size_t i = 0; i < v.len; i++)\n        sum += v.data[i];\n    printf(\"len %u cap %u sum %ld\\n\", (unsigned)v.len, (unsigned)v.cap, sum);\n    free(v.data);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n## EXP34-C и MEM31-C. Проверить NULL, освободить на всех путях\n\n`malloc`, `calloc`, `realloc`, `fopen` могут вернуть `NULL`, и результат проверяется **каждый раз** (это ещё и ERR33-C — проверка ошибок библиотеки). На встраиваемой системе с кучей в пару килобайт нехватка памяти — обычное дело, а не теоретическая возможность.\n\nЕсли функция выделяет несколько ресурсов, ошибка на третьем шаге должна освободить первые два — иначе каждая неудачная попытка оставляет утечку, и через час работы память кончается. Приём — одна точка выхода с метками очистки, из урока [Ошибки внутри функции](#/l/des-1-1).\n\n## EXP33-C. Не читать неинициализированное\n\nЛокальная переменная без инициализатора и память из `malloc` содержат то, что лежало там раньше. Чтение — неопределённое поведение, а на практике — утечка чужих данных: структура с неинициализированным полем, отправленная по сети, передаёт кусок стека (это ещё и DCL39-C). `calloc` и инициализатор `= {0}` закрывают обе проблемы.\n\n> [!EMBEDDED]\n> MISRA C запрещает динамическую память после инициализации (правило 21.3) — и большая часть этого урока для прошивки снимается сама. Остаются висячие указатели на локальные переменные (обработчик прерывания, сохранивший указатель на буфер функции, которая уже вышла), утечки в пулах блоков фиксированного размера и неинициализированные структуры, уходящие в кадр обмена.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Что делает `free(NULL)`?",
+       "code": "",
+       "options": [
+        {
+         "text": "ничего — это разрешено стандартом",
+         "ok": true
+        },
+        {
+         "text": "аварийно завершает программу",
+         "ok": false
+        },
+        {
+         "text": "неопределённое поведение",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Почему `p = realloc(p, n)` — ошибка?",
+       "code": "",
+       "options": [
+        {
+         "text": "при неудаче realloc вернёт NULL, а единственный указатель на старый блок будет потерян",
+         "ok": true
+        },
+        {
+         "text": "realloc нельзя вызывать с тем же указателем",
+         "ok": false
+        },
+        {
+         "text": "realloc всегда возвращает новый адрес",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Чему равно выражение `sizeof *p` при `struct item *p`?",
+       "code": "",
+       "options": [
+        {
+         "text": "размеру `struct item`",
+         "ok": true
+        },
+        {
+         "text": "размеру указателя",
+         "ok": false
+        },
+        {
+         "text": "нулю, если p == NULL — нужно проверять",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что можно передать в `free`?",
+       "code": "",
+       "options": [
+        {
+         "text": "указатель, который вернули malloc, calloc или realloc, или NULL",
+         "ok": true
+        },
+        {
+         "text": "указатель на любой элемент выделенного массива",
+         "ok": false
+        },
+        {
+         "text": "адрес локального массива",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что напечатает программа gcc, которая читает после `free`?",
+       "code": "",
+       "options": [
+        {
+         "text": "что угодно: поведение не определено",
+         "ok": true
+        },
+        {
+         "text": "всегда 0",
+         "ok": false
+        },
+        {
+         "text": "всегда ошибку",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-4-7",
+     "title": "Упражнение D4-7. Растущий массив при нехватке памяти",
+     "text": "В программе есть свой распределитель `xrealloc`: он работает как `realloc`, но отказывает (возвращает `NULL`, не трогая старый блок), если запрошено больше `limit` байтов. Так на компьютере моделируется маленькая куча микроконтроллера.\n\nПервое число ввода — `limit`, дальше — числа, которые добавляются в массив функцией `vec_push`. Когда память кончилась, программа печатает `out of memory at <число>` и перестаёт добавлять. В конце — `kept <сколько> sum <сумма>`.\n\nЗаготовка пишет `v->data = xrealloc(v->data, ...)` и при отказе теряет всё. Исправьте `vec_push`: при отказе массив остаётся прежним. Размер умножайте с проверкой на заворот.",
+     "starter": "#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n\nstatic size_t limit;\n\n/* Модель маленькой кучи: отказ, если блок больше limit байтов. */\nstatic void *xrealloc(void *p, size_t size)\n{\n    if (size > limit)\n        return NULL;\n    return realloc(p, size);\n}\n\nstruct vec {\n    int *data;\n    size_t len, cap;\n};\n\nstatic int vec_push(struct vec *v, int x)\n{\n    if (v->len == v->cap) {\n        size_t cap = v->cap ? v->cap * 2 : 2;\n        v->data = xrealloc(v->data, cap * sizeof *v->data);\n        if (v->data == NULL)\n            return -1;\n        v->cap = cap;\n    }\n    v->data[v->len++] = x;\n    return 0;\n}\n\nint main(void)\n{\n    struct vec v = { NULL, 0, 0 };\n    int x;\n\n    unsigned long lim;\n    if (scanf(\"%lu\", &lim) != 1)\n        return 1;\n    limit = lim;\n    while (scanf(\"%d\", &x) == 1)\n        if (vec_push(&v, x) != 0) {\n            printf(\"out of memory at %d\\n\", x);\n            break;\n        }\n    long sum = 0;\n    if (v.data == NULL && v.len > 0) {\n        printf(\"data lost\\n\");\n        return 0;\n    }\n    for (size_t i = 0; i < v.len; i++)\n        sum += v.data[i];\n    printf(\"kept %u sum %ld\\n\", (unsigned)v.len, sum);\n    free(v.data);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n\nstatic size_t limit;\n\n/* Модель маленькой кучи: отказ, если блок больше limit байтов. */\nstatic void *xrealloc(void *p, size_t size)\n{\n    if (size > limit)\n        return NULL;\n    return realloc(p, size);\n}\n\nstruct vec {\n    int *data;\n    size_t len, cap;\n};\n\n/* Добавляет x. При отказе распределителя -1, и v не меняется. */\nstatic int vec_push(struct vec *v, int x)\n{\n    if (v->len == v->cap) {\n        size_t cap = v->cap ? v->cap * 2 : 2;\n        if (cap > SIZE_MAX / sizeof *v->data)\n            return -1;\n        int *tmp = xrealloc(v->data, cap * sizeof *v->data);\n        if (tmp == NULL)\n            return -1;\n        v->data = tmp;\n        v->cap = cap;\n    }\n    v->data[v->len++] = x;\n    return 0;\n}\n\nint main(void)\n{\n    struct vec v = { NULL, 0, 0 };\n    int x;\n\n    unsigned long lim;\n    if (scanf(\"%lu\", &lim) != 1)\n        return 1;\n    limit = lim;\n    while (scanf(\"%d\", &x) == 1)\n        if (vec_push(&v, x) != 0) {\n            printf(\"out of memory at %d\\n\", x);\n            break;\n        }\n    long sum = 0;\n    if (v.data == NULL && v.len > 0) {\n        printf(\"data lost\\n\");\n        return 0;\n    }\n    for (size_t i = 0; i < v.len; i++)\n        sum += v.data[i];\n    printf(\"kept %u sum %ld\\n\", (unsigned)v.len, sum);\n    free(v.data);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "1000 1 2 3 4 5\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "kept 5 sum 15\n"
+      },
+      {
+       "stdin": "16 1 2 3 4 5 6\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "out of memory at 5\nkept 4 sum 10\n"
+      },
+      {
+       "stdin": "40 10 20 30 40 50 60 70 80 90 100 110\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "out of memory at 90\nkept 8 sum 360\n"
+      },
+      {
+       "stdin": "4 7 8\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "out of memory at 7\nkept 0 sum 0\n"
+      }
+     ],
+     "hints": [
+      "Результат `xrealloc` — во временный указатель; в `v->data` и `v->cap` он попадает только после проверки на `NULL`. До умножения: `cap > SIZE_MAX / sizeof *v->data` — отказ."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "des-ex-4-8",
+     "title": "Упражнение D4-8. Утечки на путях ошибок",
+     "text": "Функция `open_channel` готовит канал обмена: выделяет буфер приёма, буфер передачи и таблицу из 16 записей. Любое выделение может не удаться — в программе для проверки это моделирует `xmalloc`: он отказывает на `fail_at`-м вызове (выделений четыре: структура, два буфера, таблица; 0 или число больше 4 — отказа нет) и считает живые блоки.\n\nЗаготовка при ошибке просто возвращает `NULL`, оставляя уже выделенное. Исправьте `open_channel`: при отказе на любом шаге всё выделенное до этого освобождается; при успехе канал закрывает `close_channel`.\n\nПрограмма печатает `ok` или `failed` и число живых блоков после закрытия: `leaks 0` — правильно.",
+     "starter": "#include <stdio.h>\n#include <stdlib.h>\n\nstatic int calls, fail_at, live;\n\nstatic void *xmalloc(size_t n)\n{\n    if (++calls == fail_at)\n        return NULL;\n    void *p = malloc(n);\n    if (p != NULL)\n        live++;\n    return p;\n}\n\nstatic void xfree(void *p)\n{\n    if (p != NULL)\n        live--;\n    free(p);\n}\n\nstruct channel {\n    unsigned char *rx, *tx;\n    int *table;\n};\n\nstatic struct channel *open_channel(void)\n{\n    struct channel *c = xmalloc(sizeof *c);\n    if (c == NULL)\n        return NULL;\n    c->rx = xmalloc(64);\n    if (c->rx == NULL)\n        return NULL;\n    c->tx = xmalloc(64);\n    if (c->tx == NULL)\n        return NULL;\n    c->table = xmalloc(16 * sizeof *c->table);\n    if (c->table == NULL)\n        return NULL;\n    return c;\n}\n\nstatic void close_channel(struct channel *c)\n{\n    if (c == NULL)\n        return;\n    xfree(c->table);\n    xfree(c->tx);\n    xfree(c->rx);\n    xfree(c);\n}\n\nint main(void)\n{\n    while (scanf(\"%d\", &fail_at) == 1) {\n        calls = 0;\n        live = 0;\n        struct channel *c = open_channel();\n        printf(\"fail_at %d: %s\", fail_at, c ? \"ok\" : \"failed\");\n        close_channel(c);\n        printf(\", leaks %d\\n\", live);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdlib.h>\n\nstatic int calls, fail_at, live;\n\nstatic void *xmalloc(size_t n)\n{\n    if (++calls == fail_at)\n        return NULL;\n    void *p = malloc(n);\n    if (p != NULL)\n        live++;\n    return p;\n}\n\nstatic void xfree(void *p)\n{\n    if (p != NULL)\n        live--;\n    free(p);\n}\n\nstruct channel {\n    unsigned char *rx, *tx;\n    int *table;\n};\n\n/* Все ресурсы или ничего: при отказе освобождается то, что успели выделить. */\nstatic struct channel *open_channel(void)\n{\n    struct channel *c = xmalloc(sizeof *c);\n    if (c == NULL)\n        return NULL;\n    c->rx = xmalloc(64);\n    if (c->rx == NULL)\n        goto fail_c;\n    c->tx = xmalloc(64);\n    if (c->tx == NULL)\n        goto fail_rx;\n    c->table = xmalloc(16 * sizeof *c->table);\n    if (c->table == NULL)\n        goto fail_tx;\n    return c;\n\nfail_tx:\n    xfree(c->tx);\nfail_rx:\n    xfree(c->rx);\nfail_c:\n    xfree(c);\n    return NULL;\n}\n\nstatic void close_channel(struct channel *c)\n{\n    if (c == NULL)\n        return;\n    xfree(c->table);\n    xfree(c->tx);\n    xfree(c->rx);\n    xfree(c);\n}\n\nint main(void)\n{\n    while (scanf(\"%d\", &fail_at) == 1) {\n        calls = 0;\n        live = 0;\n        struct channel *c = open_channel();\n        printf(\"fail_at %d: %s\", fail_at, c ? \"ok\" : \"failed\");\n        close_channel(c);\n        printf(\", leaks %d\\n\", live);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "0 1 2 3 4 5\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "fail_at 0: ok, leaks 0\nfail_at 1: failed, leaks 0\nfail_at 2: failed, leaks 0\nfail_at 3: failed, leaks 0\nfail_at 4: failed, leaks 0\nfail_at 5: ok, leaks 0\n"
+      }
+     ],
+     "hints": [
+      "Освобождать в обратном порядке: метки `fail_tx`, `fail_rx`, `fail_c` стоят друг за другом, и переход на любую из них освобождает всё, что выделено раньше. Или без `goto`: `calloc` для структуры (все поля `NULL`) и один вызов `close_channel(c)` при любой ошибке — `free(NULL)` ничего не делает."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "des-4-5": {
+   "id": "des-4-5",
+   "title": "Ввод, форматы и ошибки библиотеки",
+   "summary": "Правила FIO30-C, FIO47-C, FIO34-C, FIO37-C, ERR30-C, ERR33-C и ERR34-C. Ввод в строке формата printf, соответствие формата и аргументов, char и EOF, пустая строка от fgets и длинные строки, errno — когда ставить в ноль и когда читать, разбор числа strtol с тремя проверками, проверка каждого вызова библиотеки.",
+   "sources": "SEI CERT C Coding Standard, Rule 09. Input Output (FIO30-C, FIO34-C, FIO37-C, FIO47-C), Rule 12. Error Handling (ERR30-C, ERR33-C, ERR34-C); Seacord «Effective C», 2nd ed. (2025), гл. 8 «Input/Output» (Reading and Writing Characters and Lines, Reading Formatted Text Streams), гл. 7 (Characters)",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nВвод — главная граница доверия программы, и функции ввода-вывода — главный источник ошибок на ней. В этом уроке правила, которые чаще всего нарушают в обычном коде: строка формата, `char` вместо `int`, обработка `fgets`, `errno` и разбор чисел.\n\n## FIO30-C. Ввод — не строка формата\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nint main(void)\n{\n    char msg[64] = \"progress 100% done %x %x %x\";   /* пришло от пользователя */\n    printf(msg);                                    /* ОШИБКА: ввод как формат */\n    printf(\"\\n\");\n    printf(\"%s\\n\", msg);                            /* верно */\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": true,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n`printf` разбирает первый аргумент как формат: `% d` и `%x` он воспринимает как команды и берёт «аргументы» там, где их нет, — со стека. Так атакующий читает память процесса, а формат `%n` (записывает число напечатанных символов по адресу из «аргумента») позволяет и писать. Даже без злого умысла строка `100% done` печатается неправильно.\n\nПравило простое: **формат — всегда строковый литерал** в коде, данные — аргументы: `printf(\"%s\", msg)`, `fputs(msg, stdout)`. gcc с `-Wformat-security` (входит в `-Wformat=2`) предупреждает о формате не из литерала.\n\n## FIO47-C. Формат соответствует аргументам\n\n`printf(\"%d\", 3000000000u)`, `printf(\"%ld\", 5)`, `printf(\"%s\", 65)` — неопределённое поведение: функция с переменным числом аргументов верит формату. `-Wall` ловит такие ошибки, когда формат — литерал (ещё одна причина для FIO30-C). Типы, ширина которых зависит от платформы, печатают макросами из `<inttypes.h>` (`PRIu32`, `PRId64`) или приводят: `printf(\"%lu\", (unsigned long)size)`.\n\n## FIO34-C. char и EOF\n\n`getchar()` возвращает `int`: код символа 0…255 или `EOF` (-1). Если сохранить результат в `char`, байт `0xFF` (буква `я` в cp1251, `ÿ` в latin-1) станет равен `EOF`, и чтение оборвётся на середине файла:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nint main(void)\n{\n    int byte = 0xFF;                 /* такой байт пришёл из файла */\n    char c = (char)byte;             /* на x86 char знаковый: -1 */\n    printf(\"char == EOF: %d\\n\", c == EOF);\n    printf(\"int  == EOF: %d\\n\", byte == EOF);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nПеременная для `getchar`, `fgetc`, `getc` — всегда `int`, сравнение с `EOF` — до приведения к `char`.\n\n## FIO37-C. fgets может вернуть пустую строку\n\nЧастая идиома удаления перевода строки:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "if (fgets(line, sizeof line, stdin) != NULL)\n    line[strlen(line) - 1] = '\\0';         /* ОШИБКА */\n",
+     "run": false,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\nломается дважды. Если строка длиннее буфера, `fgets` вернёт её начало **без** `\\n`, и последний настоящий символ будет стёрт. А если первый байт строки — нулевой (бинарный мусор во входе), `strlen` вернёт 0, и запись пойдёт в `line[-1]`. Надёжно: `line[strcspn(line, \"\\n\")] = '\\0';` — `strcspn` находит позицию `\\n` или конец строки.\n\nКак узнать, что строка не поместилась: в прочитанном нет `\\n`, а `feof(stdin)` ещё не наступил. Такую строку надо либо отвергнуть (дочитав остаток до `\\n`), либо обработать по частям — но не принимать молча обрезанной.\n\n## ERR34-C. Ошибки разбора чисел\n\n`atoi`, `atol`, `atof` не сообщают об ошибках: `atoi(\"abc\")` равно 0, `atoi(\"12abc\")` — 12, а переполнение — неопределённое поведение. Правило ERR34-C требует функций семейства `strtol`, и у них **три** проверки:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <errno.h>\n#include <limits.h>\n\n/* Разбор целого со всеми проверками; печатает результат или причину отказа. */\nstatic void parse(const char *s)\n{\n    char *end;\n    errno = 0;                               /* ERR30-C: обнулить ДО вызова */\n    long v = strtol(s, &end, 10);\n    if (end == s)\n        printf(\"%-14s no digits\\n\", s);\n    else if (errno == ERANGE)\n        printf(\"%-14s out of range (got %ld)\\n\", s, v);\n    else if (*end != '\\0')\n        printf(\"%-14s trailing junk \\\"%s\\\"\\n\", s, end);\n    else\n        printf(\"%-14s ok %ld\\n\", s, v);\n}\n\nint main(void)\n{\n    const char *inputs[] = { \"42\", \"-17\", \"\", \"abc\", \"12abc\", \"99999999999\", \" 7\", \"7 \" };\n    for (int i = 0; i < 8; i++)\n        parse(inputs[i]);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n`strtol` пропускает пробелы в начале, но не в конце — `\"7 \"` считается мусором после числа; решите, допустим ли он, и скажите об этом явно.\n\n## ERR30-C и ERR33-C. errno и проверка каждого вызова\n\n`errno` — глобальная переменная, которую библиотека **устанавливает** при ошибке, но **никогда не сбрасывает** при успехе. Поэтому:\n\n- перед вызовом, об ошибке которого вы узнаёте только через `errno` (`strtol`, `strtod`, многие функции `<math.h>`), — `errno = 0`;\n- читать `errno` — только сразу после вызова и только если функция сообщила об ошибке (или для тех самых функций выше): любой следующий вызов, даже `printf`, может его изменить.\n\nERR33-C требует проверять результат **каждой** функции, которая может не выполниться: `fopen` и `malloc` (`NULL`), `fclose` (`EOF` — например, при записи на переполненный диск буфер сбрасывается именно здесь), `fprintf` (отрицательное число), `scanf` (количество прочитанного), `fgets` (`NULL`). Пропущенная проверка превращает отказ диска или конец ввода в «молча продолжили с мусором».\n\n> [!EMBEDDED]\n> На устройстве с журналом во флэш `fclose` или `f_close` файловой системы (FatFs) — то место, где запись действительно уходит на носитель; результат, который никто не проверил, — это журнал, которого нет как раз тогда, когда он нужен для разбора аварии.\n\n"
+    },
+    {
+     "type": "quiz",
+     "questions": [
+      {
+       "q": "Как правильно напечатать строку `msg`, пришедшую от пользователя?",
+       "code": "",
+       "options": [
+        {
+         "text": "`printf(\"%s\", msg)` или `fputs(msg, stdout)`",
+         "ok": true
+        },
+        {
+         "text": "`printf(msg)`",
+         "ok": false
+        },
+        {
+         "text": "`printf(msg, \"\")`",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Какого типа должна быть переменная для результата `getchar()`?",
+       "code": "",
+       "options": [],
+       "answers": [
+        "int"
+       ],
+       "explain": ""
+      },
+      {
+       "q": "Почему `line[strlen(line) - 1] = '\\0'` после `fgets` опасно?",
+       "code": "",
+       "options": [
+        {
+         "text": "при пустой строке индекс -1, а при длинной строке стирается настоящий символ",
+         "ok": true
+        },
+        {
+         "text": "strlen не работает после fgets",
+         "ok": false
+        },
+        {
+         "text": "fgets не ставит завершающий ноль",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Когда нужно писать `errno = 0`?",
+       "code": "",
+       "options": [
+        {
+         "text": "перед вызовом, об ошибке которого узнают только по errno, например strtol",
+         "ok": true
+        },
+        {
+         "text": "после каждой ошибки",
+         "ok": false
+        },
+        {
+         "text": "в начале main один раз",
+         "ok": false
+        }
+       ],
+       "answers": [],
+       "explain": ""
+      },
+      {
+       "q": "Что вернёт `atoi(\"12abc\")`?",
+       "code": "",
+       "options": [],
+       "answers": [
+        "12"
+       ],
+       "explain": ""
+      }
+     ]
+    },
+    {
+     "type": "md",
+     "text": "\n\n## Упражнения\n\n"
+    },
+    {
+     "type": "task",
+     "id": "des-ex-4-9",
+     "title": "Упражнение D4-9. Журнал событий",
+     "text": "Программа получает события строками `<уровень> <сообщение>`: уровень — одно слово, сообщение — остаток строки (может содержать пробелы и знак `%`). Печатайте каждое событие как `[<УРОВЕНЬ>] <сообщение>` — уровень заглавными буквами.\n\nЗаготовка печатает сообщение через `printf(msg)` и удаляет перевод строки через `strlen(line) - 1`. Исправьте обе ошибки (FIO30-C, FIO37-C). Строки без сообщения (только уровень) — `[<УРОВЕНЬ>]` без пробела в конце; пустые строки пропускайте. Строки длиннее 79 символов (без перевода строки) не печатайте вовсе: вместо них — `skipped: line too long`, остаток такой строки дочитайте и отбросьте.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char line[81];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        line[strlen(line) - 1] = '\\0';\n        char level[16];\n        int used = 0;\n        if (sscanf(line, \"%15s%n\", level, &used) != 1)\n            continue;\n        for (char *p = level; *p; p++)\n            if (*p >= 'a' && *p <= 'z')\n                *p = (char)(*p - 'a' + 'A');\n        const char *msg = line + used;\n        while (*msg == ' ')\n            msg++;\n        printf(\"[%s] \", level);\n        printf(msg);\n        printf(\"\\n\");\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char line[81];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        size_t nl = strcspn(line, \"\\n\");\n        if (line[nl] != '\\n' && !feof(stdin)) {       /* строка не поместилась */\n            int ch;\n            while ((ch = getchar()) != '\\n' && ch != EOF)\n                ;\n            printf(\"skipped: line too long\\n\");\n            continue;\n        }\n        line[nl] = '\\0';                              /* FIO37-C: без strlen - 1 */\n        char level[16];\n        int used = 0;\n        if (sscanf(line, \"%15s%n\", level, &used) != 1)\n            continue;\n        for (char *p = level; *p; p++)\n            if (*p >= 'a' && *p <= 'z')\n                *p = (char)(*p - 'a' + 'A');\n        const char *msg = line + used;\n        while (*msg == ' ')\n            msg++;\n        if (*msg == '\\0')\n            printf(\"[%s]\\n\", level);\n        else\n            printf(\"[%s] %s\\n\", level, msg);          /* FIO30-C: формат — литерал */\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "info motor started\nwarn load 95%% of limit\n\nerror\nINFO done 100% ok\ninfo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\ndebug last line\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "[INFO] motor started\n[WARN] load 95%% of limit\n[ERROR]\n[INFO] done 100% ok\nskipped: line too long\n[DEBUG] last line\n"
+      }
+     ],
+     "hints": [
+      "Удаление перевода строки: `nl = strcspn(line, \"\\n\")`. Если `line[nl]` не `\\n` и ввод не кончился — строка длиннее буфера: дочитайте её `getchar()` до `\\n`. Печать — `printf(\"[%s] %s\\n\", level, msg)`."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "printf\\s*\\(\\s*msg\\s*\\)",
+       "text": "Сообщение пользователя — аргумент, не формат."
+      }
+     ]
+    },
+    {
+     "type": "task",
+     "id": "des-ex-4-10",
+     "title": "Упражнение D4-10. Число по правилам ERR34-C",
+     "text": "Напишите\n\n```c\nint read_long(const char *s, long lo, long hi, long *out);\n```\n\nОна разбирает **всю** строку `s` как десятичное целое в диапазоне `lo…hi` и возвращает код: 0 — успех (число в `*out`), 1 — нет цифр, 2 — мусор после числа (пробелы в конце тоже мусор; пробелы в начале `strtol` пропускает сама, и это допустимо), 3 — вне диапазона, в том числе не помещается в `long`.\n\nПрограмма читает строки и для диапазона -1000…1000 печатает `ok <число>`, `error: not a number`, `error: trailing junk` или `error: out of range`. Заготовка зовёт `strtol(s, NULL, 10)` и считает любой результат успехом.\n\n`atoi` и `atol` не используйте.",
+     "starter": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstatic int read_long(const char *s, long lo, long hi, long *out)\n{\n    (void)lo;\n    (void)hi;\n    *out = strtol(s, NULL, 10);\n    return 0;\n}\n\nint main(void)\n{\n    static const char *msg[] = { \"\", \"error: not a number\", \"error: trailing junk\", \"error: out of range\" };\n    char line[64];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        line[strcspn(line, \"\\n\")] = '\\0';\n        long v;\n        int r = read_long(line, -1000, 1000, &v);\n        if (r == 0)\n            printf(\"ok %ld\\n\", v);\n        else\n            printf(\"%s\\n\", msg[r]);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <errno.h>\n\n/* Разбор всей строки как long в [lo, hi]: 0 — ок, 1 — нет цифр, 2 — мусор, 3 — вне диапазона. */\nstatic int read_long(const char *s, long lo, long hi, long *out)\n{\n    char *end;\n    errno = 0;\n    long v = strtol(s, &end, 10);\n    if (end == s)\n        return 1;\n    if (errno == ERANGE)\n        return 3;\n    if (*end != '\\0')\n        return 2;\n    if (v < lo || v > hi)\n        return 3;\n    *out = v;\n    return 0;\n}\n\nint main(void)\n{\n    static const char *msg[] = { \"\", \"error: not a number\", \"error: trailing junk\", \"error: out of range\" };\n    char line[64];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        line[strcspn(line, \"\\n\")] = '\\0';\n        long v;\n        int r = read_long(line, -1000, 1000, &v);\n        if (r == 0)\n            printf(\"ok %ld\\n\", v);\n        else\n            printf(\"%s\\n\", msg[r]);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "42\n-1000\n1000\n1001\n\nabc\n12abc\n99999999999\n-99999999999\n 7\n7 \n+5\n-\n0x10\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "ok 42\nok -1000\nok 1000\nerror: out of range\nerror: not a number\nerror: not a number\nerror: trailing junk\nerror: out of range\nerror: out of range\nok 7\nerror: trailing junk\nok 5\nerror: not a number\nerror: trailing junk\n"
+      }
+     ],
+     "hints": [
+      "`errno = 0` перед `strtol`, затем по порядку: `end == s` — нет цифр; `errno == ERANGE` — не помещается в `long`; `*end != '\\0'` — мусор; потом диапазон `lo…hi`."
+     ],
+     "files": {},
+     "rules": [
+      {
+       "kind": "forbid",
+       "re": "\\bato(i|l|ll)\\s*\\(",
+       "text": "atoi и atol не сообщают об ошибках."
+      }
+     ]
+    }
+   ],
+   "files": {}
+  },
   "emb-1-1": {
    "id": "emb-1-1",
    "title": "Что такое MISRA C",
@@ -69414,14 +70473,16 @@ window.COURSE_DATA = {
      "names": [
       "DBL_MAX",
       "DBL_MIN",
+      "DBL_TRUE_MIN",
       "FLT_MAX",
-      "FLT_MIN"
+      "FLT_MIN",
+      "FLT_TRUE_MIN"
      ],
      "brief": "диапазон",
      "blocks": [
       {
        "type": "code",
-       "code": "#define FLT_MAX 3.40282347e+38F       #define FLT_MIN 1.17549435e-38F\n#define DBL_MAX 1.7976931348623157e+308\n#define DBL_MIN 2.2250738585072014e-308\n",
+       "code": "#define FLT_MAX 3.40282347e+38F       #define FLT_MIN 1.17549435e-38F\n#define DBL_MAX 1.7976931348623157e+308\n#define DBL_MIN 2.2250738585072014e-308\n#define FLT_TRUE_MIN 1.40129846e-45F  /* C11 */\n#define DBL_TRUE_MIN 4.9406564584124654e-324  /* C11 */\n",
        "run": false,
        "debug": false,
        "stdin": "",
@@ -69431,11 +70492,11 @@ window.COURSE_DATA = {
       },
       {
        "type": "md",
-       "text": "\n\n`DBL_MAX` — наибольшее конечное `double`; больше — бесконечность. `DBL_MIN` — наименьшее **положительное нормализованное** число, а не самое отрицательное (это `-DBL_MAX`). Ниже `DBL_MIN` ещё есть денормализованные числа с потерей точности.\n\n"
+       "text": "\n\n`DBL_MAX` — наибольшее конечное `double`; больше — бесконечность. `DBL_MIN` — наименьшее **положительное нормализованное** число, а не самое отрицательное (это `-DBL_MAX`). Ниже `DBL_MIN` ещё есть субнормальные (денормализованные) числа с потерей точности; наименьшее из них — `DBL_TRUE_MIN`, а его половина округляется уже до нуля. Подробно — в уроке [Особые значения](#/l/bits-4-3).\n\n"
       },
       {
        "type": "code",
-       "code": "#include <float.h>\n#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"DBL_MAX = %g\\n\", DBL_MAX);\n    printf(\"DBL_MIN = %g\\n\", DBL_MIN);\n    printf(\"FLT_MAX = %g\\n\", (double)FLT_MAX);\n    printf(\"DBL_MAX * 2 is inf: %d\\n\", isinf(DBL_MAX * 2) != 0);\n    printf(\"lowest double = %g\\n\", -DBL_MAX);\n    return 0;\n}\n",
+       "code": "#include <float.h>\n#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"DBL_MAX = %g\\n\", DBL_MAX);\n    printf(\"DBL_MIN = %g\\n\", DBL_MIN);\n    printf(\"DBL_TRUE_MIN = %g, half of it = %g\\n\", DBL_TRUE_MIN, DBL_TRUE_MIN / 2);\n    printf(\"FLT_MAX = %g, FLT_TRUE_MIN = %g\\n\", FLT_MAX, FLT_TRUE_MIN);\n    printf(\"DBL_MAX * 2 is inf: %d\\n\", isinf(DBL_MAX * 2) != 0);\n    printf(\"lowest double = %g\\n\", -DBL_MAX);\n    return 0;\n}\n",
        "run": true,
        "debug": false,
        "stdin": "",

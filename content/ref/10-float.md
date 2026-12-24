@@ -36,15 +36,17 @@ int main(void) {
 }
 ```
 
-## DBL_MAX, DBL_MIN, FLT_MAX, FLT_MIN — диапазон {#range}
+## DBL_MAX, DBL_MIN, DBL_TRUE_MIN, FLT_MAX, FLT_MIN, FLT_TRUE_MIN — диапазон {#range}
 
 ```c norun
 #define FLT_MAX 3.40282347e+38F       #define FLT_MIN 1.17549435e-38F
 #define DBL_MAX 1.7976931348623157e+308
 #define DBL_MIN 2.2250738585072014e-308
+#define FLT_TRUE_MIN 1.40129846e-45F  /* C11 */
+#define DBL_TRUE_MIN 4.9406564584124654e-324  /* C11 */
 ```
 
-`DBL_MAX` — наибольшее конечное `double`; больше — бесконечность. `DBL_MIN` — наименьшее **положительное нормализованное** число, а не самое отрицательное (это `-DBL_MAX`). Ниже `DBL_MIN` ещё есть денормализованные числа с потерей точности.
+`DBL_MAX` — наибольшее конечное `double`; больше — бесконечность. `DBL_MIN` — наименьшее **положительное нормализованное** число, а не самое отрицательное (это `-DBL_MAX`). Ниже `DBL_MIN` ещё есть субнормальные (денормализованные) числа с потерей точности; наименьшее из них — `DBL_TRUE_MIN`, а его половина округляется уже до нуля. Подробно — в уроке [Особые значения](#/l/bits-4-3).
 
 ```c
 #include <float.h>
@@ -54,7 +56,8 @@ int main(void) {
 int main(void) {
     printf("DBL_MAX = %g\n", DBL_MAX);
     printf("DBL_MIN = %g\n", DBL_MIN);
-    printf("FLT_MAX = %g\n", (double)FLT_MAX);
+    printf("DBL_TRUE_MIN = %g, half of it = %g\n", DBL_TRUE_MIN, DBL_TRUE_MIN / 2);
+    printf("FLT_MAX = %g, FLT_TRUE_MIN = %g\n", FLT_MAX, FLT_TRUE_MIN);
     printf("DBL_MAX * 2 is inf: %d\n", isinf(DBL_MAX * 2) != 0);
     printf("lowest double = %g\n", -DBL_MAX);
     return 0;

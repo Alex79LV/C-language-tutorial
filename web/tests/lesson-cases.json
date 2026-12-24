@@ -15108,6 +15108,190 @@
   "argv0": ""
  },
  {
+  "name": "lesson des-4-1#1",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <errno.h>\n\n/* Белый список параметров: имя и допустимый диапазон. */\nstatic const struct param {\n    const char *name;\n    long min, max;\n} params[] = {\n    { \"speed\", 0, 3000 },\n    { \"accel\", 1, 500 },\n};\n\n/* Проверка на границе: 0 — команда принята, иначе текст причины отказа в *why. */\nstatic int check_set(const char *name, const char *text, long *value, const char **why)\n{\n    const struct param *p = NULL;\n    for (size_t i = 0; i < sizeof params / sizeof params[0]; i++)\n        if (strcmp(params[i].name, name) == 0)\n            p = &params[i];\n    if (p == NULL) {\n        *why = \"unknown parameter\";\n        return -1;\n    }\n    char *end;\n    errno = 0;\n    long v = strtol(text, &end, 10);\n    if (end == text || *end != '\\0') {\n        *why = \"not a number\";\n        return -1;\n    }\n    if (errno == ERANGE || v < p->min || v > p->max) {\n        *why = \"out of range\";\n        return -1;\n    }\n    *value = v;\n    return 0;\n}\n\nint main(void)\n{\n    const char *tests[][2] = {\n        { \"speed\", \"1500\" }, { \"speed\", \"1500abc\" }, { \"speed\", \"99999999999\" },\n        { \"speed\", \"-5\" }, { \"power\", \"10\" }, { \"accel\", \"\" },\n    };\n    for (size_t i = 0; i < sizeof tests / sizeof tests[0]; i++) {\n        long v;\n        const char *why;\n        if (check_set(tests[i][0], tests[i][1], &v, &why) == 0)\n            printf(\"SET %s %-12s ok, %s = %ld\\n\", tests[i][0], tests[i][1], tests[i][0], v);\n        else\n            printf(\"SET %s %-12s rejected: %s\\n\", tests[i][0], tests[i][1], why);\n    }\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task des-4-1/des-ex-4-1 #1",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <errno.h>\n\nstatic const struct param {\n    const char *name;\n    long min, max;\n} params[] = {\n    { \"speed\", 0, 3000 },\n    { \"accel\", 1, 500 },\n    { \"tool\", 1, 12 },\n};\n\n/* Разбор одной строки; печатает результат. */\nstatic void handle(const char *line)\n{\n    char cmd[16], name[16], value[32], extra[2];\n    int n = sscanf(line, \"%15s %15s %31s %1s\", cmd, name, value, extra);\n    if (n != 3 || strcmp(cmd, \"SET\") != 0) {\n        printf(\"reject: bad command\\n\");\n        return;\n    }\n    const struct param *p = NULL;\n    for (size_t i = 0; i < sizeof params / sizeof params[0]; i++)\n        if (strcmp(params[i].name, name) == 0)\n            p = &params[i];\n    if (p == NULL) {\n        printf(\"reject: unknown parameter\\n\");\n        return;\n    }\n    char *end;\n    errno = 0;\n    long v = strtol(value, &end, 10);\n    if (end == value || *end != '\\0') {\n        printf(\"reject: not a number\\n\");\n        return;\n    }\n    if (errno == ERANGE || v < p->min || v > p->max) {\n        printf(\"reject: out of range\\n\");\n        return;\n    }\n    printf(\"ok %s=%ld\\n\", name, v);\n}\n\nint main(void)\n{\n    char line[64];\n\n    while (fgets(line, sizeof line, stdin) != NULL)\n        handle(line);\n    return 0;\n}\n",
+  "stdin": "SET speed 1500\nSET speed 1500abc\nSET speed 99999999999\nSET speed -1\nSET tool 12\nSET tool 13\nSET power 5\nGET speed 1\nSET accel\nSET  accel   250\nSET accel 2 5\nset speed 10\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task des-4-1/des-ex-4-2 #1",
+  "code": "#include <stdio.h>\n#include <string.h>\n\n/* Белый список символов: буквы, цифры, '_', '-', '.'. Без <ctype.h>: is* зависят от локали. */\nstatic int allowed(char c)\n{\n    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')\n        || c == '_' || c == '-' || c == '.';\n}\n\nstatic int name_ok(const char *s)\n{\n    size_t n = strlen(s);\n    if (n < 5 || n > 32)\n        return 0;\n    for (size_t i = 0; i < n; i++)\n        if (!allowed(s[i]))\n            return 0;\n    if (s[0] == '.' || strstr(s, \"..\") != NULL)\n        return 0;\n    return strcmp(s + n - 4, \".log\") == 0;\n}\n\nint main(void)\n{\n    char line[256];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        line[strcspn(line, \"\\n\")] = '\\0';\n        printf(\"%s %s\\n\", name_ok(line) ? \"accept\" : \"reject\", line);\n    }\n    return 0;\n}\n",
+  "stdin": "motor_2026-12.log\n..\\config.sys\nC:boot.ini\n.log\n.hidden.log\na..b.log\nreport.txt\nlog\nmotor log.log\nx.log\nabcdefghijklmnopqrstuvwxyz012.log\nabcdefghijklmnopqrstuvwxyz0123.log\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "lesson des-4-2#1",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n\n#define HEADER 4u\n\n/* Длина полезных данных из поля длины пакета (длина включает заголовок). */\nstatic uint32_t payload_naive(uint32_t total)\n{\n    return total - HEADER;               /* при total < 4 — заворот */\n}\n\nstatic int payload_checked(uint32_t total, uint32_t *out)\n{\n    if (total < HEADER)                  /* проверка ДО вычитания */\n        return -1;\n    *out = total - HEADER;\n    return 0;\n}\n\nint main(void)\n{\n    uint32_t lengths[] = { 20, 4, 3, 0 };\n    for (int i = 0; i < 4; i++) {\n        uint32_t p;\n        printf(\"total %2u: naive %10u, checked \", (unsigned)lengths[i], (unsigned)payload_naive(lengths[i]));\n        if (payload_checked(lengths[i], &p) == 0)\n            printf(\"%u\\n\", (unsigned)p);\n        else\n            printf(\"rejected\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson des-4-2#3",
+  "code": "#include <stdio.h>\n#include <string.h>\n#include <limits.h>\n\n/* Копирует n байт, если n не больше размера буфера. ОШИБКА: n знаковый. */\nstatic int copy_naive(char *dst, size_t size, const char *src, int n)\n{\n    if (n > (int)size)                   /* -1 > 16 ложно — проверка пройдена */\n        return -1;\n    printf(\"  memcpy would get %u bytes\\n\", (unsigned)(size_t)n);\n    (void)dst; (void)src;                /* сам memcpy не вызываем: он записал бы за границу */\n    return 0;\n}\n\nint main(void)\n{\n    char buf[16];\n    printf(\"n = 10:\\n\");\n    copy_naive(buf, sizeof buf, \"0123456789\", 10);\n    printf(\"n = -1:\\n\");\n    copy_naive(buf, sizeof buf, \"0123456789\", -1);\n\n    unsigned long big = 70000;\n    unsigned short port = (unsigned short)big;     /* 70000 не помещается в 16 бит */\n    printf(\"port %u\\n\", port);\n\n    signed char c = (signed char)0xE9;              /* 'é' в cp1252 */\n    printf(\"as int %d, as unsigned char %d\\n\", c, (unsigned char)c);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson des-4-2#5",
+  "code": "#include <stdio.h>\n#include <limits.h>\n\n/* a + b без переполнения: 0 — результат в *r, -1 — не помещается. */\nstatic int add_checked(int a, int b, int *r)\n{\n    if ((b > 0 && a > INT_MAX - b) || (b < 0 && a < INT_MIN - b))\n        return -1;\n    *r = a + b;\n    return 0;\n}\n\nint main(void)\n{\n    int pairs[][2] = { { 2000000000, 100000000 }, { -2000000000, -200000000 }, { 5, -7 } };\n    for (int i = 0; i < 3; i++) {\n        int r;\n        if (add_checked(pairs[i][0], pairs[i][1], &r) == 0)\n            printf(\"%d + %d = %d\\n\", pairs[i][0], pairs[i][1], r);\n        else\n            printf(\"%d + %d overflows\\n\", pairs[i][0], pairs[i][1]);\n    }\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task des-4-2/des-ex-4-3 #1",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n#include <stdlib.h>\n#include <string.h>\n\n#define HEADER 3u\n\nint main(void)\n{\n    char line[512];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        uint8_t pkt[200];\n        unsigned n = 0, b;\n        int used;\n        const char *p = line;\n        while (n < sizeof pkt && sscanf(p, \"%2x%n\", &b, &used) == 1) {\n            pkt[n++] = (uint8_t)b;\n            p += used;\n        }\n        if (n < HEADER) {                          /* читать pkt[0..2] можно только после этой проверки */\n            printf(\"too short\\n\");\n            continue;\n        }\n        unsigned total = ((unsigned)pkt[0] << 8) | pkt[1];\n        if (total < HEADER) {                      /* INT30-C: проверка до вычитания */\n            printf(\"bad length\\n\");\n            continue;\n        }\n        if (total > n) {                           /* длина из пакета не больше того, что пришло */\n            printf(\"truncated\\n\");\n            continue;\n        }\n        unsigned payload = total - HEADER, sum = 0;\n        for (unsigned i = 0; i < payload; i++)\n            sum += pkt[HEADER + i];\n        printf(\"type %u payload %u sum %u\\n\", (unsigned)pkt[2], payload, sum);\n    }\n    return 0;\n}\n",
+  "stdin": "00 06 01 0A 14 1E\n00 03 07\n00 02 01 FF\n00 00 05\n00 40 01 01 02\n00 05 02 10 20 30 40\n00 06\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task des-4-2/des-ex-4-4 #1",
+  "code": "#include <stdio.h>\n#include <stdint.h>\n#include <stdlib.h>\n#include <string.h>\n\nstatic int fits_i32(long long v) { return v >= INT32_MIN && v <= INT32_MAX; }\n\nint main(void)\n{\n    char op[8], sa[32], sb[32];\n\n    while (scanf(\"%7s %31s %31s\", op, sa, sb) == 3) {\n        long long a = strtoll(sa, NULL, 10), b = strtoll(sb, NULL, 10);   /* числа во вводе не длиннее 19 цифр */\n        if (strcmp(op, \"shl\") == 0) {\n            if (a < 0 || a > UINT32_MAX || b < 0 || b > UINT32_MAX) {\n                printf(\"error: range\\n\");\n            } else if (b >= 32) {\n                printf(\"error: shift\\n\");                       /* INT34-C */\n            } else if (((uint32_t)a >> (31 - b)) >> 1 != 0) {   /* единицы, которые уйдут за край */\n                printf(\"error: overflow\\n\");\n            } else {\n                printf(\"%lu\\n\", (unsigned long)((uint32_t)a << b));\n            }\n            continue;\n        }\n        if (!fits_i32(a) || !fits_i32(b)) {\n            printf(\"error: range\\n\");\n            continue;\n        }\n        int32_t x = (int32_t)a, y = (int32_t)b;\n        if (strcmp(op, \"add\") == 0) {\n            if ((y > 0 && x > INT32_MAX - y) || (y < 0 && x < INT32_MIN - y))\n                printf(\"error: overflow\\n\");\n            else\n                printf(\"%ld\\n\", (long)(x + y));\n        } else if (strcmp(op, \"sub\") == 0) {\n            if ((y < 0 && x > INT32_MAX + y) || (y > 0 && x < INT32_MIN + y))\n                printf(\"error: overflow\\n\");\n            else\n                printf(\"%ld\\n\", (long)(x - y));\n        } else if (strcmp(op, \"mul\") == 0) {\n            long long r = (long long)x * y;                     /* 64 бита: произведение 32-битных помещается */\n            if (r < INT32_MIN || r > INT32_MAX)\n                printf(\"error: overflow\\n\");\n            else\n                printf(\"%ld\\n\", (long)r);\n        } else if (strcmp(op, \"div\") == 0 || strcmp(op, \"mod\") == 0) {\n            if (y == 0)\n                printf(\"error: division by zero\\n\");            /* INT33-C */\n            else if (x == INT32_MIN && y == -1)\n                printf(\"error: overflow\\n\");\n            else\n                printf(\"%ld\\n\", (long)(op[0] == 'd' ? x / y : x % y));\n        } else {\n            printf(\"error: unknown op\\n\");\n        }\n    }\n    return 0;\n}\n",
+  "stdin": "add 2000000000 147483647\nadd 2000000000 147483648\nsub -2147483648 1\nsub 0 -2147483647\nmul 65536 32768\nmul -65536 32768\nmul 46341 46341\ndiv 7 0\ndiv -2147483648 -1\nmod -2147483648 -1\ndiv -7 2\nmod -7 2\nshl 1 31\nshl 1 32\nshl 3 31\nshl 255 24\nadd 3000000000 1\nshl -1 3\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "lesson des-4-3#5",
+  "code": "#include <stdio.h>\n\n/* Собирает \"<dir>/<name>\" в dst. 0 — готово, -1 — не помещается (dst — пустая строка). */\nstatic int join(char *dst, size_t size, const char *dir, const char *name)\n{\n    int n = snprintf(dst, size, \"%s/%s\", dir, name);\n    if (n < 0 || (size_t)n >= size) {    /* ошибка кодирования или обрезка */\n        if (size > 0)\n            dst[0] = '\\0';\n        return -1;\n    }\n    return 0;\n}\n\nint main(void)\n{\n    char path[16];\n    const char *names[] = { \"a.log\", \"motor.log\", \"very_long_name.log\" };\n    for (int i = 0; i < 3; i++) {\n        if (join(path, sizeof path, \"logs\", names[i]) == 0)\n            printf(\"ok   %s (buffer %u)\\n\", path, (unsigned)sizeof path);\n        else\n            printf(\"fail %s does not fit\\n\", names[i]);\n    }\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson des-4-3#9",
+  "code": "#include <stdio.h>\n\nstatic int table[8] = { 10, 11, 12, 13, 14, 15, 16, 17 };\n\n/* Значение по индексу из входа: 0 — готово, -1 — индекс вне таблицы. */\nstatic int get(long i, int *out)\n{\n    if (i < 0 || (unsigned long)i >= sizeof table / sizeof table[0])\n        return -1;\n    *out = table[i];\n    return 0;\n}\n\nint main(void)\n{\n    long idx[] = { 0, 7, 8, -1, 1000000 };\n    for (int k = 0; k < 5; k++) {\n        int v;\n        if (get(idx[k], &v) == 0)\n            printf(\"table[%ld] = %d\\n\", idx[k], v);\n        else\n            printf(\"table[%ld]: out of range\\n\", idx[k]);\n    }\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task des-4-3/des-ex-4-5 #1",
+  "code": "#include <stdio.h>\n#include <string.h>\n\n/* 0 — путь собран, -1 — не помещается, -2 — пустая часть. dst при ошибке — пустая строка. */\nstatic int make_path(char *dst, size_t size, const char *dir, const char *name, const char *ext)\n{\n    if (size > 0)\n        dst[0] = '\\0';\n    if (dir[0] == '\\0' || name[0] == '\\0' || ext[0] == '\\0')\n        return -2;\n    int n = snprintf(dst, size, \"%s/%s.%s\", dir, name, ext);\n    if (n < 0 || (size_t)n >= size) {\n        if (size > 0)\n            dst[0] = '\\0';\n        return -1;\n    }\n    return 0;\n}\n\nint main(void)\n{\n    char dir[64], name[64], ext[64], path[20];\n\n    while (scanf(\"%63s %63s %63s\", dir, name, ext) == 3) {\n        if (strcmp(dir, \"-\") == 0) dir[0] = '\\0';\n        if (strcmp(name, \"-\") == 0) name[0] = '\\0';\n        if (strcmp(ext, \"-\") == 0) ext[0] = '\\0';\n        int r = make_path(path, sizeof path, dir, name, ext);\n        if (r == 0)\n            printf(\"ok %s\\n\", path);\n        else\n            printf(\"%s\\n\", r == -1 ? \"too long\" : \"empty part\");\n    }\n    return 0;\n}\n",
+  "stdin": "logs motor log\nlogs motor_axi log\nlogs motor_axis log\nlogs motor_axis1 log\n- motor log\nlogs - log\nlogs motor -\nverylongdirectoryname a b\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task des-4-3/des-ex-4-6 #1",
+  "code": "#include <stdio.h>\n#include <string.h>\n\n/* Копирует строку с обрезкой: в dst всегда завершающий ноль. 1 — src обрезана, 0 — целиком. */\nstatic int copy_field(char *dst, size_t size, const char *src)\n{\n    if (size == 0)\n        return 1;\n    size_t n = strlen(src), cut = 0;\n    if (n >= size) {\n        n = size - 1;\n        cut = 1;\n    }\n    memcpy(dst, src, n);\n    dst[n] = '\\0';\n    return (int)cut;\n}\n\nint main(void)\n{\n    char line[64];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        line[strcspn(line, \"\\n\")] = '\\0';\n        char name[8] = \"\";\n        int cut = copy_field(name, sizeof name, line);\n        printf(\"[%s]%s\\n\", name, cut ? \" truncated\" : \"\");\n    }\n    return 0;\n}\n",
+  "stdin": "Ivanov\nPetrova\nSidorenko\n\nAdministrator\nabcdefg\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "lesson des-4-4#7",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n\nstruct vec {\n    int *data;\n    size_t len, cap;\n};\n\n/* Добавляет x; при нехватке памяти возвращает -1, и прежнее содержимое цело. */\nstatic int vec_push(struct vec *v, int x)\n{\n    if (v->len == v->cap) {\n        size_t cap = v->cap ? v->cap * 2 : 4;\n        if (cap > SIZE_MAX / sizeof *v->data)          /* INT30-C для размера */\n            return -1;\n        int *tmp = realloc(v->data, cap * sizeof *v->data);\n        if (tmp == NULL)\n            return -1;                                 /* v->data не тронут */\n        v->data = tmp;\n        v->cap = cap;\n    }\n    v->data[v->len++] = x;\n    return 0;\n}\n\nint main(void)\n{\n    struct vec v = { NULL, 0, 0 };\n    for (int i = 1; i <= 10; i++)\n        if (vec_push(&v, i * i) != 0) {\n            printf(\"out of memory\\n\");\n            break;\n        }\n    long sum = 0;\n    for (size_t i = 0; i < v.len; i++)\n        sum += v.data[i];\n    printf(\"len %u cap %u sum %ld\\n\", (unsigned)v.len, (unsigned)v.cap, sum);\n    free(v.data);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task des-4-4/des-ex-4-7 #1",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n\nstatic size_t limit;\n\n/* Модель маленькой кучи: отказ, если блок больше limit байтов. */\nstatic void *xrealloc(void *p, size_t size)\n{\n    if (size > limit)\n        return NULL;\n    return realloc(p, size);\n}\n\nstruct vec {\n    int *data;\n    size_t len, cap;\n};\n\n/* Добавляет x. При отказе распределителя -1, и v не меняется. */\nstatic int vec_push(struct vec *v, int x)\n{\n    if (v->len == v->cap) {\n        size_t cap = v->cap ? v->cap * 2 : 2;\n        if (cap > SIZE_MAX / sizeof *v->data)\n            return -1;\n        int *tmp = xrealloc(v->data, cap * sizeof *v->data);\n        if (tmp == NULL)\n            return -1;\n        v->data = tmp;\n        v->cap = cap;\n    }\n    v->data[v->len++] = x;\n    return 0;\n}\n\nint main(void)\n{\n    struct vec v = { NULL, 0, 0 };\n    int x;\n\n    unsigned long lim;\n    if (scanf(\"%lu\", &lim) != 1)\n        return 1;\n    limit = lim;\n    while (scanf(\"%d\", &x) == 1)\n        if (vec_push(&v, x) != 0) {\n            printf(\"out of memory at %d\\n\", x);\n            break;\n        }\n    long sum = 0;\n    if (v.data == NULL && v.len > 0) {\n        printf(\"data lost\\n\");\n        return 0;\n    }\n    for (size_t i = 0; i < v.len; i++)\n        sum += v.data[i];\n    printf(\"kept %u sum %ld\\n\", (unsigned)v.len, sum);\n    free(v.data);\n    return 0;\n}\n",
+  "stdin": "1000 1 2 3 4 5\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task des-4-4/des-ex-4-7 #2",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n\nstatic size_t limit;\n\n/* Модель маленькой кучи: отказ, если блок больше limit байтов. */\nstatic void *xrealloc(void *p, size_t size)\n{\n    if (size > limit)\n        return NULL;\n    return realloc(p, size);\n}\n\nstruct vec {\n    int *data;\n    size_t len, cap;\n};\n\n/* Добавляет x. При отказе распределителя -1, и v не меняется. */\nstatic int vec_push(struct vec *v, int x)\n{\n    if (v->len == v->cap) {\n        size_t cap = v->cap ? v->cap * 2 : 2;\n        if (cap > SIZE_MAX / sizeof *v->data)\n            return -1;\n        int *tmp = xrealloc(v->data, cap * sizeof *v->data);\n        if (tmp == NULL)\n            return -1;\n        v->data = tmp;\n        v->cap = cap;\n    }\n    v->data[v->len++] = x;\n    return 0;\n}\n\nint main(void)\n{\n    struct vec v = { NULL, 0, 0 };\n    int x;\n\n    unsigned long lim;\n    if (scanf(\"%lu\", &lim) != 1)\n        return 1;\n    limit = lim;\n    while (scanf(\"%d\", &x) == 1)\n        if (vec_push(&v, x) != 0) {\n            printf(\"out of memory at %d\\n\", x);\n            break;\n        }\n    long sum = 0;\n    if (v.data == NULL && v.len > 0) {\n        printf(\"data lost\\n\");\n        return 0;\n    }\n    for (size_t i = 0; i < v.len; i++)\n        sum += v.data[i];\n    printf(\"kept %u sum %ld\\n\", (unsigned)v.len, sum);\n    free(v.data);\n    return 0;\n}\n",
+  "stdin": "16 1 2 3 4 5 6\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task des-4-4/des-ex-4-7 #3",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n\nstatic size_t limit;\n\n/* Модель маленькой кучи: отказ, если блок больше limit байтов. */\nstatic void *xrealloc(void *p, size_t size)\n{\n    if (size > limit)\n        return NULL;\n    return realloc(p, size);\n}\n\nstruct vec {\n    int *data;\n    size_t len, cap;\n};\n\n/* Добавляет x. При отказе распределителя -1, и v не меняется. */\nstatic int vec_push(struct vec *v, int x)\n{\n    if (v->len == v->cap) {\n        size_t cap = v->cap ? v->cap * 2 : 2;\n        if (cap > SIZE_MAX / sizeof *v->data)\n            return -1;\n        int *tmp = xrealloc(v->data, cap * sizeof *v->data);\n        if (tmp == NULL)\n            return -1;\n        v->data = tmp;\n        v->cap = cap;\n    }\n    v->data[v->len++] = x;\n    return 0;\n}\n\nint main(void)\n{\n    struct vec v = { NULL, 0, 0 };\n    int x;\n\n    unsigned long lim;\n    if (scanf(\"%lu\", &lim) != 1)\n        return 1;\n    limit = lim;\n    while (scanf(\"%d\", &x) == 1)\n        if (vec_push(&v, x) != 0) {\n            printf(\"out of memory at %d\\n\", x);\n            break;\n        }\n    long sum = 0;\n    if (v.data == NULL && v.len > 0) {\n        printf(\"data lost\\n\");\n        return 0;\n    }\n    for (size_t i = 0; i < v.len; i++)\n        sum += v.data[i];\n    printf(\"kept %u sum %ld\\n\", (unsigned)v.len, sum);\n    free(v.data);\n    return 0;\n}\n",
+  "stdin": "40 10 20 30 40 50 60 70 80 90 100 110\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task des-4-4/des-ex-4-7 #4",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n\nstatic size_t limit;\n\n/* Модель маленькой кучи: отказ, если блок больше limit байтов. */\nstatic void *xrealloc(void *p, size_t size)\n{\n    if (size > limit)\n        return NULL;\n    return realloc(p, size);\n}\n\nstruct vec {\n    int *data;\n    size_t len, cap;\n};\n\n/* Добавляет x. При отказе распределителя -1, и v не меняется. */\nstatic int vec_push(struct vec *v, int x)\n{\n    if (v->len == v->cap) {\n        size_t cap = v->cap ? v->cap * 2 : 2;\n        if (cap > SIZE_MAX / sizeof *v->data)\n            return -1;\n        int *tmp = xrealloc(v->data, cap * sizeof *v->data);\n        if (tmp == NULL)\n            return -1;\n        v->data = tmp;\n        v->cap = cap;\n    }\n    v->data[v->len++] = x;\n    return 0;\n}\n\nint main(void)\n{\n    struct vec v = { NULL, 0, 0 };\n    int x;\n\n    unsigned long lim;\n    if (scanf(\"%lu\", &lim) != 1)\n        return 1;\n    limit = lim;\n    while (scanf(\"%d\", &x) == 1)\n        if (vec_push(&v, x) != 0) {\n            printf(\"out of memory at %d\\n\", x);\n            break;\n        }\n    long sum = 0;\n    if (v.data == NULL && v.len > 0) {\n        printf(\"data lost\\n\");\n        return 0;\n    }\n    for (size_t i = 0; i < v.len; i++)\n        sum += v.data[i];\n    printf(\"kept %u sum %ld\\n\", (unsigned)v.len, sum);\n    free(v.data);\n    return 0;\n}\n",
+  "stdin": "4 7 8\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task des-4-4/des-ex-4-8 #1",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n\nstatic int calls, fail_at, live;\n\nstatic void *xmalloc(size_t n)\n{\n    if (++calls == fail_at)\n        return NULL;\n    void *p = malloc(n);\n    if (p != NULL)\n        live++;\n    return p;\n}\n\nstatic void xfree(void *p)\n{\n    if (p != NULL)\n        live--;\n    free(p);\n}\n\nstruct channel {\n    unsigned char *rx, *tx;\n    int *table;\n};\n\n/* Все ресурсы или ничего: при отказе освобождается то, что успели выделить. */\nstatic struct channel *open_channel(void)\n{\n    struct channel *c = xmalloc(sizeof *c);\n    if (c == NULL)\n        return NULL;\n    c->rx = xmalloc(64);\n    if (c->rx == NULL)\n        goto fail_c;\n    c->tx = xmalloc(64);\n    if (c->tx == NULL)\n        goto fail_rx;\n    c->table = xmalloc(16 * sizeof *c->table);\n    if (c->table == NULL)\n        goto fail_tx;\n    return c;\n\nfail_tx:\n    xfree(c->tx);\nfail_rx:\n    xfree(c->rx);\nfail_c:\n    xfree(c);\n    return NULL;\n}\n\nstatic void close_channel(struct channel *c)\n{\n    if (c == NULL)\n        return;\n    xfree(c->table);\n    xfree(c->tx);\n    xfree(c->rx);\n    xfree(c);\n}\n\nint main(void)\n{\n    while (scanf(\"%d\", &fail_at) == 1) {\n        calls = 0;\n        live = 0;\n        struct channel *c = open_channel();\n        printf(\"fail_at %d: %s\", fail_at, c ? \"ok\" : \"failed\");\n        close_channel(c);\n        printf(\", leaks %d\\n\", live);\n    }\n    return 0;\n}\n",
+  "stdin": "0 1 2 3 4 5\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "lesson des-4-5#1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    char msg[64] = \"progress 100% done %x %x %x\";   /* пришло от пользователя */\n    printf(msg);                                    /* ОШИБКА: ввод как формат */\n    printf(\"\\n\");\n    printf(\"%s\\n\", msg);                            /* верно */\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": true,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson des-4-5#3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int byte = 0xFF;                 /* такой байт пришёл из файла */\n    char c = (char)byte;             /* на x86 char знаковый: -1 */\n    printf(\"char == EOF: %d\\n\", c == EOF);\n    printf(\"int  == EOF: %d\\n\", byte == EOF);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson des-4-5#7",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <errno.h>\n#include <limits.h>\n\n/* Разбор целого со всеми проверками; печатает результат или причину отказа. */\nstatic void parse(const char *s)\n{\n    char *end;\n    errno = 0;                               /* ERR30-C: обнулить ДО вызова */\n    long v = strtol(s, &end, 10);\n    if (end == s)\n        printf(\"%-14s no digits\\n\", s);\n    else if (errno == ERANGE)\n        printf(\"%-14s out of range (got %ld)\\n\", s, v);\n    else if (*end != '\\0')\n        printf(\"%-14s trailing junk \\\"%s\\\"\\n\", s, end);\n    else\n        printf(\"%-14s ok %ld\\n\", s, v);\n}\n\nint main(void)\n{\n    const char *inputs[] = { \"42\", \"-17\", \"\", \"abc\", \"12abc\", \"99999999999\", \" 7\", \"7 \" };\n    for (int i = 0; i < 8; i++)\n        parse(inputs[i]);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task des-4-5/des-ex-4-9 #1",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char line[81];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        size_t nl = strcspn(line, \"\\n\");\n        if (line[nl] != '\\n' && !feof(stdin)) {       /* строка не поместилась */\n            int ch;\n            while ((ch = getchar()) != '\\n' && ch != EOF)\n                ;\n            printf(\"skipped: line too long\\n\");\n            continue;\n        }\n        line[nl] = '\\0';                              /* FIO37-C: без strlen - 1 */\n        char level[16];\n        int used = 0;\n        if (sscanf(line, \"%15s%n\", level, &used) != 1)\n            continue;\n        for (char *p = level; *p; p++)\n            if (*p >= 'a' && *p <= 'z')\n                *p = (char)(*p - 'a' + 'A');\n        const char *msg = line + used;\n        while (*msg == ' ')\n            msg++;\n        if (*msg == '\\0')\n            printf(\"[%s]\\n\", level);\n        else\n            printf(\"[%s] %s\\n\", level, msg);          /* FIO30-C: формат — литерал */\n    }\n    return 0;\n}\n",
+  "stdin": "info motor started\nwarn load 95%% of limit\n\nerror\nINFO done 100% ok\ninfo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\ndebug last line\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task des-4-5/des-ex-4-10 #1",
+  "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <errno.h>\n\n/* Разбор всей строки как long в [lo, hi]: 0 — ок, 1 — нет цифр, 2 — мусор, 3 — вне диапазона. */\nstatic int read_long(const char *s, long lo, long hi, long *out)\n{\n    char *end;\n    errno = 0;\n    long v = strtol(s, &end, 10);\n    if (end == s)\n        return 1;\n    if (errno == ERANGE)\n        return 3;\n    if (*end != '\\0')\n        return 2;\n    if (v < lo || v > hi)\n        return 3;\n    *out = v;\n    return 0;\n}\n\nint main(void)\n{\n    static const char *msg[] = { \"\", \"error: not a number\", \"error: trailing junk\", \"error: out of range\" };\n    char line[64];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        line[strcspn(line, \"\\n\")] = '\\0';\n        long v;\n        int r = read_long(line, -1000, 1000, &v);\n        if (r == 0)\n            printf(\"ok %ld\\n\", v);\n        else\n            printf(\"%s\\n\", msg[r]);\n    }\n    return 0;\n}\n",
+  "stdin": "42\n-1000\n1000\n1001\n\nabc\n12abc\n99999999999\n-99999999999\n 7\n7 \n+5\n-\n0x10\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
   "name": "lesson emb-1-1#1",
   "code": "#include <stdio.h>\n\nint main(void)\n{\n    int codes[3] = { 100, 052, 007 };   /* \"aligned\" for beauty */\n    unsigned flags = 4u;\n\n    for (int i = 0; i < 3; i++)\n        printf(\"%d \", codes[i]);\n    printf(\"\\n\");\n\n    if (flags & 4u == 4u)\n        printf(\"flag is set\\n\");\n    else\n        printf(\"flag is NOT set\\n\");\n    return 0;\n}\n",
   "stdin": "",
@@ -20613,7 +20797,7 @@
  },
  {
   "name": "ref-float/range#2",
-  "code": "#include <float.h>\n#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"DBL_MAX = %g\\n\", DBL_MAX);\n    printf(\"DBL_MIN = %g\\n\", DBL_MIN);\n    printf(\"FLT_MAX = %g\\n\", (double)FLT_MAX);\n    printf(\"DBL_MAX * 2 is inf: %d\\n\", isinf(DBL_MAX * 2) != 0);\n    printf(\"lowest double = %g\\n\", -DBL_MAX);\n    return 0;\n}\n",
+  "code": "#include <float.h>\n#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"DBL_MAX = %g\\n\", DBL_MAX);\n    printf(\"DBL_MIN = %g\\n\", DBL_MIN);\n    printf(\"DBL_TRUE_MIN = %g, half of it = %g\\n\", DBL_TRUE_MIN, DBL_TRUE_MIN / 2);\n    printf(\"FLT_MAX = %g, FLT_TRUE_MIN = %g\\n\", FLT_MAX, FLT_TRUE_MIN);\n    printf(\"DBL_MAX * 2 is inf: %d\\n\", isinf(DBL_MAX * 2) != 0);\n    printf(\"lowest double = %g\\n\", -DBL_MAX);\n    return 0;\n}\n",
   "stdin": "",
   "ub": false,
   "args": [],

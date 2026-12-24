@@ -452,6 +452,17 @@
             "des/14-test-doubles.md",
             "des/15-project.md"
           ]
+        },
+        {
+          "title": "Часть 4. Безопасный код по CERT C",
+          "description": "Стандарт SEI CERT C: граница доверия и белые списки, заворот и переполнение целых, строки и буферы, время жизни памяти, строки формата, разбор чисел и проверка ошибок библиотеки. Задачи — найти дыру и закрыть.",
+          "lessons": [
+            "des/16-cert-intro.md",
+            "des/17-cert-integers.md",
+            "des/18-cert-strings.md",
+            "des/19-cert-memory.md",
+            "des/20-cert-io.md"
+          ]
         }
       ]
     },
