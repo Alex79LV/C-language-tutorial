@@ -14,7 +14,8 @@
           "lessons": [
             "part01/01-what-is-c.md",
             "part01/02-first-program.md",
-            "part01/03-errors.md"
+            "part01/03-errors.md",
+            "part01/04-warmup.md"
           ]
         },
         {
@@ -28,7 +29,8 @@
             "part02/05-printf.md",
             "part02/06-scanf.md",
             "part02/07-constants.md",
-            "part02/08-operators.md"
+            "part02/08-operators.md",
+            "part02/09-warmup.md"
           ]
         },
         {
@@ -45,6 +47,7 @@
             "part03/08-break-continue.md",
             "part03/09-nested-loops.md",
             "part03/10-char-loops.md",
+            "part03/12-warmup.md",
             "part03/11-practice.md"
           ]
         },
@@ -60,6 +63,7 @@
             "part04/06-library-functions.md",
             "part04/07-decomposition.md",
             "part04/08-recursion.md",
+            "part04/10-warmup.md",
             "part04/09-practice.md"
           ]
         },
@@ -75,6 +79,7 @@
             "part05/06-pointer-params.md",
             "part05/07-pointers-arrays.md",
             "part05/08-arrays-2d.md",
+            "part05/10-warmup.md",
             "part05/09-practice.md"
           ]
         },
@@ -90,6 +95,7 @@
             "part06/06-string-arrays.md",
             "part06/07-string-numbers.md",
             "part06/08-text-parsing.md",
+            "part06/10-warmup.md",
             "part06/09-practice.md"
           ]
         },

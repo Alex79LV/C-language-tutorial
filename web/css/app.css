@@ -793,6 +793,11 @@ a.ref-link:hover code { color: var(--accent); }
 /* Пять пунктов в верхней панели не помещаются на телефоне рядом с названием: остаётся только значок C. */
 @media (max-width: 480px) {
   .brand-text { display: none; }
-  .topnav { gap: 2px; }
+  .topnav { gap: 2px; flex: none; }
   .topnav a { padding: 6px 7px; }
+  /* Ширины не хватает на всё: сжимается только плашка движка (с многоточием), иначе логотип наползает на значки. */
+  .brand, .icon-btn { flex: none; }
+  .topbar { gap: 6px; padding: 0 10px; }
+  .topbar-right { min-width: 0; gap: 4px; }
+  .engine-pill { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }

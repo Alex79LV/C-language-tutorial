@@ -16,7 +16,8 @@ window.COURSE_DATA = {
       "lessons": [
        "what-is-c",
        "first-program",
-       "compiler-errors"
+       "compiler-errors",
+       "warmup-1"
       ]
      },
      {
@@ -30,7 +31,8 @@ window.COURSE_DATA = {
        "printf",
        "scanf",
        "constants",
-       "operators"
+       "operators",
+       "warmup-2"
       ]
      },
      {
@@ -47,6 +49,7 @@ window.COURSE_DATA = {
        "break-continue",
        "nested-loops",
        "char-loops",
+       "warmup-3",
        "control-practice"
       ]
      },
@@ -62,6 +65,7 @@ window.COURSE_DATA = {
        "library-functions",
        "decomposition",
        "recursion",
+       "warmup-4",
        "functions-practice"
       ]
      },
@@ -77,6 +81,7 @@ window.COURSE_DATA = {
        "pointer-params",
        "pointers-arrays",
        "arrays-2d",
+       "warmup-5",
        "arrays-practice"
       ]
      },
@@ -92,6 +97,7 @@ window.COURSE_DATA = {
        "string-arrays",
        "string-numbers",
        "text-parsing",
+       "warmup-6",
        "strings-practice"
       ]
      },
@@ -1238,6 +1244,96 @@ window.COURSE_DATA = {
      "hints": [
       "Первая ошибка — пропущенная `;`. Вторая — незакрытая кавычка.",
       "Третья ошибка не синтаксическая: посмотрите внимательно на имя функции, с которой начинается программа."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "warmup-1": {
+   "id": "warmup-1",
+   "title": "Разминка: первые программы",
+   "summary": "Три коротких задачи на печать текста. Памятка, с чего начать, если перед вами пустая программа.",
+   "sources": "Задачи составлены для этого учебника",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nЗдесь нет новой теории — только лёгкие задачи, чтобы набить руку. Если какая-то не получается сразу, это нормально: откройте подсказку, а решение посмотрите, когда своя попытка уже была.\n\n## С чего начать\n\n1. Прочитайте условие и найдите в нём **образец вывода**.\n2. Напечатайте только первую строку образца и запустите программу (**Run**).\n3. Сравните с образцом: совпали ли пробелы, знаки, большие буквы?\n4. Добавьте следующую строку и снова запустите.\n\nМаленькие шаги быстрее больших: если что-то сломалось, виновата последняя добавленная строка.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nint main(void)\n{\n    printf(\"Step 1 works\\n\");\n    printf(\"Step 2 works too\\n\");\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n| Что видно | Чего не хватает |\n|---|---|\n| две строки слились в одну | `\\n` в конце первой |\n| `error: expected ';'` | точки с запятой в конце **предыдущей** строки |\n| `missing terminating \"` | закрывающей кавычки |\n| задача не принимается, а на вид всё верно | сравните каждую букву и каждый пробел с образцом |\n\n## Задачи\n\n"
+    },
+    {
+     "type": "task",
+     "id": "warm-1-1",
+     "title": "Разминка 1. Табличка на дверь",
+     "text": "Напечатайте три строки:\n\n```text\nWorkshop 3\nOpen: 8 - 17\nPlease knock!\n```",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n    printf(\"Workshop 3\\n\");\n\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    printf(\"Workshop 3\\n\");\n    printf(\"Open: 8 - 17\\n\");\n    printf(\"Please knock!\\n\");\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "",
+       "args": [],
+       "argv0": "",
+       "stdout": "Workshop 3\nOpen: 8 - 17\nPlease knock!\n"
+      }
+     ],
+     "hints": [
+      "Скопируйте строку с `printf` ещё два раза и поменяйте текст в кавычках. Не забудьте `\\n`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-1-2",
+     "title": "Разминка 2. Лесенка",
+     "text": "Напечатайте лесенку из решёток. В первой строке одна решётка, в каждой следующей — на одну больше:\n\n```text\n#\n##\n###\n####\n```",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n    // your code here\n\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    printf(\"#\\n\");\n    printf(\"##\\n\");\n    printf(\"###\\n\");\n    printf(\"####\\n\");\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "",
+       "args": [],
+       "argv0": "",
+       "stdout": "#\n##\n###\n####\n"
+      }
+     ],
+     "hints": [
+      "Четыре строки — четыре вызова `printf`. Как сделать это одним циклом для любой высоты, вы узнаете в третьей части."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-1-3",
+     "title": "Разминка 3. Почините вывод",
+     "text": "Программа должна печатать:\n\n```text\nPump: OK\nValve: OK\nMotor: check the belt\n```\n\nОна запускается, но печатает не то. Исправьте три места.",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n    printf(\"Pump: OK\");\n    printf(\"Valve:OK\\n\");\n    printf(\"motor: check the belt\\n\");\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    printf(\"Pump: OK\\n\");\n    printf(\"Valve: OK\\n\");\n    printf(\"Motor: check the belt\\n\");\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "",
+       "args": [],
+       "argv0": "",
+       "stdout": "Pump: OK\nValve: OK\nMotor: check the belt\n"
+      }
+     ],
+     "hints": [
+      "Запустите программу и сравнивайте с образцом слева направо. Одна ошибка — в переводе строки, одна — в пробеле, одна — в большой букве."
      ],
      "files": {},
      "rules": []
@@ -3168,6 +3264,204 @@ window.COURSE_DATA = {
      ],
      "hints": [
       "`(int)x` отбрасывает дробную часть. Что будет, если перед отбрасыванием прибавить 0.5?"
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "warmup-2": {
+   "id": "warmup-2",
+   "title": "Разминка: числа и ввод",
+   "summary": "Пять коротких задач по схеме «прочитать — посчитать — напечатать». Памятка по scanf и printf и частая ошибка с делением целых.",
+   "sources": "Задачи составлены для этого учебника",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nПочти каждая программа этой части устроена одинаково: **прочитать, посчитать, напечатать**. Держите эту схему перед глазами.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nint main(void)\n{\n    int boxes, parts;\n\n    scanf(\"%d %d\", &boxes, &parts);      // 1. read\n    int total = boxes * parts;           // 2. calculate\n    printf(\"total %d\\n\", total);         // 3. print\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "3 40",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n| Тип | Прочитать | Напечатать |\n|---|---|---|\n| `int` | `scanf(\"%d\", &n)` | `printf(\"%d\", n)` |\n| `double` | `scanf(\"%lf\", &x)` | `printf(\"%.2f\", x)` — два знака после точки |\n| `char` | `scanf(\" %c\", &c)` | `printf(\"%c\", c)` |\n\nТри вещи, которые забывают чаще всего:\n\n- знак `&` перед переменной в `scanf`;\n- `%lf` при чтении `double`: с `%f` прочитается мусор;\n- `7 / 2` — это `3`, а не `3.5`: оба числа целые. Чтобы получить дробь, одно из чисел делают вещественным: `7 / 2.0`.\n\n## Задачи\n\n"
+    },
+    {
+     "type": "task",
+     "id": "warm-2-1",
+     "title": "Разминка 1. Возраст станка",
+     "text": "Программа читает год выпуска станка и текущий год. Напечатайте, сколько станку лет:\n\n```text\nThe machine is 14 years old\n```\n\n(для ввода `2012 2026`).",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n    int made, now;\n\n    scanf(\"%d %d\", &made, &now);\n\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    int made, now;\n\n    scanf(\"%d %d\", &made, &now);\n    printf(\"The machine is %d years old\\n\", now - made);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "2012 2026\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "The machine is 14 years old\n"
+      },
+      {
+       "stdin": "1998 2026\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "The machine is 28 years old\n"
+      },
+      {
+       "stdin": "2026 2026\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "The machine is 0 years old\n"
+      }
+     ],
+     "hints": [
+      "Возраст — это разность двух чисел. Её можно вычислить прямо внутри `printf`: `printf(\"... %d ...\\n\", now - made);`"
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-2-2",
+     "title": "Разминка 2. Коробки и остаток",
+     "text": "Детали раскладывают по коробкам. Программа читает число деталей и сколько помещается в коробку. Напечатайте, сколько получится **полных** коробок и сколько деталей останется:\n\n```text\nboxes 8, left 3\n```\n\n(для ввода `99 12`).",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n    int parts, per_box;\n\n    scanf(\"%d %d\", &parts, &per_box);\n\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    int parts, per_box;\n\n    scanf(\"%d %d\", &parts, &per_box);\n    printf(\"boxes %d, left %d\\n\", parts / per_box, parts % per_box);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "99 12\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "boxes 8, left 3\n"
+      },
+      {
+       "stdin": "40 8\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "boxes 5, left 0\n"
+      },
+      {
+       "stdin": "5 10\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "boxes 0, left 5\n"
+      }
+     ],
+     "hints": [
+      "Деление целых `/` даёт число полных коробок, а `%` — остаток."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-2-3",
+     "title": "Разминка 3. Цена со скидкой",
+     "text": "Программа читает цену (`double`) и скидку в процентах (`int`). Напечатайте цену со скидкой, два знака после точки:\n\n```text\nprice 180.00\n```\n\n(для ввода `200 10`).",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n    double price;\n    int percent;\n\n    scanf(\"%lf %d\", &price, &percent);\n\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    double price;\n    int percent;\n\n    scanf(\"%lf %d\", &price, &percent);\n    double result = price - price * percent / 100;\n    printf(\"price %.2f\\n\", result);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "200 10\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "price 180.00\n"
+      },
+      {
+       "stdin": "59.5 0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "price 59.50\n"
+      },
+      {
+       "stdin": "80 25\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "price 60.00\n"
+      },
+      {
+       "stdin": "12 100\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "price 0.00\n"
+      }
+     ],
+     "hints": [
+      "Скидка — это `price * percent / 100`. Вычтите её из цены. Для двух знаков после точки — `%.2f`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-2-4",
+     "title": "Разминка 4. Почините среднее",
+     "text": "Программа читает два целых числа и должна печатать их среднее с одним знаком после точки. Для `3 4` нужно `average 3.5`, а она печатает `average 3.0`. Исправьте одну строку.",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n    int a, b;\n\n    scanf(\"%d %d\", &a, &b);\n    double average = (a + b) / 2;\n    printf(\"average %.1f\\n\", average);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    int a, b;\n\n    scanf(\"%d %d\", &a, &b);\n    double average = (a + b) / 2.0;\n    printf(\"average %.1f\\n\", average);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "3 4\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "average 3.5\n"
+      },
+      {
+       "stdin": "10 20\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "average 15.0\n"
+      },
+      {
+       "stdin": "-5 2\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "average -1.5\n"
+      }
+     ],
+     "hints": [
+      "Деление выполняется раньше присваивания, и к этому моменту оба числа ещё целые. Сделайте вещественным делитель."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-2-5",
+     "title": "Разминка 5. Расход топлива",
+     "text": "Программа читает, сколько литров залили и сколько километров проехали (оба числа `double`). Напечатайте расход на 100 км с одним знаком после точки:\n\n```text\n7.5 l/100km\n```\n\n(для ввода `45 600`).",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    double litres, km;\n\n    scanf(\"%lf %lf\", &litres, &km);\n    printf(\"%.1f l/100km\\n\", litres / km * 100);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "45 600\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "7.5 l/100km\n"
+      },
+      {
+       "stdin": "30.5 500\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "6.1 l/100km\n"
+      },
+      {
+       "stdin": "8 100\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "8.0 l/100km\n"
+      }
+     ],
+     "hints": [
+      "Литры на один километр — `litres / km`. На сто километров — в сто раз больше. Переменные объявите сами: `double litres, km;`"
      ],
      "files": {},
      "rules": []
@@ -6091,6 +6385,289 @@ window.COURSE_DATA = {
    ],
    "files": {}
   },
+  "warmup-3": {
+   "id": "warmup-3",
+   "title": "Разминка: условия и циклы",
+   "summary": "Шесть коротких задач — чётность, три состояния, сумма от 1 до N, счётчик, ошибка на единицу и лесенка. Памятка: три заготовки циклов, из которых собирается почти всё.",
+   "sources": "Задачи составлены для этого учебника",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nПеред практикумом — шесть задач попроще. В них хватает трёх заготовок.\n\n**Повторить N раз:**\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nint main(void)\n{\n    for (int i = 1; i <= 3; i++) {\n        printf(\"step %d\\n\", i);\n    }\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n**Накопить сумму.** Переменная для суммы создаётся **до** цикла и начинается с нуля:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nint main(void)\n{\n    int sum = 0;\n    for (int i = 0; i < 4; i++) {\n        sum += 10;\n    }\n    printf(\"%d\\n\", sum);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n**Посчитать подходящие.** Счётчик растёт только внутри `if`:\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nint main(void)\n{\n    int count = 0;\n    for (int i = 0; i < 3; i++) {\n        int x;\n        scanf(\"%d\", &x);\n        if (x > 0) {\n            count++;\n        }\n    }\n    printf(\"positive: %d\\n\", count);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "5 -2 7",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n> [!TIP]\n> Цикл ведёт себя странно? Нажмите **Debug** и пройдите его по шагам: сразу видно, сколько раз он выполнился и чему равна переменная.\n\n## Задачи\n\n"
+    },
+    {
+     "type": "task",
+     "id": "warm-3-1",
+     "title": "Разминка 1. Чётное или нечётное",
+     "text": "Программа читает целое число. Напечатайте `even`, если оно чётное, и `odd`, если нечётное. Число может быть отрицательным.",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n\n    scanf(\"%d\", &n);\n\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n\n    scanf(\"%d\", &n);\n    if (n % 2 == 0) {\n        printf(\"even\\n\");\n    } else {\n        printf(\"odd\\n\");\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "4\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "even\n"
+      },
+      {
+       "stdin": "7\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "odd\n"
+      },
+      {
+       "stdin": "0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "even\n"
+      },
+      {
+       "stdin": "-3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "odd\n"
+      }
+     ],
+     "hints": [
+      "Чётное число делится на 2 без остатка: `n % 2 == 0`. Сравнивать с единицей не стоит: у −3 остаток равен −1."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-3-2",
+     "title": "Разминка 2. Температура шкафа",
+     "text": "Программа читает температуру в шкафу управления (целое число) и печатает одно слово:\n\n- меньше 5 — `cold`;\n- от 5 до 40 включительно — `ok`;\n- больше 40 — `hot`.",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n    int t;\n\n    scanf(\"%d\", &t);\n\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    int t;\n\n    scanf(\"%d\", &t);\n    if (t < 5) {\n        printf(\"cold\\n\");\n    } else if (t <= 40) {\n        printf(\"ok\\n\");\n    } else {\n        printf(\"hot\\n\");\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "25\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "ok\n"
+      },
+      {
+       "stdin": "4\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "cold\n"
+      },
+      {
+       "stdin": "5\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "ok\n"
+      },
+      {
+       "stdin": "40\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "ok\n"
+      },
+      {
+       "stdin": "41\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "hot\n"
+      }
+     ],
+     "hints": [
+      "Цепочка `if … else if … else`. Во второй проверке достаточно `t <= 40`: про числа меньше 5 уже всё решено."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-3-3",
+     "title": "Разминка 3. Сумма от 1 до N",
+     "text": "Программа читает `n` (от 0 до 1000) и печатает сумму `1 + 2 + … + n`. Для `n = 5` это `15`, для `n = 0` — `0`.",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n    int sum = 0;\n\n    scanf(\"%d\", &n);\n    // add a loop here\n\n    printf(\"%d\\n\", sum);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n    int sum = 0;\n\n    scanf(\"%d\", &n);\n    for (int i = 1; i <= n; i++) {\n        sum += i;\n    }\n    printf(\"%d\\n\", sum);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "5\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "15\n"
+      },
+      {
+       "stdin": "1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "1\n"
+      },
+      {
+       "stdin": "0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0\n"
+      },
+      {
+       "stdin": "100\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "5050\n"
+      }
+     ],
+     "hints": [
+      "Возьмите вторую заготовку, но прибавляйте не 10, а `i`. Цикл должен дойти до самого `n`: условие `i <= n`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-3-4",
+     "title": "Разминка 4. Сколько бракованных",
+     "text": "Программа читает число деталей `n`, а затем `n` длин в миллиметрах (целые числа). Деталь годная, если её длина от 98 до 102 включительно. Напечатайте, сколько деталей бракованных:\n\n```text\nrejected: 2\n```\n\n(для ввода `5 100 97 102 110 98`).",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n    int rejected = 0;\n\n    scanf(\"%d\", &n);\n\n    printf(\"rejected: %d\\n\", rejected);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n    int rejected = 0;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        int length;\n        scanf(\"%d\", &length);\n        if (length < 98 || length > 102) {\n            rejected++;\n        }\n    }\n    printf(\"rejected: %d\\n\", rejected);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "5 100 97 102 110 98\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "rejected: 2\n"
+      },
+      {
+       "stdin": "3 98 100 102\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "rejected: 0\n"
+      },
+      {
+       "stdin": "2 0 200\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "rejected: 2\n"
+      },
+      {
+       "stdin": "0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "rejected: 0\n"
+      }
+     ],
+     "hints": [
+      "Третья заготовка. Брак — это «меньше 98 **или** больше 102»: `||`. Читать длину нужно внутри цикла."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-3-5",
+     "title": "Разминка 5. Почините квадраты",
+     "text": "Программа должна печатать квадраты чисел от 1 до `n`. Для `n = 3`:\n\n```text\n1 -> 1\n2 -> 4\n3 -> 9\n```\n\nОна печатает не те строки. Исправьте заголовок цикла.",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        printf(\"%d -> %d\\n\", i, i * i);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 1; i <= n; i++) {\n        printf(\"%d -> %d\\n\", i, i * i);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "1 -> 1\n2 -> 4\n3 -> 9\n"
+      },
+      {
+       "stdin": "1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "1 -> 1\n"
+      },
+      {
+       "stdin": "5\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "1 -> 1\n2 -> 4\n3 -> 9\n4 -> 16\n5 -> 25\n"
+      }
+     ],
+     "hints": [
+      "Посмотрите, с какого числа цикл начинает и на каком останавливается. Исправить надо оба места."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-3-6",
+     "title": "Разминка 6. Лесенка любой высоты",
+     "text": "Помните лесенку из первой части? Теперь высоту вводит пользователь. Для `3`:\n\n```text\n#\n##\n###\n```",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n    int height;\n\n    scanf(\"%d\", &height);\n    for (int row = 1; row <= height; row++) {\n        // print row characters '#'\n\n        printf(\"\\n\");\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    int height;\n\n    scanf(\"%d\", &height);\n    for (int row = 1; row <= height; row++) {\n        for (int i = 0; i < row; i++) {\n            printf(\"#\");\n        }\n        printf(\"\\n\");\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "#\n##\n###\n"
+      },
+      {
+       "stdin": "1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "#\n"
+      },
+      {
+       "stdin": "6\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "#\n##\n###\n####\n#####\n######\n"
+      }
+     ],
+     "hints": [
+      "Нужен второй цикл внутри первого. Он печатает `#` без `\\n` ровно `row` раз."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
   "control-practice": {
    "id": "control-practice",
    "title": "Практикум: алгоритмы с циклами",
@@ -8380,6 +8957,168 @@ window.COURSE_DATA = {
      ],
      "hints": [
       "Если строка или столбец один, путь единственный. Иначе первый шаг — вниз (остаётся на строку меньше) или вправо (на столбец меньше)."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "warmup-4": {
+   "id": "warmup-4",
+   "title": "Разминка: маленькие функции",
+   "summary": "Пять коротких задач, в каждой — одна функция. Памятка: как прочитать заголовок функции, чем return отличается от printf.",
+   "sources": "Задачи составлены для этого учебника",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nВ этих задачах `main` уже написан, от вас нужна только функция. Начинайте с её заголовка — он отвечает на два вопроса: **что дают** функции и **что она возвращает**.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\n// takes hours and minutes, returns minutes\nint to_minutes(int hours, int minutes)\n{\n    return hours * 60 + minutes;\n}\n\n// takes a number, returns nothing: it only prints\nvoid print_minutes(int total)\n{\n    printf(\"%d min\\n\", total);\n}\n\nint main(void)\n{\n    int t = to_minutes(2, 15);\n    print_minutes(t);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n| | `return` | `printf` |\n|---|---|---|\n| Что делает | отдаёт значение тому, кто вызвал | показывает текст на экране |\n| Можно ли считать дальше | да: `to_minutes(1, 0) + 5` | нет |\n| Что после него в функции | ничего: функция закончилась | следующая строка |\n\nЕсли в условии сказано «функция **возвращает**», внутри неё печатать не нужно.\n\n## Задачи\n\n"
+    },
+    {
+     "type": "task",
+     "id": "warm-4-1",
+     "title": "Разминка 1. Выходной или нет",
+     "text": "Напишите функцию `is_weekend(int day)`. Она возвращает 1, если `day` — это 6 или 7 (суббота или воскресенье), и 0 для остальных дней.",
+     "starter": "#include <stdio.h>\n\nint is_weekend(int day)\n{\n    return 0;\n}\n\nint main(void)\n{\n    for (int day = 1; day <= 7; day++) {\n        if (is_weekend(day)) {\n            printf(\"%d rest\\n\", day);\n        } else {\n            printf(\"%d work\\n\", day);\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint is_weekend(int day)\n{\n    return day == 6 || day == 7;\n}\n\nint main(void)\n{\n    for (int day = 1; day <= 7; day++) {\n        if (is_weekend(day)) {\n            printf(\"%d rest\\n\", day);\n        } else {\n            printf(\"%d work\\n\", day);\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "",
+       "args": [],
+       "argv0": "",
+       "stdout": "1 work\n2 work\n3 work\n4 work\n5 work\n6 rest\n7 rest\n"
+      }
+     ],
+     "hints": [
+      "Сравнение само даёт 1 или 0, поэтому можно вернуть прямо его: `return day == 6 || day == 7;`. Вариант с `if` и двумя `return` тоже верный."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-4-2",
+     "title": "Разминка 2. Полоска",
+     "text": "Напишите функцию `print_bar(int length, char symbol)`. Она печатает символ `length` раз и переводит строку. Возвращать ей нечего, поэтому тип — `void`. Если длина 0, получится пустая строка.\n\n`main` рисует с её помощью диаграмму.",
+     "starter": "#include <stdio.h>\n\nvoid print_bar(int length, char symbol)\n{\n    printf(\"%c\\n\", symbol);\n}\n\nint main(void)\n{\n    int value;\n\n    while (scanf(\"%d\", &value) == 1) {\n        printf(\"%2d \", value);\n        print_bar(value, '*');\n    }\n    print_bar(10, '-');\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nvoid print_bar(int length, char symbol)\n{\n    for (int i = 0; i < length; i++) {\n        printf(\"%c\", symbol);\n    }\n    printf(\"\\n\");\n}\n\nint main(void)\n{\n    int value;\n\n    while (scanf(\"%d\", &value) == 1) {\n        printf(\"%2d \", value);\n        print_bar(value, '*');\n    }\n    print_bar(10, '-');\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "3 7 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": " 3 ***\n 7 *******\n 1 *\n----------\n"
+      },
+      {
+       "stdin": "5 0 10\n",
+       "args": [],
+       "argv0": "",
+       "stdout": " 5 *****\n 0\n10 **********\n----------\n"
+      }
+     ],
+     "hints": [
+      "Цикл печатает символ без `\\n`, а перевод строки — один раз, после цикла."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-4-3",
+     "title": "Разминка 3. Километры в час",
+     "text": "Напишите функцию `to_ms(double kmh)`. Она переводит скорость из километров в час в метры в секунду и **возвращает** результат: `36` км/ч — это `10` м/с.",
+     "starter": "#include <stdio.h>\n\ndouble to_ms(double kmh)\n{\n    return kmh;\n}\n\nint main(void)\n{\n    double speed;\n\n    while (scanf(\"%lf\", &speed) == 1) {\n        printf(\"%.1f km/h = %.1f m/s\\n\", speed, to_ms(speed));\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\ndouble to_ms(double kmh)\n{\n    return kmh / 3.6;\n}\n\nint main(void)\n{\n    double speed;\n\n    while (scanf(\"%lf\", &speed) == 1) {\n        printf(\"%.1f km/h = %.1f m/s\\n\", speed, to_ms(speed));\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "36 90\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "36.0 km/h = 10.0 m/s\n90.0 km/h = 25.0 m/s\n"
+      },
+      {
+       "stdin": "0 7.2 108\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0.0 km/h = 0.0 m/s\n7.2 km/h = 2.0 m/s\n108.0 km/h = 30.0 m/s\n"
+      }
+     ],
+     "hints": [
+      "В километре 1000 метров, в часе 3600 секунд: делить надо на 3.6."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-4-4",
+     "title": "Разминка 4. Сколько цифр",
+     "text": "Напишите функцию `count_digits(int n)`. Она возвращает, сколько цифр в записи неотрицательного числа: у `2026` их 4, у `7` — одна, у `0` — тоже одна.",
+     "starter": "#include <stdio.h>\n\nint count_digits(int n)\n{\n    int count = 0;\n\n    return count;\n}\n\nint main(void)\n{\n    int n;\n\n    while (scanf(\"%d\", &n) == 1) {\n        printf(\"%d has %d\\n\", n, count_digits(n));\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint count_digits(int n)\n{\n    int count = 1;\n\n    while (n >= 10) {\n        n /= 10;\n        count++;\n    }\n    return count;\n}\n\nint main(void)\n{\n    int n;\n\n    while (scanf(\"%d\", &n) == 1) {\n        printf(\"%d has %d\\n\", n, count_digits(n));\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "2026 7\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "2026 has 4\n7 has 1\n"
+      },
+      {
+       "stdin": "0 9 10\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0 has 1\n9 has 1\n10 has 2\n"
+      },
+      {
+       "stdin": "99999 100000\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "99999 has 5\n100000 has 6\n"
+      }
+     ],
+     "hints": [
+      "Одна цифра есть всегда. Пока число не меньше 10, делите его на 10 и прибавляйте единицу к счётчику."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-4-5",
+     "title": "Разминка 5. Почините факториал",
+     "text": "Факториал числа `n` — произведение `1 * 2 * … * n`: для 4 это 24, для 0 — единица. Функция `factorial` всегда возвращает 0. Найдите причину и исправьте одну строку.",
+     "starter": "#include <stdio.h>\n\nint factorial(int n)\n{\n    int result = 0;\n\n    for (int i = 1; i <= n; i++) {\n        result *= i;\n    }\n    return result;\n}\n\nint main(void)\n{\n    int n;\n\n    while (scanf(\"%d\", &n) == 1) {\n        printf(\"%d! = %d\\n\", n, factorial(n));\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint factorial(int n)\n{\n    int result = 1;\n\n    for (int i = 1; i <= n; i++) {\n        result *= i;\n    }\n    return result;\n}\n\nint main(void)\n{\n    int n;\n\n    while (scanf(\"%d\", &n) == 1) {\n        printf(\"%d! = %d\\n\", n, factorial(n));\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "4 1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "4! = 24\n1! = 1\n"
+      },
+      {
+       "stdin": "0 10\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "0! = 1\n10! = 3628800\n"
+      }
+     ],
+     "hints": [
+      "Сумму начинают с нуля. А что будет, если ноль умножить на любое число?"
      ],
      "files": {},
      "rules": []
@@ -10852,6 +11591,198 @@ window.COURSE_DATA = {
      "hints": [
       "Считайте новое поколение в отдельную таблицу, а затем скопируйте её обратно.",
       "Условие для новой клетки: соседей ровно 3, **или** клетка жива и соседей 2."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "warmup-5": {
+   "id": "warmup-5",
+   "title": "Разминка: массивы и указатели",
+   "summary": "Пять коротких задач — сумма и среднее, каждый второй элемент, проверка порядка, ошибка в поиске максимума, изменение переменной через указатель. Памятка по индексам.",
+   "sources": "Задачи составлены для этого учебника",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nПочти каждая задача про массив начинается одинаково: прочитать количество, прочитать элементы, пройти по ним циклом.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n\n    printf(\"first %d, last %d\\n\", a[0], a[n - 1]);\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "4  12 7 30 5",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n- Первый элемент — `a[0]`, последний — `a[n - 1]`. Элемента `a[n]` **нет**.\n- Поэтому в цикле стоит `i < n`, а не `i <= n`.\n- В цикле, который смотрит на соседа `a[i + 1]`, остановиться надо на шаг раньше: `i < n - 1`.\n\nУказатель в этих задачах нужен один раз: чтобы функция изменила **чужую** переменную. Функции передают адрес `&x`, а внутри пишут `*p`.\n\n## Задачи\n\n"
+    },
+    {
+     "type": "task",
+     "id": "warm-5-1",
+     "title": "Разминка 1. Сумма и среднее",
+     "text": "Программа читает `n` (от 1 до 100) и `n` целых чисел. Напечатайте сумму и среднее с одним знаком после точки:\n\n```text\nsum 54, average 13.5\n```\n\n(для ввода `4 12 7 30 5`).",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n    int sum = 0;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n    for (int i = 0; i < n; i++) {\n        sum += a[i];\n    }\n    printf(\"sum %d, average %.1f\\n\", sum, (double)sum / n);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "4 12 7 30 5\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "sum 54, average 13.5\n"
+      },
+      {
+       "stdin": "1 9\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "sum 9, average 9.0\n"
+      },
+      {
+       "stdin": "3 -1 0 -1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "sum -2, average -0.7\n"
+      }
+     ],
+     "hints": [
+      "Сумма и число элементов целые, поэтому перед делением сумму превращают в `double`: `(double)sum / n`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-5-2",
+     "title": "Разминка 2. Через один",
+     "text": "Программа читает `n` (от 1 до 100) и `n` чисел. Напечатайте первый, третий, пятый и так далее элементы, каждый на своей строке. Для ввода `5 10 20 30 40 50`:\n\n```text\n10\n30\n50\n```",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n    for (int i = 0; i < n; i++) {\n        printf(\"%d\\n\", a[i]);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n    for (int i = 0; i < n; i += 2) {\n        printf(\"%d\\n\", a[i]);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "5 10 20 30 40 50\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "10\n30\n50\n"
+      },
+      {
+       "stdin": "4 1 2 3 4\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "1\n3\n"
+      },
+      {
+       "stdin": "2 8 9\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "8\n"
+      }
+     ],
+     "hints": [
+      "У первого, третьего и пятого элементов индексы 0, 2 и 4. Цикл не обязан увеличивать `i` на единицу: `i += 2`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-5-3",
+     "title": "Разминка 3. По порядку ли",
+     "text": "Программа читает `n` (от 1 до 100) и `n` чисел. Напечатайте `sorted`, если каждый следующий элемент **не меньше** предыдущего, иначе `not sorted`. Массив из одного элемента всегда упорядочен.",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n    int ok = 1;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n    // compare neighbours, set ok to 0 when the order is broken\n\n    if (ok) {\n        printf(\"sorted\\n\");\n    } else {\n        printf(\"not sorted\\n\");\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n    int ok = 1;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n    for (int i = 0; i < n - 1; i++) {\n        if (a[i] > a[i + 1]) {\n            ok = 0;\n        }\n    }\n    if (ok) {\n        printf(\"sorted\\n\");\n    } else {\n        printf(\"not sorted\\n\");\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "4 1 3 3 8\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "sorted\n"
+      },
+      {
+       "stdin": "4 1 5 3 8\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "not sorted\n"
+      },
+      {
+       "stdin": "3 1 2 0\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "not sorted\n"
+      },
+      {
+       "stdin": "1 42\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "sorted\n"
+      }
+     ],
+     "hints": [
+      "Сравнивайте `a[i]` и `a[i + 1]`, цикл — до `i < n - 1`. Нашли нарушение — `ok = 0`. Обратно в 1 переменную не возвращайте."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-5-4",
+     "title": "Разминка 4. Почините максимум",
+     "text": "Программа ищет наибольшее из чисел. На температурах `21 25 19` она права, а на морозе `-12 -5 -20` отвечает `max 0`. Исправьте одну строку.",
+     "starter": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n\n    int max = 0;\n    for (int i = 0; i < n; i++) {\n        if (a[i] > max) {\n            max = a[i];\n        }\n    }\n    printf(\"max %d\\n\", max);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n\n    int max = a[0];\n    for (int i = 0; i < n; i++) {\n        if (a[i] > max) {\n            max = a[i];\n        }\n    }\n    printf(\"max %d\\n\", max);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "3 21 25 19\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "max 25\n"
+      },
+      {
+       "stdin": "3 -12 -5 -20\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "max -5\n"
+      },
+      {
+       "stdin": "1 -7\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "max -7\n"
+      }
+     ],
+     "hints": [
+      "Нуля среди чисел может и не быть. Начинать надо с настоящего элемента массива."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-5-5",
+     "title": "Разминка 5. Прибавить через указатель",
+     "text": "Напишите функцию `add_to(int *value, int amount)`. Она прибавляет `amount` к переменной, адрес которой получила. Сама ничего не печатает и не возвращает.",
+     "starter": "#include <stdio.h>\n\nvoid add_to(int *value, int amount)\n{\n\n}\n\nint main(void)\n{\n    int total = 0, x;\n\n    while (scanf(\"%d\", &x) == 1) {\n        add_to(&total, x);\n        printf(\"total %d\\n\", total);\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n\nvoid add_to(int *value, int amount)\n{\n    *value += amount;\n}\n\nint main(void)\n{\n    int total = 0, x;\n\n    while (scanf(\"%d\", &x) == 1) {\n        add_to(&total, x);\n        printf(\"total %d\\n\", total);\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "5 10 -3\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "total 5\ntotal 15\ntotal 12\n"
+      },
+      {
+       "stdin": "100\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "total 100\n"
+      }
+     ],
+     "hints": [
+      "`value` — это адрес, а `*value` — сама переменная. Изменить нужно `*value`."
      ],
      "files": {},
      "rules": []
@@ -13353,6 +14284,186 @@ window.COURSE_DATA = {
      "hints": [
       "Поле до запятой читает `%19[^,]` — «символы, кроме запятой».",
       "Целая часть от деления на 100 — градусы, остаток — минуты."
+     ],
+     "files": {},
+     "rules": []
+    }
+   ],
+   "files": {}
+  },
+  "warmup-6": {
+   "id": "warmup-6",
+   "title": "Разминка: строки",
+   "summary": "Пять коротких задач — первая и последняя буква, заглавные буквы, слово задом наперёд, число слов, ошибка в сравнении строк. Памятка: цикл до нулевого символа.",
+   "sources": "Задачи составлены для этого учебника",
+   "blocks": [
+    {
+     "type": "md",
+     "text": "\nСтрока — массив `char`, в конце которого стоит нулевой символ `'\\0'`. Поэтому цикл по строке не спрашивает длину: он идёт, пока не встретит ноль.\n\n"
+    },
+    {
+     "type": "code",
+     "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char word[] = \"motor\";\n\n    for (int i = 0; word[i] != '\\0'; i++) {\n        printf(\"%d %c\\n\", i, word[i]);\n    }\n    printf(\"length %d\\n\", (int)strlen(word));\n    return 0;\n}\n",
+     "run": true,
+     "debug": false,
+     "stdin": "",
+     "expectError": "",
+     "ub": false,
+     "args": []
+    },
+    {
+     "type": "md",
+     "text": "\n\n| Нужно | Как |\n|---|---|\n| прочитать одно слово | `scanf(\"%31s\", word)` при `char word[32]` |\n| прочитать строку целиком | `fgets(line, sizeof line, stdin)` |\n| сравнить | `strcmp(a, b) == 0` — строки равны |\n| последний символ | `word[strlen(word) - 1]`, если строка не пустая |\n\nПеред `word` в `scanf` знака `&` нет: имя массива и так даёт адрес его начала.\n\n## Задачи\n\n"
+    },
+    {
+     "type": "task",
+     "id": "warm-6-1",
+     "title": "Разминка 1. Первая и последняя",
+     "text": "Программа читает слово (до 31 буквы). Напечатайте его первую букву, последнюю букву и длину:\n\n```text\ns e 7\n```\n\n(для слова `spindle`: первая `s`, последняя `e`, букв 7).",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char word[32];\n\n    scanf(\"%31s\", word);\n\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char word[32];\n\n    scanf(\"%31s\", word);\n    int length = (int)strlen(word);\n    printf(\"%c %c %d\\n\", word[0], word[length - 1], length);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "spindle\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "s e 7\n"
+      },
+      {
+       "stdin": "C\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "C C 1\n"
+      },
+      {
+       "stdin": "ab\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "a b 2\n"
+      }
+     ],
+     "hints": [
+      "Сохраните длину в переменную. Индексы начинаются с нуля, поэтому последняя буква — `word[length - 1]`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-6-2",
+     "title": "Разминка 2. Громкое сообщение",
+     "text": "Программа читает строку и печатает её заглавными буквами. Цифры, пробелы и знаки не меняются: `Door open, axis 2` превращается в `DOOR OPEN, AXIS 2`.",
+     "starter": "#include <stdio.h>\n#include <ctype.h>\n\nint main(void)\n{\n    char line[100];\n\n    fgets(line, sizeof line, stdin);\n    // change every character of line\n\n    printf(\"%s\", line);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <ctype.h>\n\nint main(void)\n{\n    char line[100];\n\n    fgets(line, sizeof line, stdin);\n    for (int i = 0; line[i] != '\\0'; i++) {\n        line[i] = (char)toupper((unsigned char)line[i]);\n    }\n    printf(\"%s\", line);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "Door open, axis 2\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "DOOR OPEN, AXIS 2\n"
+      },
+      {
+       "stdin": "e-stop!\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "E-STOP!\n"
+      }
+     ],
+     "hints": [
+      "`toupper` сама оставляет цифры и знаки как есть. Она **возвращает** новую букву, поэтому результат надо записать обратно в `line[i]`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-6-3",
+     "title": "Разминка 3. Задом наперёд",
+     "text": "Программа читает слово (до 31 буквы) и печатает его буквы в обратном порядке: `valve` → `evlav`.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char word[32];\n\n    scanf(\"%31s\", word);\n    printf(\"%s\\n\", word);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char word[32];\n\n    scanf(\"%31s\", word);\n    for (int i = (int)strlen(word) - 1; i >= 0; i--) {\n        printf(\"%c\", word[i]);\n    }\n    printf(\"\\n\");\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "valve\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "evlav\n"
+      },
+      {
+       "stdin": "X1\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "1X\n"
+      },
+      {
+       "stdin": "a\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "a\n"
+      }
+     ],
+     "hints": [
+      "Менять строку не нужно: пройдите её с последнего индекса `strlen(word) - 1` до нуля, уменьшая `i`."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-6-4",
+     "title": "Разминка 4. Сколько слов",
+     "text": "Программа читает слова до конца ввода (каждое до 31 буквы) и печатает, сколько их было и какой длины самое длинное:\n\n```text\nwords 4, longest 6\n```\n\n(для ввода `check the safety door`).",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char word[32];\n    int words = 0;\n    int longest = 0;\n\n    while (scanf(\"%31s\", word) == 1) {\n\n    }\n    printf(\"words %d, longest %d\\n\", words, longest);\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char word[32];\n    int words = 0;\n    int longest = 0;\n\n    while (scanf(\"%31s\", word) == 1) {\n        int length = (int)strlen(word);\n        words++;\n        if (length > longest) {\n            longest = length;\n        }\n    }\n    printf(\"words %d, longest %d\\n\", words, longest);\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "check the safety door\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "words 4, longest 6\n"
+      },
+      {
+       "stdin": "stop\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "words 1, longest 4\n"
+      },
+      {
+       "stdin": "a bb   ccc bb\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "words 4, longest 3\n"
+      }
+     ],
+     "hints": [
+      "`scanf` с `%s` сама пропускает пробелы, поэтому один проход цикла — одно слово. Осталось увеличить счётчик и сравнить длину с наибольшей."
+     ],
+     "files": {},
+     "rules": []
+    },
+    {
+     "type": "task",
+     "id": "warm-6-5",
+     "title": "Разминка 5. Почините команду",
+     "text": "Программа читает команды и должна отвечать `running` на `start`, `stopped` на `stop` и `unknown` на всё остальное. Но она на всё отвечает `unknown`. Исправьте два сравнения.",
+     "starter": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char command[32];\n\n    while (scanf(\"%31s\", command) == 1) {\n        if (command == \"start\") {\n            printf(\"running\\n\");\n        } else if (command == \"stop\") {\n            printf(\"stopped\\n\");\n        } else {\n            printf(\"unknown\\n\");\n        }\n    }\n    return 0;\n}\n",
+     "solution": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char command[32];\n\n    while (scanf(\"%31s\", command) == 1) {\n        if (strcmp(command, \"start\") == 0) {\n            printf(\"running\\n\");\n        } else if (strcmp(command, \"stop\") == 0) {\n            printf(\"stopped\\n\");\n        } else {\n            printf(\"unknown\\n\");\n        }\n    }\n    return 0;\n}\n",
+     "tests": [
+      {
+       "stdin": "start stop\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "running\nstopped\n"
+      },
+      {
+       "stdin": "pause start starts\n",
+       "args": [],
+       "argv0": "",
+       "stdout": "unknown\nrunning\nunknown\n"
+      }
+     ],
+     "hints": [
+      "Знак `==` сравнивает адреса, а не буквы. Буквы сравнивает `strcmp`, и для равных строк она возвращает **ноль**."
      ],
      "files": {},
      "rules": []

@@ -88,6 +88,38 @@
   "argv0": ""
  },
  {
+  "name": "lesson warmup-1#1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    printf(\"Step 1 works\\n\");\n    printf(\"Step 2 works too\\n\");\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task warmup-1/warm-1-1 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    printf(\"Workshop 3\\n\");\n    printf(\"Open: 8 - 17\\n\");\n    printf(\"Please knock!\\n\");\n    return 0;\n}\n",
+  "stdin": "",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-1/warm-1-2 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    printf(\"#\\n\");\n    printf(\"##\\n\");\n    printf(\"###\\n\");\n    printf(\"####\\n\");\n    return 0;\n}\n",
+  "stdin": "",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-1/warm-1-3 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    printf(\"Pump: OK\\n\");\n    printf(\"Valve: OK\\n\");\n    printf(\"Motor: check the belt\\n\");\n    return 0;\n}\n",
+  "stdin": "",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
   "name": "lesson variables#1",
   "code": "#include <stdio.h>\n\nint main(void)\n{\n    int age;            // declaration: reserve memory for an int named age\n    age = 25;           // assignment: put the value 25 there\n    printf(\"Age: %d\\n\", age);\n\n    age = age + 1;      // read the old value, add 1, store the result\n    printf(\"Next year: %d\\n\", age);\n    return 0;\n}\n",
   "stdin": "",
@@ -723,6 +755,142 @@
   "name": "task operators/round-price #4",
   "code": "#include <stdio.h>\n\nint main(void)\n{\n    double price;\n    scanf(\"%lf\", &price);\n    int rounded = (int)(price + 0.5);\n    printf(\"%d\\n\", rounded);\n    return 0;\n}\n",
   "stdin": "99.99\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "lesson warmup-2#1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int boxes, parts;\n\n    scanf(\"%d %d\", &boxes, &parts);      // 1. read\n    int total = boxes * parts;           // 2. calculate\n    printf(\"total %d\\n\", total);         // 3. print\n    return 0;\n}\n",
+  "stdin": "3 40",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task warmup-2/warm-2-1 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int made, now;\n\n    scanf(\"%d %d\", &made, &now);\n    printf(\"The machine is %d years old\\n\", now - made);\n    return 0;\n}\n",
+  "stdin": "2012 2026\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-2/warm-2-1 #2",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int made, now;\n\n    scanf(\"%d %d\", &made, &now);\n    printf(\"The machine is %d years old\\n\", now - made);\n    return 0;\n}\n",
+  "stdin": "1998 2026\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-2/warm-2-1 #3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int made, now;\n\n    scanf(\"%d %d\", &made, &now);\n    printf(\"The machine is %d years old\\n\", now - made);\n    return 0;\n}\n",
+  "stdin": "2026 2026\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-2/warm-2-2 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int parts, per_box;\n\n    scanf(\"%d %d\", &parts, &per_box);\n    printf(\"boxes %d, left %d\\n\", parts / per_box, parts % per_box);\n    return 0;\n}\n",
+  "stdin": "99 12\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-2/warm-2-2 #2",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int parts, per_box;\n\n    scanf(\"%d %d\", &parts, &per_box);\n    printf(\"boxes %d, left %d\\n\", parts / per_box, parts % per_box);\n    return 0;\n}\n",
+  "stdin": "40 8\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-2/warm-2-2 #3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int parts, per_box;\n\n    scanf(\"%d %d\", &parts, &per_box);\n    printf(\"boxes %d, left %d\\n\", parts / per_box, parts % per_box);\n    return 0;\n}\n",
+  "stdin": "5 10\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-2/warm-2-3 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    double price;\n    int percent;\n\n    scanf(\"%lf %d\", &price, &percent);\n    double result = price - price * percent / 100;\n    printf(\"price %.2f\\n\", result);\n    return 0;\n}\n",
+  "stdin": "200 10\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-2/warm-2-3 #2",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    double price;\n    int percent;\n\n    scanf(\"%lf %d\", &price, &percent);\n    double result = price - price * percent / 100;\n    printf(\"price %.2f\\n\", result);\n    return 0;\n}\n",
+  "stdin": "59.5 0\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-2/warm-2-3 #3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    double price;\n    int percent;\n\n    scanf(\"%lf %d\", &price, &percent);\n    double result = price - price * percent / 100;\n    printf(\"price %.2f\\n\", result);\n    return 0;\n}\n",
+  "stdin": "80 25\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-2/warm-2-3 #4",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    double price;\n    int percent;\n\n    scanf(\"%lf %d\", &price, &percent);\n    double result = price - price * percent / 100;\n    printf(\"price %.2f\\n\", result);\n    return 0;\n}\n",
+  "stdin": "12 100\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-2/warm-2-4 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a, b;\n\n    scanf(\"%d %d\", &a, &b);\n    double average = (a + b) / 2.0;\n    printf(\"average %.1f\\n\", average);\n    return 0;\n}\n",
+  "stdin": "3 4\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-2/warm-2-4 #2",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a, b;\n\n    scanf(\"%d %d\", &a, &b);\n    double average = (a + b) / 2.0;\n    printf(\"average %.1f\\n\", average);\n    return 0;\n}\n",
+  "stdin": "10 20\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-2/warm-2-4 #3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a, b;\n\n    scanf(\"%d %d\", &a, &b);\n    double average = (a + b) / 2.0;\n    printf(\"average %.1f\\n\", average);\n    return 0;\n}\n",
+  "stdin": "-5 2\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-2/warm-2-5 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    double litres, km;\n\n    scanf(\"%lf %lf\", &litres, &km);\n    printf(\"%.1f l/100km\\n\", litres / km * 100);\n    return 0;\n}\n",
+  "stdin": "45 600\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-2/warm-2-5 #2",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    double litres, km;\n\n    scanf(\"%lf %lf\", &litres, &km);\n    printf(\"%.1f l/100km\\n\", litres / km * 100);\n    return 0;\n}\n",
+  "stdin": "30.5 500\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-2/warm-2-5 #3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    double litres, km;\n\n    scanf(\"%lf %lf\", &litres, &km);\n    printf(\"%.1f l/100km\\n\", litres / km * 100);\n    return 0;\n}\n",
+  "stdin": "8 100\n",
   "args": [],
   "files": {},
   "argv0": ""
@@ -2032,6 +2200,214 @@
   "argv0": ""
  },
  {
+  "name": "lesson warmup-3#1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    for (int i = 1; i <= 3; i++) {\n        printf(\"step %d\\n\", i);\n    }\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson warmup-3#3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int sum = 0;\n    for (int i = 0; i < 4; i++) {\n        sum += 10;\n    }\n    printf(\"%d\\n\", sum);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "lesson warmup-3#5",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int count = 0;\n    for (int i = 0; i < 3; i++) {\n        int x;\n        scanf(\"%d\", &x);\n        if (x > 0) {\n            count++;\n        }\n    }\n    printf(\"positive: %d\\n\", count);\n    return 0;\n}\n",
+  "stdin": "5 -2 7",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task warmup-3/warm-3-1 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n\n    scanf(\"%d\", &n);\n    if (n % 2 == 0) {\n        printf(\"even\\n\");\n    } else {\n        printf(\"odd\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "4\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-1 #2",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n\n    scanf(\"%d\", &n);\n    if (n % 2 == 0) {\n        printf(\"even\\n\");\n    } else {\n        printf(\"odd\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "7\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-1 #3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n\n    scanf(\"%d\", &n);\n    if (n % 2 == 0) {\n        printf(\"even\\n\");\n    } else {\n        printf(\"odd\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "0\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-1 #4",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n\n    scanf(\"%d\", &n);\n    if (n % 2 == 0) {\n        printf(\"even\\n\");\n    } else {\n        printf(\"odd\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "-3\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-2 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int t;\n\n    scanf(\"%d\", &t);\n    if (t < 5) {\n        printf(\"cold\\n\");\n    } else if (t <= 40) {\n        printf(\"ok\\n\");\n    } else {\n        printf(\"hot\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "25\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-2 #2",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int t;\n\n    scanf(\"%d\", &t);\n    if (t < 5) {\n        printf(\"cold\\n\");\n    } else if (t <= 40) {\n        printf(\"ok\\n\");\n    } else {\n        printf(\"hot\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "4\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-2 #3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int t;\n\n    scanf(\"%d\", &t);\n    if (t < 5) {\n        printf(\"cold\\n\");\n    } else if (t <= 40) {\n        printf(\"ok\\n\");\n    } else {\n        printf(\"hot\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "5\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-2 #4",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int t;\n\n    scanf(\"%d\", &t);\n    if (t < 5) {\n        printf(\"cold\\n\");\n    } else if (t <= 40) {\n        printf(\"ok\\n\");\n    } else {\n        printf(\"hot\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "40\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-2 #5",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int t;\n\n    scanf(\"%d\", &t);\n    if (t < 5) {\n        printf(\"cold\\n\");\n    } else if (t <= 40) {\n        printf(\"ok\\n\");\n    } else {\n        printf(\"hot\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "41\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-3 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n    int sum = 0;\n\n    scanf(\"%d\", &n);\n    for (int i = 1; i <= n; i++) {\n        sum += i;\n    }\n    printf(\"%d\\n\", sum);\n    return 0;\n}\n",
+  "stdin": "5\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-3 #2",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n    int sum = 0;\n\n    scanf(\"%d\", &n);\n    for (int i = 1; i <= n; i++) {\n        sum += i;\n    }\n    printf(\"%d\\n\", sum);\n    return 0;\n}\n",
+  "stdin": "1\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-3 #3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n    int sum = 0;\n\n    scanf(\"%d\", &n);\n    for (int i = 1; i <= n; i++) {\n        sum += i;\n    }\n    printf(\"%d\\n\", sum);\n    return 0;\n}\n",
+  "stdin": "0\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-3 #4",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n    int sum = 0;\n\n    scanf(\"%d\", &n);\n    for (int i = 1; i <= n; i++) {\n        sum += i;\n    }\n    printf(\"%d\\n\", sum);\n    return 0;\n}\n",
+  "stdin": "100\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-4 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n    int rejected = 0;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        int length;\n        scanf(\"%d\", &length);\n        if (length < 98 || length > 102) {\n            rejected++;\n        }\n    }\n    printf(\"rejected: %d\\n\", rejected);\n    return 0;\n}\n",
+  "stdin": "5 100 97 102 110 98\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-4 #2",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n    int rejected = 0;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        int length;\n        scanf(\"%d\", &length);\n        if (length < 98 || length > 102) {\n            rejected++;\n        }\n    }\n    printf(\"rejected: %d\\n\", rejected);\n    return 0;\n}\n",
+  "stdin": "3 98 100 102\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-4 #3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n    int rejected = 0;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        int length;\n        scanf(\"%d\", &length);\n        if (length < 98 || length > 102) {\n            rejected++;\n        }\n    }\n    printf(\"rejected: %d\\n\", rejected);\n    return 0;\n}\n",
+  "stdin": "2 0 200\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-4 #4",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n    int rejected = 0;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        int length;\n        scanf(\"%d\", &length);\n        if (length < 98 || length > 102) {\n            rejected++;\n        }\n    }\n    printf(\"rejected: %d\\n\", rejected);\n    return 0;\n}\n",
+  "stdin": "0\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-5 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 1; i <= n; i++) {\n        printf(\"%d -> %d\\n\", i, i * i);\n    }\n    return 0;\n}\n",
+  "stdin": "3\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-5 #2",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 1; i <= n; i++) {\n        printf(\"%d -> %d\\n\", i, i * i);\n    }\n    return 0;\n}\n",
+  "stdin": "1\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-5 #3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 1; i <= n; i++) {\n        printf(\"%d -> %d\\n\", i, i * i);\n    }\n    return 0;\n}\n",
+  "stdin": "5\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-6 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int height;\n\n    scanf(\"%d\", &height);\n    for (int row = 1; row <= height; row++) {\n        for (int i = 0; i < row; i++) {\n            printf(\"#\");\n        }\n        printf(\"\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "3\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-6 #2",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int height;\n\n    scanf(\"%d\", &height);\n    for (int row = 1; row <= height; row++) {\n        for (int i = 0; i < row; i++) {\n            printf(\"#\");\n        }\n        printf(\"\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "1\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-3/warm-3-6 #3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int height;\n\n    scanf(\"%d\", &height);\n    for (int row = 1; row <= height; row++) {\n        for (int i = 0; i < row; i++) {\n            printf(\"#\");\n        }\n        printf(\"\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "6\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
   "name": "lesson control-practice#1",
   "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a, b;\n\n    scanf(\"%d %d\", &a, &b);\n    while (b != 0) {\n        int rest = a % b;\n        a = b;\n        b = rest;\n    }\n    printf(\"gcd = %d\\n\", a);\n    return 0;\n}\n",
   "stdin": "1071 462",
@@ -2755,6 +3131,94 @@
   "name": "task recursion/count-paths #2",
   "code": "#include <stdio.h>\n\nint paths(int rows, int cols)\n{\n    if (rows == 1 || cols == 1) {\n        return 1;                   /* only one way: straight ahead */\n    }\n    return paths(rows - 1, cols) + paths(rows, cols - 1);\n}\n\nint main(void)\n{\n    int rows, cols;\n\n    while (scanf(\"%d %d\", &rows, &cols) == 2) {\n        printf(\"%d\\n\", paths(rows, cols));\n    }\n    return 0;\n}\n",
   "stdin": "5 4 1 1 7 7\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "lesson warmup-4#1",
+  "code": "#include <stdio.h>\n\n// takes hours and minutes, returns minutes\nint to_minutes(int hours, int minutes)\n{\n    return hours * 60 + minutes;\n}\n\n// takes a number, returns nothing: it only prints\nvoid print_minutes(int total)\n{\n    printf(\"%d min\\n\", total);\n}\n\nint main(void)\n{\n    int t = to_minutes(2, 15);\n    print_minutes(t);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task warmup-4/warm-4-1 #1",
+  "code": "#include <stdio.h>\n\nint is_weekend(int day)\n{\n    return day == 6 || day == 7;\n}\n\nint main(void)\n{\n    for (int day = 1; day <= 7; day++) {\n        if (is_weekend(day)) {\n            printf(\"%d rest\\n\", day);\n        } else {\n            printf(\"%d work\\n\", day);\n        }\n    }\n    return 0;\n}\n",
+  "stdin": "",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-4/warm-4-2 #1",
+  "code": "#include <stdio.h>\n\nvoid print_bar(int length, char symbol)\n{\n    for (int i = 0; i < length; i++) {\n        printf(\"%c\", symbol);\n    }\n    printf(\"\\n\");\n}\n\nint main(void)\n{\n    int value;\n\n    while (scanf(\"%d\", &value) == 1) {\n        printf(\"%2d \", value);\n        print_bar(value, '*');\n    }\n    print_bar(10, '-');\n    return 0;\n}\n",
+  "stdin": "3 7 1\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-4/warm-4-2 #2",
+  "code": "#include <stdio.h>\n\nvoid print_bar(int length, char symbol)\n{\n    for (int i = 0; i < length; i++) {\n        printf(\"%c\", symbol);\n    }\n    printf(\"\\n\");\n}\n\nint main(void)\n{\n    int value;\n\n    while (scanf(\"%d\", &value) == 1) {\n        printf(\"%2d \", value);\n        print_bar(value, '*');\n    }\n    print_bar(10, '-');\n    return 0;\n}\n",
+  "stdin": "5 0 10\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-4/warm-4-3 #1",
+  "code": "#include <stdio.h>\n\ndouble to_ms(double kmh)\n{\n    return kmh / 3.6;\n}\n\nint main(void)\n{\n    double speed;\n\n    while (scanf(\"%lf\", &speed) == 1) {\n        printf(\"%.1f km/h = %.1f m/s\\n\", speed, to_ms(speed));\n    }\n    return 0;\n}\n",
+  "stdin": "36 90\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-4/warm-4-3 #2",
+  "code": "#include <stdio.h>\n\ndouble to_ms(double kmh)\n{\n    return kmh / 3.6;\n}\n\nint main(void)\n{\n    double speed;\n\n    while (scanf(\"%lf\", &speed) == 1) {\n        printf(\"%.1f km/h = %.1f m/s\\n\", speed, to_ms(speed));\n    }\n    return 0;\n}\n",
+  "stdin": "0 7.2 108\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-4/warm-4-4 #1",
+  "code": "#include <stdio.h>\n\nint count_digits(int n)\n{\n    int count = 1;\n\n    while (n >= 10) {\n        n /= 10;\n        count++;\n    }\n    return count;\n}\n\nint main(void)\n{\n    int n;\n\n    while (scanf(\"%d\", &n) == 1) {\n        printf(\"%d has %d\\n\", n, count_digits(n));\n    }\n    return 0;\n}\n",
+  "stdin": "2026 7\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-4/warm-4-4 #2",
+  "code": "#include <stdio.h>\n\nint count_digits(int n)\n{\n    int count = 1;\n\n    while (n >= 10) {\n        n /= 10;\n        count++;\n    }\n    return count;\n}\n\nint main(void)\n{\n    int n;\n\n    while (scanf(\"%d\", &n) == 1) {\n        printf(\"%d has %d\\n\", n, count_digits(n));\n    }\n    return 0;\n}\n",
+  "stdin": "0 9 10\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-4/warm-4-4 #3",
+  "code": "#include <stdio.h>\n\nint count_digits(int n)\n{\n    int count = 1;\n\n    while (n >= 10) {\n        n /= 10;\n        count++;\n    }\n    return count;\n}\n\nint main(void)\n{\n    int n;\n\n    while (scanf(\"%d\", &n) == 1) {\n        printf(\"%d has %d\\n\", n, count_digits(n));\n    }\n    return 0;\n}\n",
+  "stdin": "99999 100000\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-4/warm-4-5 #1",
+  "code": "#include <stdio.h>\n\nint factorial(int n)\n{\n    int result = 1;\n\n    for (int i = 1; i <= n; i++) {\n        result *= i;\n    }\n    return result;\n}\n\nint main(void)\n{\n    int n;\n\n    while (scanf(\"%d\", &n) == 1) {\n        printf(\"%d! = %d\\n\", n, factorial(n));\n    }\n    return 0;\n}\n",
+  "stdin": "4 1\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-4/warm-4-5 #2",
+  "code": "#include <stdio.h>\n\nint factorial(int n)\n{\n    int result = 1;\n\n    for (int i = 1; i <= n; i++) {\n        result *= i;\n    }\n    return result;\n}\n\nint main(void)\n{\n    int n;\n\n    while (scanf(\"%d\", &n) == 1) {\n        printf(\"%d! = %d\\n\", n, factorial(n));\n    }\n    return 0;\n}\n",
+  "stdin": "0 10\n",
   "args": [],
   "files": {},
   "argv0": ""
@@ -3688,6 +4152,134 @@
   "argv0": ""
  },
  {
+  "name": "lesson warmup-5#1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n\n    printf(\"first %d, last %d\\n\", a[0], a[n - 1]);\n    return 0;\n}\n",
+  "stdin": "4  12 7 30 5",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task warmup-5/warm-5-1 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n    int sum = 0;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n    for (int i = 0; i < n; i++) {\n        sum += a[i];\n    }\n    printf(\"sum %d, average %.1f\\n\", sum, (double)sum / n);\n    return 0;\n}\n",
+  "stdin": "4 12 7 30 5\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-5/warm-5-1 #2",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n    int sum = 0;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n    for (int i = 0; i < n; i++) {\n        sum += a[i];\n    }\n    printf(\"sum %d, average %.1f\\n\", sum, (double)sum / n);\n    return 0;\n}\n",
+  "stdin": "1 9\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-5/warm-5-1 #3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n    int sum = 0;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n    for (int i = 0; i < n; i++) {\n        sum += a[i];\n    }\n    printf(\"sum %d, average %.1f\\n\", sum, (double)sum / n);\n    return 0;\n}\n",
+  "stdin": "3 -1 0 -1\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-5/warm-5-2 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n    for (int i = 0; i < n; i += 2) {\n        printf(\"%d\\n\", a[i]);\n    }\n    return 0;\n}\n",
+  "stdin": "5 10 20 30 40 50\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-5/warm-5-2 #2",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n    for (int i = 0; i < n; i += 2) {\n        printf(\"%d\\n\", a[i]);\n    }\n    return 0;\n}\n",
+  "stdin": "4 1 2 3 4\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-5/warm-5-2 #3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n    for (int i = 0; i < n; i += 2) {\n        printf(\"%d\\n\", a[i]);\n    }\n    return 0;\n}\n",
+  "stdin": "2 8 9\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-5/warm-5-3 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n    int ok = 1;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n    for (int i = 0; i < n - 1; i++) {\n        if (a[i] > a[i + 1]) {\n            ok = 0;\n        }\n    }\n    if (ok) {\n        printf(\"sorted\\n\");\n    } else {\n        printf(\"not sorted\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "4 1 3 3 8\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-5/warm-5-3 #2",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n    int ok = 1;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n    for (int i = 0; i < n - 1; i++) {\n        if (a[i] > a[i + 1]) {\n            ok = 0;\n        }\n    }\n    if (ok) {\n        printf(\"sorted\\n\");\n    } else {\n        printf(\"not sorted\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "4 1 5 3 8\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-5/warm-5-3 #3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n    int ok = 1;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n    for (int i = 0; i < n - 1; i++) {\n        if (a[i] > a[i + 1]) {\n            ok = 0;\n        }\n    }\n    if (ok) {\n        printf(\"sorted\\n\");\n    } else {\n        printf(\"not sorted\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "3 1 2 0\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-5/warm-5-3 #4",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n    int ok = 1;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n    for (int i = 0; i < n - 1; i++) {\n        if (a[i] > a[i + 1]) {\n            ok = 0;\n        }\n    }\n    if (ok) {\n        printf(\"sorted\\n\");\n    } else {\n        printf(\"not sorted\\n\");\n    }\n    return 0;\n}\n",
+  "stdin": "1 42\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-5/warm-5-4 #1",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n\n    int max = a[0];\n    for (int i = 0; i < n; i++) {\n        if (a[i] > max) {\n            max = a[i];\n        }\n    }\n    printf(\"max %d\\n\", max);\n    return 0;\n}\n",
+  "stdin": "3 21 25 19\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-5/warm-5-4 #2",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n\n    int max = a[0];\n    for (int i = 0; i < n; i++) {\n        if (a[i] > max) {\n            max = a[i];\n        }\n    }\n    printf(\"max %d\\n\", max);\n    return 0;\n}\n",
+  "stdin": "3 -12 -5 -20\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-5/warm-5-4 #3",
+  "code": "#include <stdio.h>\n\nint main(void)\n{\n    int a[100];\n    int n;\n\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n\n    int max = a[0];\n    for (int i = 0; i < n; i++) {\n        if (a[i] > max) {\n            max = a[i];\n        }\n    }\n    printf(\"max %d\\n\", max);\n    return 0;\n}\n",
+  "stdin": "1 -7\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-5/warm-5-5 #1",
+  "code": "#include <stdio.h>\n\nvoid add_to(int *value, int amount)\n{\n    *value += amount;\n}\n\nint main(void)\n{\n    int total = 0, x;\n\n    while (scanf(\"%d\", &x) == 1) {\n        add_to(&total, x);\n        printf(\"total %d\\n\", total);\n    }\n    return 0;\n}\n",
+  "stdin": "5 10 -3\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-5/warm-5-5 #2",
+  "code": "#include <stdio.h>\n\nvoid add_to(int *value, int amount)\n{\n    *value += amount;\n}\n\nint main(void)\n{\n    int total = 0, x;\n\n    while (scanf(\"%d\", &x) == 1) {\n        add_to(&total, x);\n        printf(\"total %d\\n\", total);\n    }\n    return 0;\n}\n",
+  "stdin": "100\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
   "name": "lesson arrays-practice#1",
   "code": "#include <stdio.h>\n\n#define SIZE 4\n\nint buffer[SIZE];\nint head = 0;               /* where the next value goes */\nint count = 0;              /* how many values are stored */\n\nvoid put(int x)\n{\n    buffer[head] = x;\n    head = (head + 1) % SIZE;\n    if (count < SIZE) {\n        count++;\n    }\n}\n\n/* average of the stored values */\ndouble average(void)\n{\n    double sum = 0.0;\n\n    for (int i = 0; i < count; i++) {\n        sum += buffer[i];\n    }\n    return sum / count;\n}\n\nint main(void)\n{\n    int x;\n\n    while (scanf(\"%d\", &x) == 1) {\n        put(x);\n        printf(\"%d: average of the last %d is %.1f\\n\", x, count, average());\n    }\n    return 0;\n}\n",
   "stdin": "10 20 30 40 50 60",
@@ -4610,6 +5202,118 @@
   "name": "task text-parsing/gps-parser #2",
   "code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <stdbool.h>\n\nbool checksum_ok(const char *s)\n{\n    unsigned sum = 0;\n\n    if (*s != '$') {\n        return false;\n    }\n    for (s++; *s != '*' && *s != '\\0'; s++) {\n        sum ^= (unsigned char)*s;\n    }\n    return *s == '*' && strtoul(s + 1, NULL, 16) == sum;\n}\n\n/* to_degrees: convert \"ddmm.mm\" and the hemisphere to degrees */\ndouble to_degrees(const char *text, char hemisphere)\n{\n    double x = strtod(text, NULL);\n    int degrees = (int)(x / 100);\n    double result = degrees + (x - degrees * 100) / 60;\n\n    return hemisphere == 'S' || hemisphere == 'W' ? -result : result;\n}\n\nint main(void)\n{\n    char line[100];\n\n    while (fgets(line, sizeof line, stdin) != NULL) {\n        char latitude[20], longitude[20], ns, ew;\n\n        line[strcspn(line, \"\\r\\n\")] = '\\0';\n        if (!checksum_ok(line)) {\n            printf(\"bad checksum\\n\");\n        } else if (sscanf(line, \"$GPGLL,%19[^,],%c,%19[^,],%c\", latitude, &ns, longitude, &ew) == 4) {\n            printf(\"%.4f %.4f\\n\", to_degrees(latitude, ns), to_degrees(longitude, ew));\n        } else {\n            printf(\"ignored\\n\");\n        }\n    }\n    return 0;\n}\n",
   "stdin": "$GPGLL,3352.20,S,15112.60,E*73\nhello\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "lesson warmup-6#1",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char word[] = \"motor\";\n\n    for (int i = 0; word[i] != '\\0'; i++) {\n        printf(\"%d %c\\n\", i, word[i]);\n    }\n    printf(\"length %d\\n\", (int)strlen(word));\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
+  "name": "task warmup-6/warm-6-1 #1",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char word[32];\n\n    scanf(\"%31s\", word);\n    int length = (int)strlen(word);\n    printf(\"%c %c %d\\n\", word[0], word[length - 1], length);\n    return 0;\n}\n",
+  "stdin": "spindle\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-6/warm-6-1 #2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char word[32];\n\n    scanf(\"%31s\", word);\n    int length = (int)strlen(word);\n    printf(\"%c %c %d\\n\", word[0], word[length - 1], length);\n    return 0;\n}\n",
+  "stdin": "C\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-6/warm-6-1 #3",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char word[32];\n\n    scanf(\"%31s\", word);\n    int length = (int)strlen(word);\n    printf(\"%c %c %d\\n\", word[0], word[length - 1], length);\n    return 0;\n}\n",
+  "stdin": "ab\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-6/warm-6-2 #1",
+  "code": "#include <stdio.h>\n#include <ctype.h>\n\nint main(void)\n{\n    char line[100];\n\n    fgets(line, sizeof line, stdin);\n    for (int i = 0; line[i] != '\\0'; i++) {\n        line[i] = (char)toupper((unsigned char)line[i]);\n    }\n    printf(\"%s\", line);\n    return 0;\n}\n",
+  "stdin": "Door open, axis 2\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-6/warm-6-2 #2",
+  "code": "#include <stdio.h>\n#include <ctype.h>\n\nint main(void)\n{\n    char line[100];\n\n    fgets(line, sizeof line, stdin);\n    for (int i = 0; line[i] != '\\0'; i++) {\n        line[i] = (char)toupper((unsigned char)line[i]);\n    }\n    printf(\"%s\", line);\n    return 0;\n}\n",
+  "stdin": "e-stop!\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-6/warm-6-3 #1",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char word[32];\n\n    scanf(\"%31s\", word);\n    for (int i = (int)strlen(word) - 1; i >= 0; i--) {\n        printf(\"%c\", word[i]);\n    }\n    printf(\"\\n\");\n    return 0;\n}\n",
+  "stdin": "valve\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-6/warm-6-3 #2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char word[32];\n\n    scanf(\"%31s\", word);\n    for (int i = (int)strlen(word) - 1; i >= 0; i--) {\n        printf(\"%c\", word[i]);\n    }\n    printf(\"\\n\");\n    return 0;\n}\n",
+  "stdin": "X1\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-6/warm-6-3 #3",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char word[32];\n\n    scanf(\"%31s\", word);\n    for (int i = (int)strlen(word) - 1; i >= 0; i--) {\n        printf(\"%c\", word[i]);\n    }\n    printf(\"\\n\");\n    return 0;\n}\n",
+  "stdin": "a\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-6/warm-6-4 #1",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char word[32];\n    int words = 0;\n    int longest = 0;\n\n    while (scanf(\"%31s\", word) == 1) {\n        int length = (int)strlen(word);\n        words++;\n        if (length > longest) {\n            longest = length;\n        }\n    }\n    printf(\"words %d, longest %d\\n\", words, longest);\n    return 0;\n}\n",
+  "stdin": "check the safety door\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-6/warm-6-4 #2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char word[32];\n    int words = 0;\n    int longest = 0;\n\n    while (scanf(\"%31s\", word) == 1) {\n        int length = (int)strlen(word);\n        words++;\n        if (length > longest) {\n            longest = length;\n        }\n    }\n    printf(\"words %d, longest %d\\n\", words, longest);\n    return 0;\n}\n",
+  "stdin": "stop\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-6/warm-6-4 #3",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char word[32];\n    int words = 0;\n    int longest = 0;\n\n    while (scanf(\"%31s\", word) == 1) {\n        int length = (int)strlen(word);\n        words++;\n        if (length > longest) {\n            longest = length;\n        }\n    }\n    printf(\"words %d, longest %d\\n\", words, longest);\n    return 0;\n}\n",
+  "stdin": "a bb   ccc bb\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-6/warm-6-5 #1",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char command[32];\n\n    while (scanf(\"%31s\", command) == 1) {\n        if (strcmp(command, \"start\") == 0) {\n            printf(\"running\\n\");\n        } else if (strcmp(command, \"stop\") == 0) {\n            printf(\"stopped\\n\");\n        } else {\n            printf(\"unknown\\n\");\n        }\n    }\n    return 0;\n}\n",
+  "stdin": "start stop\n",
+  "args": [],
+  "files": {},
+  "argv0": ""
+ },
+ {
+  "name": "task warmup-6/warm-6-5 #2",
+  "code": "#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char command[32];\n\n    while (scanf(\"%31s\", command) == 1) {\n        if (strcmp(command, \"start\") == 0) {\n            printf(\"running\\n\");\n        } else if (strcmp(command, \"stop\") == 0) {\n            printf(\"stopped\\n\");\n        } else {\n            printf(\"unknown\\n\");\n        }\n    }\n    return 0;\n}\n",
+  "stdin": "pause start starts\n",
   "args": [],
   "files": {},
   "argv0": ""
