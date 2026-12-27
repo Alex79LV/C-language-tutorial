@@ -21604,6 +21604,14 @@
   "files": {}
  },
  {
+  "name": "ref-math/isgreater#2",
+  "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    double x = 2.0, y = NAN;\n    printf(\"isgreater(2, 1)   = %d\\n\", isgreater(x, 1.0) != 0);\n    printf(\"isgreater(2, NAN) = %d\\n\", isgreater(x, y) != 0);\n    printf(\"isless(2, NAN)    = %d\\n\", isless(x, y) != 0);\n    printf(\"isunordered       = %d\\n\", isunordered(x, y) != 0);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
   "name": "ref-math/erf#2",
   "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    for (int k = 1; k <= 3; k++)\n        printf(\"within %d sigma: %.4f\\n\", k, erf(k / sqrt(2.0)));\n    printf(\"tgamma(6) = %g (5!)\\n\", tgamma(6));\n    printf(\"tgamma(0.5)^2 = %.6f (pi)\\n\", tgamma(0.5) * tgamma(0.5));\n    printf(\"ln(100!) = %.3f\\n\", lgamma(101));\n    return 0;\n}\n",
   "stdin": "",
@@ -21724,6 +21732,14 @@
   "files": {}
  },
  {
+  "name": "ref-float/method#2",
+  "code": "#include <float.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"double exponent: %d .. %d\\n\", DBL_MIN_EXP, DBL_MAX_EXP);\n    printf(\"largest power of ten: 1e%d\\n\", DBL_MAX_10_EXP);\n    printf(\"float exponent max: %d\\n\", FLT_MAX_EXP);\n    return 0;\n}\n",
+  "stdin": "",
+  "ub": false,
+  "args": [],
+  "files": {}
+ },
+ {
   "name": "ref-stdbool/bool#2",
   "code": "#include <stdbool.h>\n#include <stdio.h>\n\nstatic bool is_prime(int n) {\n    if (n < 2) return false;\n    for (int d = 2; d * d <= n; d++)\n        if (n % d == 0) return false;\n    return true;\n}\n\nint main(void) {\n    for (int n = 1; n <= 12; n++)\n        if (is_prime(n)) printf(\"%d \", n);\n    printf(\"\\n\");\n    bool b = 256;\n    unsigned char c = (unsigned char)256;\n    printf(\"bool from 256: %d, unsigned char from 256: %d\\n\", b, c);\n    return 0;\n}\n",
   "stdin": "",
@@ -21781,7 +21797,7 @@
  },
  {
   "name": "ref-setjmp/setjmp#2",
-  "code": "#include <setjmp.h>\n#include <stdio.h>\n\nstatic jmp_buf on_error;\n\n/* Parses one digit; on anything else jumps back to main. */\nstatic int digit(const char **p) {\n    if (**p < '0' || **p > '9')\n        longjmp(on_error, (int)(*p)[0]);      /* \"throw\" the bad char */\n    return *(*p)++ - '0';\n}\n\n/* Sum of digits separated by '+', e.g. \"1+2+3\". */\nstatic int sum(const char *s) {\n    int total = digit(&s);\n    while (*s == '+') { s++; total += digit(&s); }\n    return total;\n}\n\nint main(void) {\n    const char *inputs[] = {\"1+2+3\", \"4+x\", \"9\"};\n    for (int i = 0; i < 3; i++) {\n        int bad = setjmp(on_error);\n        if (bad == 0)\n            printf(\"%s = %d\\n\", inputs[i], sum(inputs[i]));\n        else\n            printf(\"%s: unexpected '%c'\\n\", inputs[i], bad);\n    }\n    return 0;\n}\n",
+  "code": "#include <setjmp.h>\n#include <stdio.h>\n\nstatic jmp_buf on_error;\nstatic char bad_char;                         /* what went wrong */\n\n/* Parses one digit; on anything else jumps back to main. */\nstatic int digit(const char **p) {\n    if (**p < '0' || **p > '9') {\n        bad_char = **p;\n        longjmp(on_error, 1);                 /* \"throw\" */\n    }\n    return *(*p)++ - '0';\n}\n\n/* Sum of digits separated by '+', e.g. \"1+2+3\". */\nstatic int sum(const char *s) {\n    int total = digit(&s);\n    while (*s == '+') { s++; total += digit(&s); }\n    return total;\n}\n\nint main(void) {\n    const char *inputs[] = {\"1+2+3\", \"4+x\", \"9\"};\n    for (int i = 0; i < 3; i++) {\n        if (setjmp(on_error) == 0)\n            printf(\"%s = %d\\n\", inputs[i], sum(inputs[i]));\n        else\n            printf(\"%s: unexpected '%c'\\n\", inputs[i], bad_char);\n    }\n    return 0;\n}\n",
   "stdin": "",
   "ub": false,
   "args": [],
