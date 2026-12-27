@@ -69377,7 +69377,7 @@ window.COURSE_DATA = {
       },
       {
        "type": "md",
-       "text": "\n\n> [!WARNING]\n> `sprintf` не знает размера массива и пишет за его конец, если текст длиннее. Пишите `snprintf`. Строку от пользователя никогда не передавайте как формат: `printf(s)` выполнит спецификации `%` внутри неё. Правильно — `printf(\"%s\", s)`.\n"
+       "text": "\n\n> [!WARNING]\n> `sprintf` не знает размера массива и пишет за его конец, если текст длиннее. Пишите `snprintf`. Строку от пользователя никогда не передавайте как формат: `printf(s)` выполнит спецификации `%` внутри неё. Правильно — `printf(\"%s\", s)`. Особенно опасна спецификация `%n`: она ничего не печатает, а **записывает** число уже выведенных символов по адресу из аргумента.\n"
       }
      ]
     },
@@ -69480,6 +69480,41 @@ window.COURSE_DATA = {
       {
        "type": "md",
        "text": "\n\n> [!WARNING]\n> `%s` без ширины пишет за конец массива, если слово длиннее. Всегда указывайте ширину на единицу меньше размера: `char w[16]` — `%15s`. Надёжнее читать строку целиком через [`fgets`](#/ref/stdio/fgets) и разбирать её `sscanf` или [`strtol`](#/ref/stdlib/strtol).\n"
+      }
+     ]
+    },
+    {
+     "id": "vscanf",
+     "names": [
+      "vscanf",
+      "vfscanf",
+      "vsscanf"
+     ],
+     "brief": "ввод со списком va_list",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int vscanf(const char *format, va_list ap);                    /* C99 */\nint vfscanf(FILE *stream, const char *format, va_list ap);\nint vsscanf(const char *s, const char *format, va_list ap);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nТо же, что `scanf`, `fscanf` и `sscanf`, но адреса переменных приходят в виде `va_list` из [`<stdarg.h>`](#/ref/stdarg). Нужны для своей функции чтения поверх `scanf`, например с проверкой числа полей. **Возвращают** то же, что `scanf`. В браузерной машине учебника их нет.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdarg.h>\n#include <stdio.h>\n\n/* Like sscanf, but reports whether all the expected fields were read. */\nstatic int parse_exact(const char *s, int fields, const char *fmt, ...) {\n    va_list ap;\n    va_start(ap, fmt);\n    int got = vsscanf(s, fmt, ap);\n    va_end(ap);\n    return got == fields;\n}\n\nint main(void) {\n    int x, y;\n    printf(\"%d\\n\", parse_exact(\"10;20\", 2, \"%d;%d\", &x, &y));\n    printf(\"%d\\n\", parse_exact(\"10;\", 2, \"%d;%d\", &x, &y));\n    return 0;\n}\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
       }
      ]
     },
@@ -69688,7 +69723,40 @@ window.COURSE_DATA = {
       },
       {
        "type": "md",
-       "text": "\n\n> [!TIP]\n> Между записью и чтением одного и того же потока `\"r+\"` нужен вызов `fflush`, `fseek` или `rewind`: без него поведение не определено.\n"
+       "text": "\n\n> [!TIP]\n> В потоке, открытом с `+`, при смене направления нужен промежуточный вызов, иначе поведение не определено. После записи перед чтением — `fflush`, `fseek`, `fsetpos` или `rewind`; после чтения перед записью — `fseek`, `fsetpos` или `rewind` (`fflush` здесь не годится).\n"
+      }
+     ]
+    },
+    {
+     "id": "freopen",
+     "names": [
+      "freopen"
+     ],
+     "brief": "открыть другой файл в том же потоке",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "FILE *freopen(const char *filename, const char *mode, FILE *stream);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nЗакрывает файл, связанный с потоком `stream`, и открывает на его месте `filename`. **Возвращает** `stream` или `NULL` при ошибке (старый файл к этому моменту уже закрыт). Обычное применение — направить `stdout` или `stderr` в файл, не меняя вызовов `printf`. Вернуть консоль обратно переносимо нельзя. В браузерной машине учебника этой функции нет.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n\nint main(void) {\n    if (freopen(\"log.txt\", \"w\", stdout) == NULL) {\n        perror(\"log.txt\");\n        return 1;\n    }\n    printf(\"this line goes to log.txt\\n\");\n    return 0;\n}\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
       }
      ]
     },
@@ -69779,7 +69847,7 @@ window.COURSE_DATA = {
       },
       {
        "type": "md",
-       "text": "\n\nПечатает в `stderr` строку `s`, двоеточие и текст ошибки, записанной в [`errno`](#/ref/errno/errno) последней неудачной функцией: `data.txt: No such file or directory`. Вызывайте сразу после сбоя, пока `errno` не перезаписала другая функция. Текст той же ошибки в виде строки дает [`strerror`](#/ref/string/strerror).\n\n"
+       "text": "\n\nПечатает в `stderr` строку `s`, двоеточие и текст ошибки, записанной в [`errno`](#/ref/errno/errno) последней неудачной функцией: `data.txt: No such file or directory`. Вызывайте сразу после сбоя, пока `errno` не перезаписала другая функция. Текст той же ошибки в виде строки даёт [`strerror`](#/ref/string/strerror).\n\n"
       },
       {
        "type": "code",
@@ -69984,7 +70052,7 @@ window.COURSE_DATA = {
       },
       {
        "type": "md",
-       "text": "\n\n`tmpfile` создаёт и открывает в режиме `\"wb+\"` временный файл, который удалится сам при закрытии или завершении программы. **Возвращает** поток или `NULL`. `tmpnam` придумывает имя, которого сейчас нет, но между получением имени и открытием файла его может занять другая программа, поэтому `tmpfile` надёжнее.\n\n"
+       "text": "\n\n`tmpfile` создаёт и открывает в режиме `\"wb+\"` временный файл, который удалится сам при закрытии или завершении программы. **Возвращает** поток или `NULL`. `tmpnam` придумывает имя, которого сейчас нет, но между получением имени и открытием файла его может занять другая программа, поэтому `tmpfile` надёжнее. Массив для `tmpnam` — не короче `L_tmpnam`; разных имён она выдаст не меньше `TMP_MAX`.\n\n"
       },
       {
        "type": "code",
@@ -70238,7 +70306,7 @@ window.COURSE_DATA = {
       },
       {
        "type": "md",
-       "text": "\n\n`strchr` **возвращает** указатель на первое вхождение символа `c` в строку, `strrchr` — на последнее; `NULL`, если символа нет. Символ `'\\0'` тоже можно искать: результат — конец строки. Разность указателей дает номер позиции.\n\n"
+       "text": "\n\n`strchr` **возвращает** указатель на первое вхождение символа `c` в строку, `strrchr` — на последнее; `NULL`, если символа нет. Символ `'\\0'` тоже можно искать: результат — конец строки. Разность указателей даёт номер позиции.\n\n"
       },
       {
        "type": "code",
@@ -70523,13 +70591,14 @@ window.COURSE_DATA = {
      "id": "strdup",
      "names": [
       "strdup",
+      "strndup",
       "memccpy"
      ],
      "brief": "копия в куче и копирование до символа",
      "blocks": [
       {
        "type": "code",
-       "code": "char *strdup(const char *s);                                 /* POSIX, C23 */\nvoid *memccpy(void *dest, const void *src, int c, size_t n); /* POSIX, C23 */\n",
+       "code": "char *strdup(const char *s);                                 /* POSIX, C23 */\nchar *strndup(const char *s, size_t n);                      /* POSIX, C23 */\nvoid *memccpy(void *dest, const void *src, int c, size_t n); /* POSIX, C23 */\n",
        "run": false,
        "debug": false,
        "stdin": "",
@@ -70539,7 +70608,7 @@ window.COURSE_DATA = {
       },
       {
        "type": "md",
-       "text": "\n\n`strdup` выделяет `malloc` память ровно под копию строки, копирует её и **возвращает** указатель (или `NULL`, если памяти нет). Освободить копию нужно `free`. `memccpy` копирует байты, пока не скопирует символ `c` или не наберёт `n` байтов, и **возвращает** указатель на байт после `c` в `dest` или `NULL`, если `c` не встретился. Обе давно есть в POSIX и Windows, в стандарт вошли в C23; при `-std=c11` gcc может их не объявить, поэтому в переносимом коде пишут свою версию.\n\n"
+       "text": "\n\n`strdup` выделяет `malloc` память ровно под копию строки, копирует её и **возвращает** указатель (или `NULL`, если памяти нет). Освободить копию нужно `free`. `strndup` копирует не больше `n` символов и всегда ставит `'\\0'`; в Windows её нет. `memccpy` копирует байты, пока не скопирует символ `c` или не наберёт `n` байтов, и **возвращает** указатель на байт после `c` в `dest` или `NULL`, если `c` не встретился. `strdup` и `memccpy` давно есть в POSIX и Windows, в стандарт все три вошли в C23; при `-std=c11` gcc может их не объявить, поэтому в переносимом коде пишут свою версию.\n\n"
       },
       {
        "type": "code",
@@ -70704,7 +70773,7 @@ window.COURSE_DATA = {
       },
       {
        "type": "md",
-       "text": "\n\n`malloc` выделяет блок из `size` байтов с **неопределённым** содержимым. `calloc` выделяет `count * size` байтов и заполняет их нулями (и сам проверяет, не переполнилось ли произведение). Обе **возвращают** указатель на блок, выровненный для любого типа, или `NULL`, если памяти не хватило.\n\n`realloc` меняет размер блока: сохраняет старое содержимое (сколько поместится) и **возвращает** указатель на блок нового размера — возможно, по другому адресу. При неудаче возвращает `NULL`, а **старый блок остаётся целым**, поэтому результат записывают во временную переменную. `realloc(NULL, n)` работает как `malloc(n)`.\n\n`free` возвращает блок системе. `free(NULL)` ничего не делает. Освобождать можно только то, что вернули эти функции, и только один раз; после `free` указатель «висит», и обращаться через него нельзя.\n\n"
+       "text": "\n\n`malloc` выделяет блок из `size` байтов с **неопределённым** содержимым. `calloc` выделяет `count * size` байтов и заполняет их нулями (и сам проверяет, не переполнилось ли произведение). Обе **возвращают** указатель на блок, выровненный для любого типа, или `NULL`, если памяти не хватило.\n\n`realloc` меняет размер блока: сохраняет старое содержимое (сколько поместится) и **возвращает** указатель на блок нового размера — возможно, по другому адресу. При неудаче возвращает `NULL`, а **старый блок остаётся целым**, поэтому результат записывают во временную переменную. `realloc(NULL, n)` работает как `malloc(n)`. Размер `0` не передавайте: результат зависит от библиотеки, а в C23 `realloc(p, 0)` — неопределённое поведение; освобождайте блок через `free`.\n\n`free` возвращает блок системе. `free(NULL)` ничего не делает. Освобождать можно только то, что вернули эти функции, и только один раз; после `free` указатель «висит», и обращаться через него нельзя.\n\n"
       },
       {
        "type": "code",
@@ -70719,6 +70788,39 @@ window.COURSE_DATA = {
       {
        "type": "md",
        "text": "\n\n> [!TIP]\n> Пишите `malloc(n * sizeof *p)`, а не `malloc(n * sizeof(int))`: размер берётся от того, на что указывает `p`, и не разойдётся с ним при смене типа. Приводить результат `malloc` к типу в Си не нужно.\n"
+      }
+     ]
+    },
+    {
+     "id": "aligned_alloc",
+     "names": [
+      "aligned_alloc"
+     ],
+     "brief": "память с заданным выравниванием",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "void *aligned_alloc(size_t alignment, size_t size);    /* C11 */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nВыделяет `size` байтов по адресу, кратному `alignment`. Нужна, когда выравнивания `malloc` мало: буферы для DMA, команды SIMD, строки кэша. `alignment` — степень двойки, которую поддерживает система, а `size` в C11 должен делиться на неё нацело (позже это требование сняли, но соблюдать его надёжнее). **Возвращает** указатель или `NULL`; освобождают блок обычной `free`.\n\nВ библиотеке Windows (в том числе в MinGW) `aligned_alloc` нет: там пользуются парой `_aligned_malloc` и `_aligned_free`. Нет её и в браузерной машине.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "float *v = aligned_alloc(32, 8 * sizeof *v);    /* 32 bytes for one AVX register */\nif (v == NULL) return 1;\nfree(v);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
       }
      ]
     },
@@ -70815,6 +70917,40 @@ window.COURSE_DATA = {
       {
        "type": "code",
        "code": "if (heap_is_corrupted())\n    abort();             /* no cleanup: the state cannot be trusted */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "quick_exit",
+     "names": [
+      "quick_exit",
+      "at_quick_exit"
+     ],
+     "brief": "быстрое завершение",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "_Noreturn void quick_exit(int status);      /* C11 */\nint at_quick_exit(void (*func)(void));      /* C11 */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nСреднее между `exit` и `_Exit`: `quick_exit` вызывает только функции, зарегистрированные через `at_quick_exit` (в обратном порядке), и завершает программу. Функции `atexit` не вызываются, буферы потоков могут не вытолкнуться. Применяют, когда полное завершение может зависнуть, например из-за ещё работающих потоков. В MinGW 6.3 и в браузерной машине этих функций нет.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "static void save_mark(void) { /* the minimum that must be saved */ }\n\nat_quick_exit(save_mark);\nquick_exit(EXIT_FAILURE);      /* calls save_mark, skips atexit functions */\n",
        "run": false,
        "debug": false,
        "stdin": "",
@@ -71410,7 +71546,7 @@ window.COURSE_DATA = {
      "blocks": [
       {
        "type": "code",
-       "code": "double asin(double x);   /* [-pi/2, pi/2], x in [-1, 1] */\ndouble acos(double x);   /* [0, pi],       x in [-1, 1] */\ndouble atan(double x);   /* (-pi/2, pi/2) */\ndouble atan2(double y, double x);  /* (-pi, pi] */\n",
+       "code": "double asin(double x);   /* [-pi/2, pi/2], x in [-1, 1] */\ndouble acos(double x);   /* [0, pi],       x in [-1, 1] */\ndouble atan(double x);   /* (-pi/2, pi/2) */\ndouble atan2(double y, double x);  /* [-pi, pi] */\n",
        "run": false,
        "debug": false,
        "stdin": "",
@@ -71550,13 +71686,14 @@ window.COURSE_DATA = {
      "id": "fmod",
      "names": [
       "fmod",
-      "remainder"
+      "remainder",
+      "remquo"
      ],
      "brief": "остаток от деления",
      "blocks": [
       {
        "type": "code",
-       "code": "double fmod(double x, double y);\ndouble remainder(double x, double y);   /* C99 */\n",
+       "code": "double fmod(double x, double y);\ndouble remainder(double x, double y);   /* C99 */\ndouble remquo(double x, double y, int *quo);   /* C99 */\n",
        "run": false,
        "debug": false,
        "stdin": "",
@@ -71566,7 +71703,7 @@ window.COURSE_DATA = {
       },
       {
        "type": "md",
-       "text": "\n\n`fmod(x, y)` — остаток `x - n*y`, где `n` — частное, округлённое к нулю; знак как у `x`, как у операции `%` для целых. `remainder` округляет частное к ближайшему целому, поэтому результат лежит в `[-y/2, y/2]`. Операция `%` для `double` не определена — для этого и нужна `fmod`. Удобно приводить угол к диапазону `[0, 360)`.\n\n"
+       "text": "\n\n`fmod(x, y)` — остаток `x - n*y`, где `n` — частное, округлённое к нулю; знак как у `x`, как у операции `%` для целых. `remainder` округляет частное к ближайшему целому, поэтому результат лежит в `[-|y|/2, |y|/2]`. `remquo` считает то же, что `remainder`, и записывает в `*quo` знак и младшие биты частного (не меньше трёх); в браузерной машине её нет. Операция `%` для `double` не определена — для этого и нужна `fmod`. Удобно приводить угол к диапазону `[0, 360)`.\n\n"
       },
       {
        "type": "code",
@@ -71594,7 +71731,7 @@ window.COURSE_DATA = {
      "blocks": [
       {
        "type": "code",
-       "code": "double modf(double x, double *intpart);     /* fraction; integer part to *intpart */\ndouble frexp(double x, int *exp);           /* x = m * 2^exp, 0.5 <= |m| < 1 */\ndouble ldexp(double m, int exp);            /* m * 2^exp */\ndouble scalbn(double x, int n);             /* x * FLT_RADIX^n (C99) */\ndouble logb(double x);                      /* exponent as double (C99) */\nint ilogb(double x);                        /* exponent as int (C99) */\n",
+       "code": "double modf(double x, double *intpart);     /* fraction; integer part to *intpart */\ndouble frexp(double x, int *exp);           /* x = m * 2^exp, 0.5 <= |m| < 1 */\ndouble ldexp(double m, int exp);            /* m * 2^exp */\ndouble scalbn(double x, int n);             /* x * FLT_RADIX^n (C99) */\ndouble scalbln(double x, long n);           /* the same with a long exponent (C99) */\ndouble logb(double x);                      /* exponent as double (C99) */\nint ilogb(double x);                        /* exponent as int (C99) */\n",
        "run": false,
        "debug": false,
        "stdin": "",
@@ -71665,7 +71802,7 @@ window.COURSE_DATA = {
      "blocks": [
       {
        "type": "code",
-       "code": "double copysign(double x, double y);   /* |x| with the sign of y (C99) */\ndouble nextafter(double x, double y);  /* next representable double from x toward y */\ndouble nan(const char *tag);           /* a quiet NaN */\n",
+       "code": "double copysign(double x, double y);   /* |x| with the sign of y (C99) */\ndouble nextafter(double x, double y);  /* next representable double from x toward y */\ndouble nexttoward(double x, long double y);   /* the same, y is long double (C99) */\ndouble nan(const char *tag);           /* a quiet NaN */\n",
        "run": false,
        "debug": false,
        "stdin": "",
@@ -71728,6 +71865,42 @@ window.COURSE_DATA = {
      ]
     },
     {
+     "id": "isgreater",
+     "names": [
+      "isgreater",
+      "isless",
+      "islessgreater",
+      "isunordered"
+     ],
+     "brief": "сравнение без сигнала о NaN",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int isgreater(real x, real y);        /* x > y  (macros, C99) */\nint isgreaterequal(real x, real y);   /* x >= y */\nint isless(real x, real y);           /* x < y */\nint islessequal(real x, real y);      /* x <= y */\nint islessgreater(real x, real y);    /* x < y || x > y */\nint isunordered(real x, real y);      /* x or y is NaN */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nДают тот же ответ, что обычные операции сравнения, но не поднимают флаг `FE_INVALID` из [`<fenv.h>`](#/ref/absent/fenv), если один из аргументов NaN. С NaN все они, кроме `isunordered`, ложны. Обратите внимание: `!(x > y)` и `x <= y` — не одно и то же, если возможен NaN.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <math.h>\n#include <stdio.h>\n\nint main(void) {\n    double x = 2.0, y = NAN;\n    printf(\"isgreater(2, 1)   = %d\\n\", isgreater(x, 1.0) != 0);\n    printf(\"isgreater(2, NAN) = %d\\n\", isgreater(x, y) != 0);\n    printf(\"isless(2, NAN)    = %d\\n\", isless(x, y) != 0);\n    printf(\"isunordered       = %d\\n\", isunordered(x, y) != 0);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
      "id": "erf",
      "names": [
       "erf",
@@ -71774,7 +71947,7 @@ window.COURSE_DATA = {
      "blocks": [
       {
        "type": "code",
-       "code": "#define HUGE_VAL  ...   /* double result on overflow, usually +infinity */\n#define INFINITY  ...   /* float positive infinity (C99) */\n#define NAN       ...   /* float quiet NaN (C99) */\n",
+       "code": "#define HUGE_VAL  ...   /* double result on overflow, usually +infinity */\n#define HUGE_VALF ...   /* the same for float (C99), HUGE_VALL for long double */\n#define INFINITY  ...   /* float positive infinity (C99) */\n#define NAN       ...   /* float quiet NaN (C99) */\n",
        "run": false,
        "debug": false,
        "stdin": "",
@@ -72013,7 +72186,7 @@ window.COURSE_DATA = {
       },
       {
        "type": "md",
-       "text": "\n\nРовно 8, 16, 32 и 64 бита без битов-заполнителей; знаковые — в дополнительном коде. Стандарт разрешает их отсутствие на необычных машинах, но на всех распространённых они есть. Беззнаковые переполняются по модулю `2^N`, знаковые — неопределённое поведение, как и обычные `int`.\n\n"
+       "text": "\n\nРовно 8, 16, 32 и 64 бита без битов-заполнителей; знаковые — в дополнительном коде. Стандарт разрешает их отсутствие на необычных машинах, но на всех распространённых они есть. Беззнаковые при записи берутся по модулю `2^N`. Переполнение `int32_t` и `int64_t` — неопределённое поведение, как у обычного `int`. С `int8_t` и `int16_t` тоньше: действие выполняется в `int`, а слишком большой результат при записи обратно преобразуется так, как решил компилятор (обычно отбрасываются старшие биты).\n\n"
       },
       {
        "type": "code",
@@ -72040,7 +72213,7 @@ window.COURSE_DATA = {
      "blocks": [
       {
        "type": "code",
-       "code": "#define INT8_MIN   (-128)          #define INT8_MAX  127        #define UINT8_MAX  255\n#define INT16_MIN  (-32768)        #define INT16_MAX 32767      #define UINT16_MAX 65535\n#define INT32_MIN  (-2147483647-1) #define INT32_MAX 2147483647 #define UINT32_MAX 4294967295U\n#define INT64_MIN ...  #define INT64_MAX ...  #define UINT64_MAX ...\n#define SIZE_MAX ...   #define PTRDIFF_MIN ...  #define PTRDIFF_MAX ...\n",
+       "code": "#define INT8_MIN   (-128)          #define INT8_MAX  127        #define UINT8_MAX  255\n#define INT16_MIN  (-32768)        #define INT16_MAX 32767      #define UINT16_MAX 65535\n#define INT32_MIN  (-2147483647-1) #define INT32_MAX 2147483647 #define UINT32_MAX 4294967295U\n#define INT64_MIN ...  #define INT64_MAX ...  #define UINT64_MAX ...\n#define SIZE_MAX ...   #define PTRDIFF_MIN ...  #define PTRDIFF_MAX ...\n#define INTMAX_MIN ... #define INTMAX_MAX ...   #define UINTMAX_MAX ...\n#define INTPTR_MIN ... #define INTPTR_MAX ...   #define UINTPTR_MAX ...\n#define WCHAR_MIN ...  #define WCHAR_MAX ...    #define WINT_MAX ...\n",
        "run": false,
        "debug": false,
        "stdin": "",
@@ -72365,7 +72538,7 @@ window.COURSE_DATA = {
      "blocks": [
       {
        "type": "code",
-       "code": "#define FLT_DIG 6            #define DBL_DIG 15\n#define FLT_MANT_DIG 24      #define DBL_MANT_DIG 53\n#define DBL_DECIMAL_DIG 17   /* C11 */\n#define FLT_RADIX 2\n",
+       "code": "#define FLT_DIG 6            #define DBL_DIG 15\n#define FLT_MANT_DIG 24      #define DBL_MANT_DIG 53\n#define DBL_DECIMAL_DIG 17   /* C11 */\n#define DECIMAL_DIG ...      /* C99: enough digits for the widest type */\n#define FLT_RADIX 2\n",
        "run": false,
        "debug": false,
        "stdin": "",
@@ -72380,6 +72553,43 @@ window.COURSE_DATA = {
       {
        "type": "code",
        "code": "#include <float.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"float %d digits, double %d digits\\n\", FLT_DIG, DBL_DIG);\n    printf(\"0.1 with %%.15g: %.15g\\n\", 0.1);\n    printf(\"0.1 with %%.17g: %.17g\\n\", 0.1);\n    double big = 9007199254740992.0;      /* 2^53 */\n    printf(\"2^53 + 1 == 2^53: %d\\n\", big + 1 == big);\n    float f = 16777216.0f;                /* 2^24 */\n    printf(\"float 2^24 + 1 == 2^24: %d\\n\", f + 1.0f == f);\n    return 0;\n}\n",
+       "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "method",
+     "names": [
+      "FLT_EVAL_METHOD",
+      "FLT_ROUNDS",
+      "DBL_MAX_EXP",
+      "DBL_MAX_10_EXP",
+      "LDBL_MAX"
+     ],
+     "brief": "как считает машина",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#define FLT_EVAL_METHOD ...   /* C99: 0, 1, 2 or negative */\n#define FLT_ROUNDS      1     /* rounding of additions: 1 is \"to nearest\" */\n#define FLT_MIN_EXP (-125)    #define FLT_MAX_EXP 128\n#define DBL_MIN_EXP (-1021)   #define DBL_MAX_EXP 1024\n#define DBL_MIN_10_EXP (-307) #define DBL_MAX_10_EXP 308\n#define LDBL_MAX ...  #define LDBL_MIN ...  #define LDBL_EPSILON ...  #define LDBL_DIG ...\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`FLT_EVAL_METHOD` говорит, с какой точностью вычисляются промежуточные результаты: `0` — в типе самих операндов, `1` — `float` считается как `double`, `2` — всё считается как `long double`. Значение `2` типично для 32-разрядного x86 с сопроцессором x87: там `x * y == z` может оказаться ложным, хотя `z` только что получили тем же умножением. Запись в переменную или приведение типа отбрасывает лишнюю точность.\n\n`DBL_MAX_10_EXP` — наибольшая степень десяти, которая помещается в `double`. У каждой константы `DBL_…` есть двойник `FLT_…` и `LDBL_…`; размер и точность `long double` зависят от компилятора.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <float.h>\n#include <stdio.h>\n\nint main(void) {\n    printf(\"double exponent: %d .. %d\\n\", DBL_MIN_EXP, DBL_MAX_EXP);\n    printf(\"largest power of ten: 1e%d\\n\", DBL_MAX_10_EXP);\n    printf(\"float exponent max: %d\\n\", FLT_MAX_EXP);\n    return 0;\n}\n",
        "run": true,
        "debug": false,
        "stdin": "",
@@ -72708,11 +72918,11 @@ window.COURSE_DATA = {
       },
       {
        "type": "md",
-       "text": "\n\n`setjmp` запоминает в `env` точку программы и **возвращает** `0`. Позже `longjmp(env, val)` из любой вложенной функции возвращает управление в эту точку, и `setjmp` «возвращается второй раз» — уже со значением `val` (если `val` равен `0`, то с `1`). Все функции между ними завершаются мгновенно, без выполнения оставшегося кода.\n\nТак в Си делают подобие исключений: парсер на глубине десяти рекурсивных вызовов находит ошибку и сразу возвращается в верхнюю функцию.\n\nОграничения:\n- функция, вызвавшая `setjmp`, должна ещё выполняться, когда вызывают `longjmp`;\n- локальные переменные этой функции, изменённые между `setjmp` и `longjmp`, после перехода имеют неопределённое значение, если не объявлены `volatile`;\n- память, файлы и другие ресурсы, захваченные пропущенными функциями, сами не освобождаются;\n- `setjmp` можно использовать только в условии `if`, `switch` или цикла или как отдельную инструкцию.\n\n"
+       "text": "\n\n`setjmp` запоминает в `env` точку программы и **возвращает** `0`. Позже `longjmp(env, val)` из любой вложенной функции возвращает управление в эту точку, и `setjmp` «возвращается второй раз» — уже со значением `val` (если `val` равен `0`, то с `1`). Все функции между ними завершаются мгновенно, без выполнения оставшегося кода.\n\nТак в Си делают подобие исключений: парсер на глубине десяти рекурсивных вызовов находит ошибку и сразу возвращается в верхнюю функцию.\n\nОграничения:\n- функция, вызвавшая `setjmp`, должна ещё выполняться, когда вызывают `longjmp`;\n- локальные переменные этой функции, изменённые между `setjmp` и `longjmp`, после перехода имеют неопределённое значение, если не объявлены `volatile`;\n- память, файлы и другие ресурсы, захваченные пропущенными функциями, сами не освобождаются;\n- вызов `setjmp` может стоять только в условии `if`, `switch` или цикла (сам по себе, с `!` или в сравнении с целой константой) либо быть отдельной инструкцией. Запись `int r = setjmp(env);` стандарт не разрешает, хотя многие компиляторы её принимают. Поэтому подробности ошибки передают через отдельную переменную.\n\n"
       },
       {
        "type": "code",
-       "code": "#include <setjmp.h>\n#include <stdio.h>\n\nstatic jmp_buf on_error;\n\n/* Parses one digit; on anything else jumps back to main. */\nstatic int digit(const char **p) {\n    if (**p < '0' || **p > '9')\n        longjmp(on_error, (int)(*p)[0]);      /* \"throw\" the bad char */\n    return *(*p)++ - '0';\n}\n\n/* Sum of digits separated by '+', e.g. \"1+2+3\". */\nstatic int sum(const char *s) {\n    int total = digit(&s);\n    while (*s == '+') { s++; total += digit(&s); }\n    return total;\n}\n\nint main(void) {\n    const char *inputs[] = {\"1+2+3\", \"4+x\", \"9\"};\n    for (int i = 0; i < 3; i++) {\n        int bad = setjmp(on_error);\n        if (bad == 0)\n            printf(\"%s = %d\\n\", inputs[i], sum(inputs[i]));\n        else\n            printf(\"%s: unexpected '%c'\\n\", inputs[i], bad);\n    }\n    return 0;\n}\n",
+       "code": "#include <setjmp.h>\n#include <stdio.h>\n\nstatic jmp_buf on_error;\nstatic char bad_char;                         /* what went wrong */\n\n/* Parses one digit; on anything else jumps back to main. */\nstatic int digit(const char **p) {\n    if (**p < '0' || **p > '9') {\n        bad_char = **p;\n        longjmp(on_error, 1);                 /* \"throw\" */\n    }\n    return *(*p)++ - '0';\n}\n\n/* Sum of digits separated by '+', e.g. \"1+2+3\". */\nstatic int sum(const char *s) {\n    int total = digit(&s);\n    while (*s == '+') { s++; total += digit(&s); }\n    return total;\n}\n\nint main(void) {\n    const char *inputs[] = {\"1+2+3\", \"4+x\", \"9\"};\n    for (int i = 0; i < 3; i++) {\n        if (setjmp(on_error) == 0)\n            printf(\"%s = %d\\n\", inputs[i], sum(inputs[i]));\n        else\n            printf(\"%s: unexpected '%c'\\n\", inputs[i], bad_char);\n    }\n    return 0;\n}\n",
        "run": true,
        "debug": false,
        "stdin": "",
@@ -72757,7 +72967,7 @@ window.COURSE_DATA = {
       },
       {
        "type": "md",
-       "text": "\n\nНазначает функцию `handler`, которую вызовут при сигнале `sig`, и **возвращает** прежний обработчик или `SIG_ERR`. Вместо функции можно передать `SIG_IGN` или `SIG_DFL`.\n\nОбработчик вызывается посреди любой инструкции, поэтому делать в нём почти ничего нельзя: ни `printf`, ни `malloc` — они могли быть прерваны на полпути. Безопасно только записать значение в переменную типа `volatile sig_atomic_t` и вернуться, а основная программа эту переменную проверяет.\n\n"
+       "text": "\n\nНазначает функцию `handler`, которую вызовут при сигнале `sig`, и **возвращает** прежний обработчик или `SIG_ERR`. Вместо функции можно передать `SIG_IGN` или `SIG_DFL`.\n\nВ Windows и в старых UNIX перед вызовом обработчика назначение сбрасывается на `SIG_DFL`: второй такой же сигнал завершит программу. Поэтому обработчик, который нужен не один раз, первым делом снова вызывает `signal(sig, handler)`.\n\nОбработчик вызывается посреди любой инструкции, поэтому делать в нём почти ничего нельзя: ни `printf`, ни `malloc` — они могли быть прерваны на полпути. Безопасно только записать значение в переменную типа `volatile sig_atomic_t` и вернуться, а основная программа эту переменную проверяет.\n\n"
       },
       {
        "type": "code",
@@ -73043,12 +73253,46 @@ window.COURSE_DATA = {
       },
       {
        "type": "md",
-       "text": "\n\n**Возвращают** дату в фиксированном формате `\"Sun Sep 09 01:46:40 2001\\n\"` — с переводом строки в конце — в общем статическом буфере. Формат не настраивается, поэтому в новом коде пользуются `strftime`. В C23 обе объявлены устаревшими.\n\n"
+       "text": "\n\n**Возвращают** дату в фиксированном формате `\"Sun Sep 09 01:46:40 2001\\n\"` — с переводом строки в конце — в общем статическом буфере. День меньше десяти стандарт дополняет пробелом (`Sep  9`), библиотека Windows — нулём (`Sep 09`). Формат не настраивается, поэтому в новом коде пользуются `strftime`. В C23 обе объявлены устаревшими.\n\n"
       },
       {
        "type": "code",
        "code": "#include <stdio.h>\n#include <time.h>\n\nint main(void) {\n    time_t t = 1000000000;\n    printf(\"%s\", asctime(gmtime(&t)));\n    return 0;\n}\n",
        "run": true,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "timespec_get",
+     "names": [
+      "timespec_get",
+      "struct timespec"
+     ],
+     "brief": "время с наносекундами",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "struct timespec {\n    time_t tv_sec;     /* whole seconds */\n    long   tv_nsec;    /* nanoseconds, 0-999999999 */\n};\nint timespec_get(struct timespec *ts, int base);    /* C11 */\n#define TIME_UTC 1\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nЗаписывает в `*ts` текущее время UTC с долями секунды. **Возвращает** `base` при успехе и `0` при ошибке. Настоящая точность зависит от системы и обычно хуже наносекунды. Это календарные часы: их могут перевести, поэтому промежутки надёжнее мерить монотонными часами системы (`clock_gettime` с `CLOCK_MONOTONIC` в POSIX, `QueryPerformanceCounter` в Windows).\n\nВ MinGW 6.3 и в браузерной машине этой функции нет.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <stdio.h>\n#include <time.h>\n\nint main(void) {\n    struct timespec ts;\n    if (timespec_get(&ts, TIME_UTC) == 0) return 1;\n    printf(\"%lld.%09ld\\n\", (long long)ts.tv_sec, ts.tv_nsec);\n    return 0;\n}\n",
+       "run": false,
        "debug": false,
        "stdin": "",
        "expectError": "",
@@ -73148,7 +73392,7 @@ window.COURSE_DATA = {
    "intro": [
     {
      "type": "md",
-     "text": "\nШирокий символ `wchar_t` хранит один символ Юникода целиком (в Windows — 16 бит, UTF-16; в Linux — 32 бита). Литералы пишутся с буквой `L`: `L'я'`, `L\"текст\"`. Функции заголовка повторяют функции `<string.h>` с заменой `str` на `wcs` и `mem` на `wmem`, а функции ввода-вывода — с буквой `w`: `wprintf`, `fgetws`.\n\nНа практике в Linux и в вебе текст хранят в UTF-8 в обычных `char`-строках, а `wchar_t` нужен в основном для функций Windows API с окончанием `W`.\n\nТип `wint_t` вмещает любой `wchar_t` и ещё значение `WEOF` — как `int` для `getchar` и `EOF`. Классы широких символов — в [`<wctype.h>`](#/ref/wctype).\n"
+     "text": "\nШирокий символ `wchar_t` в Linux занимает 32 бита и хранит любой символ Юникода целиком. В Windows в нём 16 бит (UTF-16): русские буквы помещаются в один `wchar_t`, а эмодзи и редкие знаки занимают два. Литералы пишутся с буквой `L`: `L'я'`, `L\"текст\"`. Функции заголовка повторяют функции `<string.h>` с заменой `str` на `wcs` и `mem` на `wmem`, а функции ввода-вывода — с буквой `w`: `wprintf`, `fgetws`.\n\nНа практике в Linux и в вебе текст хранят в UTF-8 в обычных `char`-строках, а `wchar_t` нужен в основном для функций Windows API с окончанием `W`.\n\nТип `wint_t` вмещает любой `wchar_t` и ещё значение `WEOF` — как `int` для `getchar` и `EOF`. Классы широких символов — в [`<wctype.h>`](#/ref/wctype).\n"
     }
    ],
    "entries": [
@@ -73166,7 +73410,7 @@ window.COURSE_DATA = {
      "blocks": [
       {
        "type": "code",
-       "code": "size_t wcslen(const wchar_t *s);\nwchar_t *wcscpy(wchar_t *dest, const wchar_t *src);\nwchar_t *wcsncpy(wchar_t *dest, const wchar_t *src, size_t n);\nwchar_t *wcscat(wchar_t *dest, const wchar_t *src);\nint wcscmp(const wchar_t *a, const wchar_t *b);\nwchar_t *wcschr(const wchar_t *s, wchar_t c);\nwchar_t *wcsrchr(const wchar_t *s, wchar_t c);\nwchar_t *wcsstr(const wchar_t *s, const wchar_t *sub);\nlong wcstol(const wchar_t *s, wchar_t **end, int base);\ndouble wcstod(const wchar_t *s, wchar_t **end);\n",
+       "code": "size_t wcslen(const wchar_t *s);\nwchar_t *wcscpy(wchar_t *dest, const wchar_t *src);\nwchar_t *wcsncpy(wchar_t *dest, const wchar_t *src, size_t n);\nwchar_t *wcscat(wchar_t *dest, const wchar_t *src);\nint wcscmp(const wchar_t *a, const wchar_t *b);\nwchar_t *wcschr(const wchar_t *s, wchar_t c);\nwchar_t *wcsrchr(const wchar_t *s, wchar_t c);\nwchar_t *wcsstr(const wchar_t *s, const wchar_t *sub);\nlong wcstol(const wchar_t *s, wchar_t **end, int base);\ndouble wcstod(const wchar_t *s, wchar_t **end);\nwchar_t *wcstok(wchar_t *s, const wchar_t *delim, wchar_t **save);\n",
        "run": false,
        "debug": false,
        "stdin": "",
@@ -73176,7 +73420,7 @@ window.COURSE_DATA = {
       },
       {
        "type": "md",
-       "text": "\n\nРаботают так же, как их обычные двойники, но считают **символы**, а не байты: `wcslen(L\"привет\")` — 6, тогда как `strlen(\"привет\")` в UTF-8 — 12.\n\n"
+       "text": "\n\nТак же получены остальные имена: `wcsncat`, `wcsncmp`, `wcscoll`, `wcsxfrm`, `wcsspn`, `wcscspn`, `wcspbrk`, `wcstoul`, `wcstoll`, `wcstof`. Отличается `wcstok`: у неё есть третий аргумент, где хранится позиция, поэтому разбирать можно несколько строк сразу. Библиотека Windows долго объявляла её с двумя аргументами. В браузерной машине учебника нет `wcstoll`, `wcstof`, `wcstok`, `wcsxfrm`, `wcsspn`, `wcscspn` и `wcspbrk`.\n\nРаботают так же, как их обычные двойники, но считают единицы `wchar_t`, а не байты: `wcslen(L\"привет\")` — 6, тогда как `strlen(\"привет\")` в UTF-8 — 12.\n\n"
       },
       {
        "type": "code",
@@ -73202,7 +73446,7 @@ window.COURSE_DATA = {
      "blocks": [
       {
        "type": "code",
-       "code": "wchar_t *wmemcpy(wchar_t *dest, const wchar_t *src, size_t n);\nwchar_t *wmemmove(wchar_t *dest, const wchar_t *src, size_t n);\nwchar_t *wmemset(wchar_t *s, wchar_t c, size_t n);\nint wmemcmp(const wchar_t *a, const wchar_t *b, size_t n);\n",
+       "code": "wchar_t *wmemcpy(wchar_t *dest, const wchar_t *src, size_t n);\nwchar_t *wmemmove(wchar_t *dest, const wchar_t *src, size_t n);\nwchar_t *wmemset(wchar_t *s, wchar_t c, size_t n);\nint wmemcmp(const wchar_t *a, const wchar_t *b, size_t n);\nwchar_t *wmemchr(const wchar_t *s, wchar_t c, size_t n);    /* not in the browser VM */\n",
        "run": false,
        "debug": false,
        "stdin": "",
@@ -73212,7 +73456,7 @@ window.COURSE_DATA = {
       },
       {
        "type": "md",
-       "text": "\n\nАналоги `memcpy`, `memmove`, `memset` и `memcmp`, но `n` — число **символов**, а не байтов.\n\n"
+       "text": "\n\nАналоги `memcpy`, `memmove`, `memset`, `memcmp` и `memchr`, но `n` — число **символов**, а не байтов.\n\n"
       },
       {
        "type": "code",
@@ -73238,7 +73482,7 @@ window.COURSE_DATA = {
      "blocks": [
       {
        "type": "code",
-       "code": "int wprintf(const wchar_t *format, ...);\nwint_t putwchar(wchar_t c);\nwchar_t *fgetws(wchar_t *s, int n, FILE *stream);\nint fputws(const wchar_t *s, FILE *stream);\n",
+       "code": "int wprintf(const wchar_t *format, ...);\nwint_t putwchar(wchar_t c);\nwchar_t *fgetws(wchar_t *s, int n, FILE *stream);\nint fputws(const wchar_t *s, FILE *stream);\nwint_t getwchar(void);   wint_t fgetwc(FILE *stream);   wint_t getwc(FILE *stream);\nwint_t fputwc(wchar_t c, FILE *stream);   wint_t putwc(wchar_t c, FILE *stream);\nwint_t ungetwc(wint_t c, FILE *stream);\nint fwprintf(FILE *stream, const wchar_t *format, ...);\nint wscanf(const wchar_t *format, ...);   int fwscanf(FILE *stream, const wchar_t *format, ...);\nint fwide(FILE *stream, int mode);        /* >0 wide, <0 byte, 0: ask only */\n",
        "run": false,
        "debug": false,
        "stdin": "",
@@ -73248,11 +73492,84 @@ window.COURSE_DATA = {
       },
       {
        "type": "md",
-       "text": "\n\nШирокий вывод требует согласованной настройки консоли и локали; в Windows для этого вызывают `_setmode(_fileno(stdout), _O_U16TEXT)`. У потока есть **ориентация**: после первого широкого вывода в него нельзя писать обычным `printf`, и наоборот, поэтому в одной программе их не смешивают. Обычную строку в широкую и обратно переводят `mbstowcs` и `wcstombs` из [`<stdlib.h>`](#/ref/stdlib/mblen).\n\n"
+       "text": "\n\nШирокий вывод требует согласованной настройки консоли и локали; в Windows для этого вызывают `_setmode(_fileno(stdout), _O_U16TEXT)`. У потока есть **ориентация**: после первого широкого вывода в него нельзя писать обычным `printf`, и наоборот, поэтому в одной программе их не смешивают. `fwide(f, 0)` сообщает ориентацию, `fwide(f, 1)` пробует сделать поток широким. Функции этой статьи, кроме `wprintf` и `putwchar`, в браузерной машине не поддерживаются. Обычную строку в широкую и обратно переводят `mbstowcs` и `wcstombs` из [`<stdlib.h>`](#/ref/stdlib/mblen).\n\n"
       },
       {
        "type": "code",
        "code": "#include <locale.h>\n#include <wchar.h>\n\nint main(void) {\n    setlocale(LC_ALL, \"\");\n    wprintf(L\"%ls: %d\\n\", L\"total\", 42);\n    return 0;\n}\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "swprintf",
+     "names": [
+      "swprintf",
+      "swscanf",
+      "wcsftime"
+     ],
+     "brief": "форматирование в широкую строку",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "int swprintf(wchar_t *s, size_t n, const wchar_t *format, ...);\nint swscanf(const wchar_t *s, const wchar_t *format, ...);\nint vswprintf(wchar_t *s, size_t n, const wchar_t *format, va_list ap);\nsize_t wcsftime(wchar_t *s, size_t max, const wchar_t *format, const struct tm *tm);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nАналоги `snprintf`, `sscanf` и `strftime`. Важное отличие от `snprintf`: если результат не поместился в `n` символов, `swprintf` **возвращает отрицательное число**, а не нужную длину. Широкую строку печатает `%ls`, обычную — `%s`. Старые библиотеки Windows объявляли `swprintf` без размера буфера и понимали `%s` в широком формате как `wchar_t *`; пишите `%ls`. В браузерной машине этих функций нет.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "wchar_t title[32];\nint n = swprintf(title, 32, L\"axis %d: %ls\", 2, L\"ready\");\nif (n < 0) { /* did not fit */ }\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
+    },
+    {
+     "id": "mbrtowc",
+     "names": [
+      "mbrtowc",
+      "wcrtomb",
+      "mbsrtowcs",
+      "wcsrtombs",
+      "btowc",
+      "wctob"
+     ],
+     "brief": "перевод с сохранением состояния",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "size_t mbrtowc(wchar_t *pwc, const char *s, size_t n, mbstate_t *ps);\nsize_t wcrtomb(char *s, wchar_t wc, mbstate_t *ps);\nsize_t mbrlen(const char *s, size_t n, mbstate_t *ps);\nsize_t mbsrtowcs(wchar_t *dest, const char **src, size_t n, mbstate_t *ps);\nsize_t wcsrtombs(char *dest, const wchar_t **src, size_t n, mbstate_t *ps);\nint mbsinit(const mbstate_t *ps);\nwint_t btowc(int c);   int wctob(wint_t c);     /* one-byte characters only */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nТо же, что [`mbtowc` и `mbstowcs`](#/ref/stdlib/mblen), но состояние разбора хранится в вашей переменной `mbstate_t`, а не внутри библиотеки. Поэтому можно разбирать несколько текстов сразу и продолжать символ, разрезанный границей буфера. Начальное состояние — все нули: `mbstate_t st = {0};`.\n\n`mbrtowc` **возвращает** длину символа в байтах, `0` для `'\\0'`, `(size_t)-2`, если символ ещё не закончен (нужны следующие байты), и `(size_t)-1` при неверной последовательности (`errno == EILSEQ`). Кодировку задаёт `LC_CTYPE`: чтобы читать UTF-8, сначала вызывают `setlocale(LC_CTYPE, \"\")`. В браузерной машине этих функций нет.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "#include <locale.h>\n#include <stdio.h>\n#include <string.h>\n#include <wchar.h>\n\nint main(void) {\n    setlocale(LC_CTYPE, \"\");\n    const char *p = \"abc\";\n    size_t left = strlen(p), len;\n    mbstate_t st = {0};\n    wchar_t wc;\n    int chars = 0;\n    while (left > 0 && (len = mbrtowc(&wc, p, left, &st)) != 0) {\n        if (len == (size_t)-1 || len == (size_t)-2) return 1;    /* bad or cut character */\n        p += len;\n        left -= len;\n        chars++;\n    }\n    printf(\"%d characters\\n\", chars);\n    return 0;\n}\n",
        "run": false,
        "debug": false,
        "stdin": "",
@@ -73297,7 +73614,7 @@ window.COURSE_DATA = {
       },
       {
        "type": "md",
-       "text": "\n\nРаботают как функции [`<ctype.h>`](#/ref/ctype/classes), но для широких символов, поэтому приводить к `unsigned char` не нужно. Будет ли буква другого алфавита считаться буквой, зависит от локали (`LC_CTYPE`); в локали `\"C\"` гарантированы только символы ASCII.\n\n"
+       "text": "\n\nРаботают как функции [`<ctype.h>`](#/ref/ctype/classes), но для широких символов, поэтому приводить к `unsigned char` не нужно. Будет ли буква другого алфавита считаться буквой, зависит от локали (`LC_CTYPE`); в локали `\"C\"` гарантированы только символы ASCII. Функции `iswblank` (C99) в браузерной машине нет.\n\n"
       },
       {
        "type": "code",
@@ -73344,6 +73661,42 @@ window.COURSE_DATA = {
        "args": []
       }
      ]
+    },
+    {
+     "id": "wctype",
+     "names": [
+      "wctype",
+      "iswctype",
+      "wctrans",
+      "towctrans"
+     ],
+     "brief": "класс и преобразование по имени",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "wctype_t wctype(const char *name);          /* \"alpha\", \"digit\", \"upper\", ... */\nint iswctype(wint_t c, wctype_t type);\nwctrans_t wctrans(const char *name);        /* \"toupper\", \"tolower\" */\nwint_t towctrans(wint_t c, wctrans_t trans);\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\n`wctype` находит класс по имени, `iswctype` проверяет символ на этот класс: `iswctype(c, wctype(\"alpha\"))` — то же, что `iswalpha(c)`. Так имя класса можно получить во время работы, например из регулярного выражения `[[:alpha:]]`, а локаль может добавить свои классы. `wctrans` и `towctrans` так же устроены для смены регистра. При неизвестном имени `wctype` и `wctrans` **возвращают** `0`. В браузерной машине этих функций нет.\n\n"
+      },
+      {
+       "type": "code",
+       "code": "wctype_t cls = wctype(\"digit\");\nif (cls != 0 && iswctype(L'7', cls)) { /* a digit */ }\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
     }
    ]
   },
@@ -73351,7 +73704,7 @@ window.COURSE_DATA = {
    "id": "small",
    "title": "Small headers",
    "group": "Other headers",
-   "summary": "Заголовки из одного-двух макросов: `<iso646.h>`, `<stdalign.h>`, `<stdnoreturn.h>` и `<stdckdint.h>` из C23.",
+   "summary": "Заголовки из одного-двух макросов: `<iso646.h>`, `<stdalign.h>`, `<stdnoreturn.h>`, а также `<stdckdint.h>` и `<stdbit.h>` из C23.",
    "intro": [],
    "entries": [
     {
@@ -73493,6 +73846,41 @@ window.COURSE_DATA = {
        "std": "c23"
       }
      ]
+    },
+    {
+     "id": "stdbit",
+     "names": [
+      "stdc_count_ones",
+      "stdc_leading_zeros",
+      "stdc_bit_ceil"
+     ],
+     "brief": "работа с битами (stdbit.h, C23)",
+     "blocks": [
+      {
+       "type": "code",
+       "code": "#include <stdbit.h>            /* C23, unsigned types only */\nstdc_count_ones(x)             /* number of 1 bits */\nstdc_leading_zeros(x)          /* zeros above the highest 1 */\nstdc_trailing_zeros(x)         /* zeros below the lowest 1 */\nstdc_has_single_bit(x)         /* true if x is a power of two */\nstdc_bit_width(x)              /* bits needed to store x */\nstdc_bit_floor(x)  stdc_bit_ceil(x)   /* nearest power of two, down and up */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      },
+      {
+       "type": "md",
+       "text": "\n\nСтандартные имена для операций, которые раньше писали циклом или через встроенные функции компилятора (`__builtin_popcount`, `__builtin_clz` в gcc). В отличие от `__builtin_clz` они определены и для нуля. Для каждого беззнакового типа есть и обычная функция с окончанием: `stdc_count_ones_ui` для `unsigned int`. Заголовок есть в новых библиотеках (glibc с версии 2.39); в gcc 6 и в браузерной машине его нет. Как написать то же самое самому — в треке [Bits](#/l/bits-2-1).\n\n"
+      },
+      {
+       "type": "code",
+       "code": "unsigned mask = 0xF0u;\nprintf(\"%u\\n\", (unsigned)stdc_count_ones(mask));       /* 4 */\nprintf(\"%u\\n\", (unsigned)stdc_trailing_zeros(mask));   /* 4 */\n",
+       "run": false,
+       "debug": false,
+       "stdin": "",
+       "expectError": "",
+       "ub": false,
+       "args": []
+      }
+     ]
     }
    ]
   },
@@ -73557,7 +73945,7 @@ window.COURSE_DATA = {
      "blocks": [
       {
        "type": "code",
-       "code": "#include <fenv.h>              /* C99 */\nint feclearexcept(int excepts);\nint fetestexcept(int excepts);     /* FE_DIVBYZERO, FE_OVERFLOW, FE_INVALID, FE_INEXACT, FE_UNDERFLOW */\nint fegetround(void);\nint fesetround(int mode);          /* FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO */\n",
+       "code": "#include <fenv.h>              /* C99 */\nint feclearexcept(int excepts);\nint fetestexcept(int excepts);     /* FE_DIVBYZERO, FE_OVERFLOW, FE_INVALID, FE_INEXACT, FE_UNDERFLOW */\nint feraiseexcept(int excepts);\nint feholdexcept(fenv_t *env);     /* save the state and clear the flags */\nint fesetenv(const fenv_t *env);   int feupdateenv(const fenv_t *env);\nint fegetround(void);\nint fesetround(int mode);          /* FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO */\n",
        "run": false,
        "debug": false,
        "stdin": "",
@@ -73625,7 +74013,7 @@ window.COURSE_DATA = {
      "blocks": [
       {
        "type": "code",
-       "code": "#include <threads.h>           /* C11, optional */\nint thrd_create(thrd_t *thr, int (*func)(void *), void *arg);\nint thrd_join(thrd_t thr, int *res);\nint mtx_init(mtx_t *mtx, int type);   int mtx_lock(mtx_t *mtx);   int mtx_unlock(mtx_t *mtx);\nint cnd_wait(cnd_t *cond, mtx_t *mtx);   int cnd_signal(cnd_t *cond);\n",
+       "code": "#include <threads.h>           /* C11, optional */\nint thrd_create(thrd_t *thr, int (*func)(void *), void *arg);\nint thrd_join(thrd_t thr, int *res);\nint mtx_init(mtx_t *mtx, int type);   int mtx_lock(mtx_t *mtx);   int mtx_unlock(mtx_t *mtx);\nint cnd_wait(cnd_t *cond, mtx_t *mtx);   int cnd_signal(cnd_t *cond);\nvoid call_once(once_flag *flag, void (*func)(void));    /* run func exactly once */\nint tss_create(tss_t *key, void (*dtor)(void *));       /* per-thread storage */\n",
        "run": false,
        "debug": false,
        "stdin": "",
@@ -73660,7 +74048,7 @@ window.COURSE_DATA = {
      "blocks": [
       {
        "type": "code",
-       "code": "#include <stdatomic.h>         /* C11, optional */\natomic_int counter = ATOMIC_VAR_INIT(0);\nint atomic_fetch_add(atomic_int *obj, int arg);\nint atomic_load(const atomic_int *obj);\nvoid atomic_store(atomic_int *obj, int desired);\nbool atomic_compare_exchange_strong(atomic_int *obj, int *expected, int desired);\n",
+       "code": "#include <stdatomic.h>         /* C11, optional */\natomic_int counter = 0;        /* ATOMIC_VAR_INIT(0) in C11; removed in C23 */\nint atomic_fetch_add(atomic_int *obj, int arg);\nint atomic_load(const atomic_int *obj);\nvoid atomic_store(atomic_int *obj, int desired);\nbool atomic_compare_exchange_strong(atomic_int *obj, int *expected, int desired);\natomic_flag busy = ATOMIC_FLAG_INIT;    /* the only type that is always lock-free */\nbool atomic_flag_test_and_set(atomic_flag *f);   void atomic_flag_clear(atomic_flag *f);\n",
        "run": false,
        "debug": false,
        "stdin": "",

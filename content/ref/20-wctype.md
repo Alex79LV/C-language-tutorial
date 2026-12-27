@@ -14,7 +14,7 @@ int iswpunct(wint_t c);   int iswxdigit(wint_t c);  int iswcntrl(wint_t c);
 int iswprint(wint_t c);   int iswgraph(wint_t c);   int iswblank(wint_t c);
 ```
 
-Работают как функции [`<ctype.h>`](#/ref/ctype/classes), но для широких символов, поэтому приводить к `unsigned char` не нужно. Будет ли буква другого алфавита считаться буквой, зависит от локали (`LC_CTYPE`); в локали `"C"` гарантированы только символы ASCII.
+Работают как функции [`<ctype.h>`](#/ref/ctype/classes), но для широких символов, поэтому приводить к `unsigned char` не нужно. Будет ли буква другого алфавита считаться буквой, зависит от локали (`LC_CTYPE`); в локали `"C"` гарантированы только символы ASCII. Функции `iswblank` (C99) в браузерной машине нет.
 
 ```c
 #include <stdio.h>
@@ -51,4 +51,20 @@ int main(void) {
     putchar('\n');
     return 0;
 }
+```
+
+## wctype, iswctype, wctrans, towctrans — класс и преобразование по имени {#wctype}
+
+```c norun
+wctype_t wctype(const char *name);          /* "alpha", "digit", "upper", ... */
+int iswctype(wint_t c, wctype_t type);
+wctrans_t wctrans(const char *name);        /* "toupper", "tolower" */
+wint_t towctrans(wint_t c, wctrans_t trans);
+```
+
+`wctype` находит класс по имени, `iswctype` проверяет символ на этот класс: `iswctype(c, wctype("alpha"))` — то же, что `iswalpha(c)`. Так имя класса можно получить во время работы, например из регулярного выражения `[[:alpha:]]`, а локаль может добавить свои классы. `wctrans` и `towctrans` так же устроены для смены регистра. При неизвестном имени `wctype` и `wctrans` **возвращают** `0`. В браузерной машине этих функций нет.
+
+```c norun
+wctype_t cls = wctype("digit");
+if (cls != 0 && iswctype(L'7', cls)) { /* a digit */ }
 ```

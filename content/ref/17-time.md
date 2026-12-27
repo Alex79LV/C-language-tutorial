@@ -162,7 +162,7 @@ char *asctime(const struct tm *tm);
 char *ctime(const time_t *t);     /* asctime(localtime(t)) */
 ```
 
-**Возвращают** дату в фиксированном формате `"Sun Sep 09 01:46:40 2001\n"` — с переводом строки в конце — в общем статическом буфере. Формат не настраивается, поэтому в новом коде пользуются `strftime`. В C23 обе объявлены устаревшими.
+**Возвращают** дату в фиксированном формате `"Sun Sep 09 01:46:40 2001\n"` — с переводом строки в конце — в общем статическом буфере. День меньше десяти стандарт дополняет пробелом (`Sep  9`), библиотека Windows — нулём (`Sep 09`). Формат не настраивается, поэтому в новом коде пользуются `strftime`. В C23 обе объявлены устаревшими.
 
 ```c
 #include <stdio.h>
@@ -171,6 +171,33 @@ char *ctime(const time_t *t);     /* asctime(localtime(t)) */
 int main(void) {
     time_t t = 1000000000;
     printf("%s", asctime(gmtime(&t)));
+    return 0;
+}
+```
+
+## timespec_get, struct timespec — время с наносекундами {#timespec_get}
+
+```c norun
+struct timespec {
+    time_t tv_sec;     /* whole seconds */
+    long   tv_nsec;    /* nanoseconds, 0-999999999 */
+};
+int timespec_get(struct timespec *ts, int base);    /* C11 */
+#define TIME_UTC 1
+```
+
+Записывает в `*ts` текущее время UTC с долями секунды. **Возвращает** `base` при успехе и `0` при ошибке. Настоящая точность зависит от системы и обычно хуже наносекунды. Это календарные часы: их могут перевести, поэтому промежутки надёжнее мерить монотонными часами системы (`clock_gettime` с `CLOCK_MONOTONIC` в POSIX, `QueryPerformanceCounter` в Windows).
+
+В MinGW 6.3 и в браузерной машине этой функции нет.
+
+```c norun
+#include <stdio.h>
+#include <time.h>
+
+int main(void) {
+    struct timespec ts;
+    if (timespec_get(&ts, TIME_UTC) == 0) return 1;
+    printf("%lld.%09ld\n", (long long)ts.tv_sec, ts.tv_nsec);
     return 0;
 }
 ```

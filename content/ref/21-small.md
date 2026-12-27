@@ -2,7 +2,7 @@
 id: small
 title: Small headers
 group: Other headers
-summary: Заголовки из одного-двух макросов: `<iso646.h>`, `<stdalign.h>`, `<stdnoreturn.h>` и `<stdckdint.h>` из C23.
+summary: Заголовки из одного-двух макросов: `<iso646.h>`, `<stdalign.h>`, `<stdnoreturn.h>`, а также `<stdckdint.h>` и `<stdbit.h>` из C23.
 ---
 
 ## and, or, not, bitand, xor — слова вместо операторов (iso646.h) {#iso646}
@@ -110,4 +110,24 @@ int main(void) {
     if (ckd_add(&small, 200, 100)) printf("200 + 100 does not fit in unsigned char, got %d\n", small);
     return 0;
 }
+```
+
+## stdc_count_ones, stdc_leading_zeros, stdc_bit_ceil — работа с битами (stdbit.h, C23) {#stdbit}
+
+```c norun
+#include <stdbit.h>            /* C23, unsigned types only */
+stdc_count_ones(x)             /* number of 1 bits */
+stdc_leading_zeros(x)          /* zeros above the highest 1 */
+stdc_trailing_zeros(x)         /* zeros below the lowest 1 */
+stdc_has_single_bit(x)         /* true if x is a power of two */
+stdc_bit_width(x)              /* bits needed to store x */
+stdc_bit_floor(x)  stdc_bit_ceil(x)   /* nearest power of two, down and up */
+```
+
+Стандартные имена для операций, которые раньше писали циклом или через встроенные функции компилятора (`__builtin_popcount`, `__builtin_clz` в gcc). В отличие от `__builtin_clz` они определены и для нуля. Для каждого беззнакового типа есть и обычная функция с окончанием: `stdc_count_ones_ui` для `unsigned int`. Заголовок есть в новых библиотеках (glibc с версии 2.39); в gcc 6 и в браузерной машине его нет. Как написать то же самое самому — в треке [Bits](#/l/bits-2-1).
+
+```c norun
+unsigned mask = 0xF0u;
+printf("%u\n", (unsigned)stdc_count_ones(mask));       /* 4 */
+printf("%u\n", (unsigned)stdc_trailing_zeros(mask));   /* 4 */
 ```

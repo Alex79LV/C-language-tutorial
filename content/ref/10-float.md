@@ -70,6 +70,7 @@ int main(void) {
 #define FLT_DIG 6            #define DBL_DIG 15
 #define FLT_MANT_DIG 24      #define DBL_MANT_DIG 53
 #define DBL_DECIMAL_DIG 17   /* C11 */
+#define DECIMAL_DIG ...      /* C99: enough digits for the widest type */
 #define FLT_RADIX 2
 ```
 
@@ -87,6 +88,33 @@ int main(void) {
     printf("2^53 + 1 == 2^53: %d\n", big + 1 == big);
     float f = 16777216.0f;                /* 2^24 */
     printf("float 2^24 + 1 == 2^24: %d\n", f + 1.0f == f);
+    return 0;
+}
+```
+
+## FLT_EVAL_METHOD, FLT_ROUNDS, DBL_MAX_EXP, DBL_MAX_10_EXP, LDBL_MAX — как считает машина {#method}
+
+```c norun
+#define FLT_EVAL_METHOD ...   /* C99: 0, 1, 2 or negative */
+#define FLT_ROUNDS      1     /* rounding of additions: 1 is "to nearest" */
+#define FLT_MIN_EXP (-125)    #define FLT_MAX_EXP 128
+#define DBL_MIN_EXP (-1021)   #define DBL_MAX_EXP 1024
+#define DBL_MIN_10_EXP (-307) #define DBL_MAX_10_EXP 308
+#define LDBL_MAX ...  #define LDBL_MIN ...  #define LDBL_EPSILON ...  #define LDBL_DIG ...
+```
+
+`FLT_EVAL_METHOD` говорит, с какой точностью вычисляются промежуточные результаты: `0` — в типе самих операндов, `1` — `float` считается как `double`, `2` — всё считается как `long double`. Значение `2` типично для 32-разрядного x86 с сопроцессором x87: там `x * y == z` может оказаться ложным, хотя `z` только что получили тем же умножением. Запись в переменную или приведение типа отбрасывает лишнюю точность.
+
+`DBL_MAX_10_EXP` — наибольшая степень десяти, которая помещается в `double`. У каждой константы `DBL_…` есть двойник `FLT_…` и `LDBL_…`; размер и точность `long double` зависят от компилятора.
+
+```c
+#include <float.h>
+#include <stdio.h>
+
+int main(void) {
+    printf("double exponent: %d .. %d\n", DBL_MIN_EXP, DBL_MAX_EXP);
+    printf("largest power of ten: 1e%d\n", DBL_MAX_10_EXP);
+    printf("float exponent max: %d\n", FLT_MAX_EXP);
     return 0;
 }
 ```

@@ -41,7 +41,7 @@ int main(void) {
 ```
 
 > [!WARNING]
-> `sprintf` не знает размера массива и пишет за его конец, если текст длиннее. Пишите `snprintf`. Строку от пользователя никогда не передавайте как формат: `printf(s)` выполнит спецификации `%` внутри неё. Правильно — `printf("%s", s)`.
+> `sprintf` не знает размера массива и пишет за его конец, если текст длиннее. Пишите `snprintf`. Строку от пользователя никогда не передавайте как формат: `printf(s)` выполнит спецификации `%` внутри неё. Правильно — `printf("%s", s)`. Особенно опасна спецификация `%n`: она ничего не печатает, а **записывает** число уже выведенных символов по адресу из аргумента.
 
 ## Формат printf — спецификации %d, %s, %f и другие {#printf-format}
 
@@ -151,6 +151,37 @@ int main(void) {
 
 > [!WARNING]
 > `%s` без ширины пишет за конец массива, если слово длиннее. Всегда указывайте ширину на единицу меньше размера: `char w[16]` — `%15s`. Надёжнее читать строку целиком через [`fgets`](#/ref/stdio/fgets) и разбирать её `sscanf` или [`strtol`](#/ref/stdlib/strtol).
+
+## vscanf, vfscanf, vsscanf — ввод со списком va_list
+
+```c norun
+int vscanf(const char *format, va_list ap);                    /* C99 */
+int vfscanf(FILE *stream, const char *format, va_list ap);
+int vsscanf(const char *s, const char *format, va_list ap);
+```
+
+То же, что `scanf`, `fscanf` и `sscanf`, но адреса переменных приходят в виде `va_list` из [`<stdarg.h>`](#/ref/stdarg). Нужны для своей функции чтения поверх `scanf`, например с проверкой числа полей. **Возвращают** то же, что `scanf`. В браузерной машине учебника их нет.
+
+```c norun
+#include <stdarg.h>
+#include <stdio.h>
+
+/* Like sscanf, but reports whether all the expected fields were read. */
+static int parse_exact(const char *s, int fields, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    int got = vsscanf(s, fmt, ap);
+    va_end(ap);
+    return got == fields;
+}
+
+int main(void) {
+    int x, y;
+    printf("%d\n", parse_exact("10;20", 2, "%d;%d", &x, &y));
+    printf("%d\n", parse_exact("10;", 2, "%d;%d", &x, &y));
+    return 0;
+}
+```
 
 ## putchar, putc, fputc — вывод одного символа
 
@@ -325,7 +356,28 @@ int main(void) {
 ```
 
 > [!TIP]
-> Между записью и чтением одного и того же потока `"r+"` нужен вызов `fflush`, `fseek` или `rewind`: без него поведение не определено.
+> В потоке, открытом с `+`, при смене направления нужен промежуточный вызов, иначе поведение не определено. После записи перед чтением — `fflush`, `fseek`, `fsetpos` или `rewind`; после чтения перед записью — `fseek`, `fsetpos` или `rewind` (`fflush` здесь не годится).
+
+## freopen — открыть другой файл в том же потоке
+
+```c norun
+FILE *freopen(const char *filename, const char *mode, FILE *stream);
+```
+
+Закрывает файл, связанный с потоком `stream`, и открывает на его месте `filename`. **Возвращает** `stream` или `NULL` при ошибке (старый файл к этому моменту уже закрыт). Обычное применение — направить `stdout` или `stderr` в файл, не меняя вызовов `printf`. Вернуть консоль обратно переносимо нельзя. В браузерной машине учебника этой функции нет.
+
+```c norun
+#include <stdio.h>
+
+int main(void) {
+    if (freopen("log.txt", "w", stdout) == NULL) {
+        perror("log.txt");
+        return 1;
+    }
+    printf("this line goes to log.txt\n");
+    return 0;
+}
+```
 
 ## fflush — вытолкнуть буфер
 
@@ -383,7 +435,7 @@ int main(void) {
 void perror(const char *s);
 ```
 
-Печатает в `stderr` строку `s`, двоеточие и текст ошибки, записанной в [`errno`](#/ref/errno/errno) последней неудачной функцией: `data.txt: No such file or directory`. Вызывайте сразу после сбоя, пока `errno` не перезаписала другая функция. Текст той же ошибки в виде строки дает [`strerror`](#/ref/string/strerror).
+Печатает в `stderr` строку `s`, двоеточие и текст ошибки, записанной в [`errno`](#/ref/errno/errno) последней неудачной функцией: `data.txt: No such file or directory`. Вызывайте сразу после сбоя, пока `errno` не перезаписала другая функция. Текст той же ошибки в виде строки даёт [`strerror`](#/ref/string/strerror).
 
 ```c
 #include <errno.h>
@@ -557,7 +609,7 @@ FILE *tmpfile(void);
 char *tmpnam(char *s);
 ```
 
-`tmpfile` создаёт и открывает в режиме `"wb+"` временный файл, который удалится сам при закрытии или завершении программы. **Возвращает** поток или `NULL`. `tmpnam` придумывает имя, которого сейчас нет, но между получением имени и открытием файла его может занять другая программа, поэтому `tmpfile` надёжнее.
+`tmpfile` создаёт и открывает в режиме `"wb+"` временный файл, который удалится сам при закрытии или завершении программы. **Возвращает** поток или `NULL`. `tmpnam` придумывает имя, которого сейчас нет, но между получением имени и открытием файла его может занять другая программа, поэтому `tmpfile` надёжнее. Массив для `tmpnam` — не короче `L_tmpnam`; разных имён она выдаст не меньше `TMP_MAX`.
 
 ```c
 #include <stdio.h>

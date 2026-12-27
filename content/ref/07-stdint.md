@@ -16,7 +16,7 @@ typedef int          int32_t;    typedef unsigned int   uint32_t;
 typedef long long    int64_t;    typedef unsigned long long uint64_t;
 ```
 
-Ровно 8, 16, 32 и 64 бита без битов-заполнителей; знаковые — в дополнительном коде. Стандарт разрешает их отсутствие на необычных машинах, но на всех распространённых они есть. Беззнаковые переполняются по модулю `2^N`, знаковые — неопределённое поведение, как и обычные `int`.
+Ровно 8, 16, 32 и 64 бита без битов-заполнителей; знаковые — в дополнительном коде. Стандарт разрешает их отсутствие на необычных машинах, но на всех распространённых они есть. Беззнаковые при записи берутся по модулю `2^N`. Переполнение `int32_t` и `int64_t` — неопределённое поведение, как у обычного `int`. С `int8_t` и `int16_t` тоньше: действие выполняется в `int`, а слишком большой результат при записи обратно преобразуется так, как решил компилятор (обычно отбрасываются старшие биты).
 
 ```c
 #include <stdint.h>
@@ -46,6 +46,9 @@ int main(void) {
 #define INT32_MIN  (-2147483647-1) #define INT32_MAX 2147483647 #define UINT32_MAX 4294967295U
 #define INT64_MIN ...  #define INT64_MAX ...  #define UINT64_MAX ...
 #define SIZE_MAX ...   #define PTRDIFF_MIN ...  #define PTRDIFF_MAX ...
+#define INTMAX_MIN ... #define INTMAX_MAX ...   #define UINTMAX_MAX ...
+#define INTPTR_MIN ... #define INTPTR_MAX ...   #define UINTPTR_MAX ...
+#define WCHAR_MIN ...  #define WCHAR_MAX ...    #define WINT_MAX ...
 ```
 
 Наименьшее и наибольшее значения каждого типа. `SIZE_MAX` — наибольший `size_t`, им проверяют умножение перед `malloc`: `if (n > SIZE_MAX / size) …`.

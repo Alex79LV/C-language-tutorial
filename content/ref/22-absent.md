@@ -41,6 +41,9 @@ int main(void) {
 #include <fenv.h>              /* C99 */
 int feclearexcept(int excepts);
 int fetestexcept(int excepts);     /* FE_DIVBYZERO, FE_OVERFLOW, FE_INVALID, FE_INEXACT, FE_UNDERFLOW */
+int feraiseexcept(int excepts);
+int feholdexcept(fenv_t *env);     /* save the state and clear the flags */
+int fesetenv(const fenv_t *env);   int feupdateenv(const fenv_t *env);
 int fegetround(void);
 int fesetround(int mode);          /* FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO */
 ```
@@ -87,6 +90,8 @@ int thrd_create(thrd_t *thr, int (*func)(void *), void *arg);
 int thrd_join(thrd_t thr, int *res);
 int mtx_init(mtx_t *mtx, int type);   int mtx_lock(mtx_t *mtx);   int mtx_unlock(mtx_t *mtx);
 int cnd_wait(cnd_t *cond, mtx_t *mtx);   int cnd_signal(cnd_t *cond);
+void call_once(once_flag *flag, void (*func)(void));    /* run func exactly once */
+int tss_create(tss_t *key, void (*dtor)(void *));       /* per-thread storage */
 ```
 
 Переносимый интерфейс потоков: создание и ожидание потока, мьютексы, условные переменные, переменные с хранением на поток (`thread_local`). Его поддерживают не все библиотеки: в MinGW и старых glibc его нет, и вместо него пользуются POSIX threads (`pthread_create`) или Windows API (`CreateThread`).
@@ -125,11 +130,13 @@ int main(void) {
 
 ```c norun
 #include <stdatomic.h>         /* C11, optional */
-atomic_int counter = ATOMIC_VAR_INIT(0);
+atomic_int counter = 0;        /* ATOMIC_VAR_INIT(0) in C11; removed in C23 */
 int atomic_fetch_add(atomic_int *obj, int arg);
 int atomic_load(const atomic_int *obj);
 void atomic_store(atomic_int *obj, int desired);
 bool atomic_compare_exchange_strong(atomic_int *obj, int *expected, int desired);
+atomic_flag busy = ATOMIC_FLAG_INIT;    /* the only type that is always lock-free */
+bool atomic_flag_test_and_set(atomic_flag *f);   void atomic_flag_clear(atomic_flag *f);
 ```
 
 Атомарная операция выполняется целиком, и другой поток не увидит её наполовину. `atomic_fetch_add(&counter, 1)` — счётчик без мьютекса. Кроме того, атомарные операции задают **порядок памяти**: что другой поток гарантированно увидит после чтения флага. Во встраиваемых системах так же обмениваются данными с обработчиками прерываний.

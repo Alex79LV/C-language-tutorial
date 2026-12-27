@@ -139,7 +139,7 @@ int main(void) {
 double asin(double x);   /* [-pi/2, pi/2], x in [-1, 1] */
 double acos(double x);   /* [0, pi],       x in [-1, 1] */
 double atan(double x);   /* (-pi/2, pi/2) */
-double atan2(double y, double x);  /* (-pi, pi] */
+double atan2(double y, double x);  /* [-pi, pi] */
 ```
 
 **Возвращают** угол в радианах. `atan2(y, x)` — угол точки `(x, y)` относительно оси X с учётом четверти: `atan(y / x)` не отличает `(1, 1)` от `(-1, -1)` и делит на ноль при `x == 0`, а `atan2` — да и нет. Обратите внимание на порядок: сначала `y`.
@@ -229,14 +229,15 @@ int main(void) {
 }
 ```
 
-## fmod, remainder — остаток от деления
+## fmod, remainder, remquo — остаток от деления
 
 ```c norun
 double fmod(double x, double y);
 double remainder(double x, double y);   /* C99 */
+double remquo(double x, double y, int *quo);   /* C99 */
 ```
 
-`fmod(x, y)` — остаток `x - n*y`, где `n` — частное, округлённое к нулю; знак как у `x`, как у операции `%` для целых. `remainder` округляет частное к ближайшему целому, поэтому результат лежит в `[-y/2, y/2]`. Операция `%` для `double` не определена — для этого и нужна `fmod`. Удобно приводить угол к диапазону `[0, 360)`.
+`fmod(x, y)` — остаток `x - n*y`, где `n` — частное, округлённое к нулю; знак как у `x`, как у операции `%` для целых. `remainder` округляет частное к ближайшему целому, поэтому результат лежит в `[-|y|/2, |y|/2]`. `remquo` считает то же, что `remainder`, и записывает в `*quo` знак и младшие биты частного (не меньше трёх); в браузерной машине её нет. Операция `%` для `double` не определена — для этого и нужна `fmod`. Удобно приводить угол к диапазону `[0, 360)`.
 
 ```c
 #include <math.h>
@@ -260,6 +261,7 @@ double modf(double x, double *intpart);     /* fraction; integer part to *intpar
 double frexp(double x, int *exp);           /* x = m * 2^exp, 0.5 <= |m| < 1 */
 double ldexp(double m, int exp);            /* m * 2^exp */
 double scalbn(double x, int n);             /* x * FLT_RADIX^n (C99) */
+double scalbln(double x, long n);           /* the same with a long exponent (C99) */
 double logb(double x);                      /* exponent as double (C99) */
 int ilogb(double x);                        /* exponent as int (C99) */
 ```
@@ -313,6 +315,7 @@ int main(void) {
 ```c norun
 double copysign(double x, double y);   /* |x| with the sign of y (C99) */
 double nextafter(double x, double y);  /* next representable double from x toward y */
+double nexttoward(double x, long double y);   /* the same, y is long double (C99) */
 double nan(const char *tag);           /* a quiet NaN */
 ```
 
@@ -363,6 +366,33 @@ int main(void) {
 }
 ```
 
+## isgreater, isless, islessgreater, isunordered — сравнение без сигнала о NaN {#isgreater}
+
+```c norun
+int isgreater(real x, real y);        /* x > y  (macros, C99) */
+int isgreaterequal(real x, real y);   /* x >= y */
+int isless(real x, real y);           /* x < y */
+int islessequal(real x, real y);      /* x <= y */
+int islessgreater(real x, real y);    /* x < y || x > y */
+int isunordered(real x, real y);      /* x or y is NaN */
+```
+
+Дают тот же ответ, что обычные операции сравнения, но не поднимают флаг `FE_INVALID` из [`<fenv.h>`](#/ref/absent/fenv), если один из аргументов NaN. С NaN все они, кроме `isunordered`, ложны. Обратите внимание: `!(x > y)` и `x <= y` — не одно и то же, если возможен NaN.
+
+```c
+#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    double x = 2.0, y = NAN;
+    printf("isgreater(2, 1)   = %d\n", isgreater(x, 1.0) != 0);
+    printf("isgreater(2, NAN) = %d\n", isgreater(x, y) != 0);
+    printf("isless(2, NAN)    = %d\n", isless(x, y) != 0);
+    printf("isunordered       = %d\n", isunordered(x, y) != 0);
+    return 0;
+}
+```
+
 ## erf, erfc, tgamma, lgamma — специальные функции {#erf}
 
 ```c norun
@@ -392,6 +422,7 @@ int main(void) {
 
 ```c norun
 #define HUGE_VAL  ...   /* double result on overflow, usually +infinity */
+#define HUGE_VALF ...   /* the same for float (C99), HUGE_VALL for long double */
 #define INFINITY  ...   /* float positive infinity (C99) */
 #define NAN       ...   /* float quiet NaN (C99) */
 ```
